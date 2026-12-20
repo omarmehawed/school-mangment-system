@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Models;
+
+use App\Modules\Auth\Enums\AccountStatus;
+use App\Modules\Auth\Models\AuthenticationLog;
+use App\Modules\Auth\Models\Role;
+use App\Shared\Enums\Locale;
+use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Laravel\Fortify\Contracts\PasskeyUser;
+use Laravel\Fortify\PasskeyAuthenticatable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Permission\Traits\HasRoles;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $username
+ * @property string|null $email
+ * @property Carbon|null $email_verified_at
+ * @property string $password
+ * @property AccountStatus $status
+ * @property string|null $phone
+ * @property Locale $preferred_locale
+ * @property Carbon|null $last_login_at
+ * @property Carbon|null $password_changed_at
+ * @property bool $must_change_password
+ * @property string|null $two_factor_secret
+ * @property string|null $two_factor_recovery_codes
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property string|null $remember_token
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable([
+    'name',
+    'username',
+    'email',
+    'password',
+    'status',
+    'phone',
+    'preferred_locale',
+    'last_login_at',
+    'password_changed_at',
+    'must_change_password',
+])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'status' => AccountStatus::class,
+            'preferred_locale' => Locale::class,
+            'last_login_at' => 'datetime',
+            'password_changed_at' => 'datetime',
+            'must_change_password' => 'boolean',
+            'two_factor_confirmed_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Accounts without an email address (e.g., young students) are not blocked by email verification.
+     */
+    public function hasVerifiedEmail(): bool
+    {
+        if ($this->email === null || $this->email === '') {
+            return true;
+        }
+
+        return $this->email_verified_at !== null;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === AccountStatus::Active;
+    }
+
+    public function isSchoolAdministrator(): bool
+    {
+        return $this->hasRole(Role::SCHOOL_ADMINISTRATOR);
+    }
+
+    /**
+     * @return HasMany<AuthenticationLog, $this>
+     */
+    public function authenticationLogs(): HasMany
+    {
+        return $this->hasMany(AuthenticationLog::class)->latest('created_at');
+    }
+}

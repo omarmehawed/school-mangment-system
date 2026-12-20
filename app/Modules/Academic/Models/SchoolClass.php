@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Academic\Models;
+
+use App\Modules\Academic\Enums\RecordStatus;
+use App\Modules\SchoolSetup\Models\AcademicYear;
+use App\Modules\SchoolSetup\Models\Branch;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Academic Class / Section (student group — NOT a physical classroom).
+ *
+ * @property int $id
+ * @property int $academic_year_id
+ * @property int $branch_id
+ * @property int $grade_level_id
+ * @property string $name_ar
+ * @property string $name_en
+ * @property string $code
+ * @property string $section_name
+ * @property int $capacity
+ * @property string|null $notes
+ * @property RecordStatus $status
+ */
+class SchoolClass extends Model
+{
+    /** @var list<string> */
+    protected $fillable = [
+        'academic_year_id', 'branch_id', 'grade_level_id',
+        'name_ar', 'name_en', 'code', 'section_name',
+        'capacity', 'notes', 'status',
+    ];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'capacity' => 'integer',
+            'status' => RecordStatus::class,
+        ];
+    }
+
+    /** @return BelongsTo<AcademicYear, $this> */
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
+    }
+
+    /** @return BelongsTo<Branch, $this> */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<GradeLevel, $this> */
+    public function gradeLevel(): BelongsTo
+    {
+        return $this->belongsTo(GradeLevel::class);
+    }
+}

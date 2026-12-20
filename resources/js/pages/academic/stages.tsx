@@ -1,0 +1,100 @@
+import { Head, router, useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
+import { FormField } from '@/components/forms/form-field';
+import { PageHeader } from '@/components/shared/page-header';
+import { StatusBadge } from '@/components/shared/status-badge';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import AdministrationLayout from '@/layouts/administration/layout';
+import { useLocale } from '@/lib/i18n';
+
+type StageRow = {
+    id: number;
+    name_ar: string;
+    name_en: string;
+    code: string;
+    display_order: number;
+    status: string;
+    grade_levels_count: number;
+};
+
+export default function EducationalStagesPage({ stages }: { stages: StageRow[] }) {
+    const { locale, t } = useLocale();
+    const { data, setData, post, processing, reset, errors } = useForm({
+        name_en: '',
+        name_ar: '',
+        code: '',
+        display_order: stages.length + 1,
+        min_age: '',
+        max_age: '',
+    });
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        post('/academic/stages', { onSuccess: () => reset() });
+    };
+
+    return (
+        <AdministrationLayout breadcrumbs={[{ title: 'Educational Stages', href: '/academic/stages' }]}>
+            <Head title="Educational Stages" />
+            <PageHeader
+                title={locale === 'ar' ? 'المراحل التعليمية' : 'Educational Stages'}
+                description={locale === 'ar' ? 'تعريف وترتيب المراحل التعليمية الخاصة بالمدرسة' : 'Configure custom educational stages and display order'}
+            />
+
+            <div className="grid gap-6 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader>
+                        <CardTitle>Stages ({stages.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                        {stages.map((s) => (
+                            <div key={s.id} className="flex items-center justify-between rounded border p-3 text-sm">
+                                <div>
+                                    <div className="flex items-center gap-2 font-medium">
+                                        <span>#{s.display_order} {locale === 'ar' ? s.name_ar : s.name_en}</span>
+                                        <Badge variant="outline">{s.code}</Badge>
+                                        <StatusBadge status={s.status} />
+                                    </div>
+                                    <div className="text-xs text-muted-foreground">{s.grade_levels_count} grade levels</div>
+                                </div>
+                                {s.grade_levels_count === 0 && (
+                                    <Button size="sm" variant="destructive" onClick={() => router.delete(`/academic/stages/${s.id}`)}>
+                                        {t('actions.delete')}
+                                    </Button>
+                                )}
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Create Stage</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={submit} className="space-y-3">
+                            <FormField label="Name (English)" required error={errors.name_en}>
+                                <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
+                            </FormField>
+                            <FormField label="Name (Arabic)" required error={errors.name_ar}>
+                                <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
+                            </FormField>
+                            <FormField label="Code" required error={errors.code}>
+                                <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
+                            </FormField>
+                            <FormField label="Display Order" required>
+                                <Input type="number" min={1} value={data.display_order} onChange={(e) => setData('display_order', Number(e.target.value))} />
+                            </FormField>
+                            <Button type="submit" disabled={processing} className="w-full">
+                                {t('actions.create')}
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+            </div>
+        </AdministrationLayout>
+    );
+}

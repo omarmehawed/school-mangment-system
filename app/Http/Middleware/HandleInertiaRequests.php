@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Modules\SchoolSetup\Models\SchoolProfile;
+use App\Shared\Enums\Locale;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Middleware;
+
+class HandleInertiaRequests extends Middleware
+{
+    /**
+     * The root template that's loaded on the first page visit.
+     *
+     * @see https://inertiajs.com/server-side-setup#root-template
+     *
+     * @var string
+     */
+    protected $rootView = 'app';
+
+    /**
+     * Determines the current asset version.
+     *
+     * @see https://inertiajs.com/asset-versioning
+     */
+    public function version(Request $request): ?string
+    {
+        return parent::version($request);
+    }
+
+    /**
+     * Define the props that are shared by default.
+     *
+     * @see https://inertiajs.com/shared-data
+     *
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        $user = $request->user();
+        $locale = Locale::tryFrom(app()->getLocale()) ?? Locale::En;
+
+        $schoolContext = null;
+        if (Schema::hasTable('school_profiles')) {
+            $profile = SchoolProfile::query()->with(['branding', 'branches' => fn ($q) => $q->where('status', 'active')])->first();
+            if ($profile !== null) {
+                $schoolContext = [
+                    'name_en' => $profile->name_en,
+                    'name_ar' => $profile->name_ar,
+                    'display_name' => $profile->display_name,
+                    'setup_completed' => $profile->setup_completed_at !== null,
+                    'branch_count' => $profile->branches->count(),
+                    'branding' => $profile->branding !== null ? [
+                        'primary_color' => $profile->branding->primary_color,
+                        'secondary_color' => $profile->branding->secondary_color,
+                        'accent_color' => $profile->branding->accent_color,
+                        'main_logo_path' => $profile->branding->main_logo_path,
+                    ] : null,
+                ];
+            }
+        }
+
+        return [
+            ...parent::share($request),
+            'name' => config('app.name'),
+            'locale' => $locale->value,
+            'direction' => $locale->direction(),
+            'school' => $schoolContext,
+            'auth' => [
+                'user' => $user,
+                'roles' => $user !== null ? $user->getRoleNames()->values()->all() : [],
+                'permissions' => $user !== null ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
+                'is_school_administrator' => $user?->isSchoolAdministrator() ?? false,
+            ],
+            'flash' => [
+                'success' => $request->session()->get('success'),
+                'error' => $request->session()->get('error'),
+            ],
+            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+}
