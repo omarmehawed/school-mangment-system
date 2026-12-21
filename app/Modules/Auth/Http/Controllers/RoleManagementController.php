@@ -98,7 +98,7 @@ class RoleManagementController extends Controller
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.roles.show', $role)
-            ->with('success', 'Role created successfully.');
+            ->with('success', __('Role created successfully.'));
     }
 
     public function show(Role $role): Response
@@ -153,7 +153,7 @@ class RoleManagementController extends Controller
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.roles.show', $role)
-            ->with('success', 'Role updated successfully.');
+            ->with('success', __('Role updated successfully.'));
     }
 
     public function duplicate(Role $role): RedirectResponse
@@ -191,7 +191,7 @@ class RoleManagementController extends Controller
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.roles.show', $copy)
-            ->with('success', 'Role duplicated successfully.');
+            ->with('success', __('Role duplicated successfully.'));
     }
 
     public function syncPermissions(Request $request, Role $role): RedirectResponse
@@ -232,7 +232,7 @@ class RoleManagementController extends Controller
             ],
         );
 
-        return back()->with('success', 'Role permissions updated.');
+        return back()->with('success', __('Role permissions updated.'));
     }
 
     public function destroy(Role $role): RedirectResponse
@@ -244,7 +244,7 @@ class RoleManagementController extends Controller
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.roles.index')
-            ->with('success', 'Custom role deleted successfully.');
+            ->with('success', __('Custom role deleted successfully.'));
     }
 
     /**

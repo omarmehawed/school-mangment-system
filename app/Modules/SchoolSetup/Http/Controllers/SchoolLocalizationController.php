@@ -63,6 +63,6 @@ class SchoolLocalizationController extends Controller
 
         $localization->update($validated);
 
-        return back()->with('success', 'Localization settings updated successfully.');
+        return back()->with('success', __('Localization settings updated successfully.'));
     }
 }

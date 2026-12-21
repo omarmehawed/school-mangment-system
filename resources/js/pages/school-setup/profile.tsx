@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type SchoolProfile = {
@@ -83,8 +83,13 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
         put('/school-setup/profile');
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: locale === 'ar' ? 'ملف المدرسة' : 'School Profile', href: '/school-setup/profile' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'ملف المدرسة' : 'School Profile', href: '/school-setup/profile' }]}>
+        <>
             <Head title={locale === 'ar' ? 'ملف المدرسة' : 'School Profile'} />
 
             <PageHeader
@@ -99,16 +104,16 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                         <CardTitle>{locale === 'ar' ? 'المعلومات الأساسية' : 'General Information'}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-4 md:grid-cols-2">
-                        <FormField label="School Name (English)" required error={errors.name_en}>
+                        <FormField label={t('common.name_en')} required error={errors.name_en}>
                             <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
                         </FormField>
-                        <FormField label="School Name (Arabic)" required error={errors.name_ar}>
+                        <FormField label={t('common.name_ar')} required error={errors.name_ar}>
                             <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
                         </FormField>
-                        <FormField label="School Code" required error={errors.code}>
+                        <FormField label={t('school_setup.profile.school_code')} required error={errors.code}>
                             <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
                         </FormField>
-                        <FormField label="Classification" required error={errors.classification}>
+                        <FormField label={t('school_setup.profile.classification')} required error={errors.classification}>
                             <select
                                 value={data.classification}
                                 onChange={(e) => setData('classification', e.target.value)}
@@ -121,17 +126,17 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                                 ))}
                             </select>
                         </FormField>
-                        <FormField label="Educational System" error={errors.educational_system}>
+                        <FormField label={t('school_setup.profile.educational_system')} error={errors.educational_system}>
                             <Input value={data.educational_system} onChange={(e) => setData('educational_system', e.target.value)} />
                         </FormField>
-                        <FormField label="Established Year" error={errors.established_year}>
+                        <FormField label={t('school_setup.profile.established_year')} error={errors.established_year}>
                             <Input
                                 type="number"
                                 value={data.established_year}
                                 onChange={(e) => setData('established_year', e.target.value)}
                             />
                         </FormField>
-                        <FormField label="Status" error={errors.status}>
+                        <FormField label={t('common.status')} error={errors.status}>
                             <select
                                 value={data.status}
                                 onChange={(e) => setData('status', e.target.value)}
@@ -144,7 +149,7 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                                 ))}
                             </select>
                         </FormField>
-                        <FormField label="Supported Educational Stages">
+                        <FormField label={t('school_setup.profile.supported_stages')}>
                             <div className="flex flex-wrap gap-3 pt-1">
                                 {availableStages.map((stage) => (
                                     <label key={stage} className="flex items-center gap-1.5 text-sm">
@@ -158,10 +163,10 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                                 ))}
                             </div>
                         </FormField>
-                        <FormField label="Description (English)" className="md:col-span-2">
+                        <FormField label={t('common.description_en')} className="md:col-span-2">
                             <Textarea value={data.description_en} onChange={(e) => setData('description_en', e.target.value)} />
                         </FormField>
-                        <FormField label="Description (Arabic)" className="md:col-span-2">
+                        <FormField label={t('common.description_ar')} className="md:col-span-2">
                             <Textarea dir="rtl" value={data.description_ar} onChange={(e) => setData('description_ar', e.target.value)} />
                         </FormField>
                     </CardContent>
@@ -172,25 +177,25 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                         <CardTitle>{locale === 'ar' ? 'معلومات التواصل' : 'Contact Information'}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-4 md:grid-cols-3">
-                        <FormField label="Official Email" error={errors.email}>
+                        <FormField label={t('common.email')} error={errors.email}>
                             <Input type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} />
                         </FormField>
-                        <FormField label="Primary Phone" error={errors.primary_phone}>
+                        <FormField label={t('school_setup.profile.primary_phone')} error={errors.primary_phone}>
                             <Input value={data.primary_phone} onChange={(e) => setData('primary_phone', e.target.value)} />
                         </FormField>
-                        <FormField label="WhatsApp" error={errors.whatsapp}>
+                        <FormField label={t('school_setup.profile.whatsapp')} error={errors.whatsapp}>
                             <Input value={data.whatsapp} onChange={(e) => setData('whatsapp', e.target.value)} />
                         </FormField>
-                        <FormField label="Website" error={errors.website}>
+                        <FormField label={t('school_setup.profile.website')} error={errors.website}>
                             <Input type="url" value={data.website} onChange={(e) => setData('website', e.target.value)} />
                         </FormField>
-                        <FormField label="City">
+                        <FormField label={t('school_setup.profile.city')}>
                             <Input value={data.city} onChange={(e) => setData('city', e.target.value)} />
                         </FormField>
-                        <FormField label="Country">
+                        <FormField label={t('school_setup.profile.country')}>
                             <Input value={data.country} onChange={(e) => setData('country', e.target.value)} />
                         </FormField>
-                        <FormField label="Address" className="md:col-span-3">
+                        <FormField label={t('common.address')} className="md:col-span-3">
                             <Input value={data.address} onChange={(e) => setData('address', e.target.value)} />
                         </FormField>
                     </CardContent>
@@ -200,6 +205,6 @@ export default function SchoolProfilePage({ school, classifications, statuses, a
                     {t('actions.save')}
                 </Button>
             </form>
-        </AdministrationLayout>
+        </>
     );
 }

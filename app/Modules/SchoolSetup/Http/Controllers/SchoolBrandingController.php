@@ -77,7 +77,7 @@ class SchoolBrandingController extends Controller
 
         $branding->update($validated);
 
-        return back()->with('success', 'School branding updated successfully.');
+        return back()->with('success', __('School branding updated successfully.'));
     }
 
     public function uploadLogo(Request $request): RedirectResponse
@@ -107,7 +107,7 @@ class SchoolBrandingController extends Controller
 
         $branding->forceFill([$column => $storedPath])->save();
 
-        return back()->with('success', 'Logo uploaded successfully.');
+        return back()->with('success', __('Logo uploaded successfully.'));
     }
 
     public function reset(): RedirectResponse
@@ -128,6 +128,6 @@ class SchoolBrandingController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Branding colors and typography reset to defaults.');
+        return back()->with('success', __('Branding colors and typography reset to defaults.'));
     }
 }

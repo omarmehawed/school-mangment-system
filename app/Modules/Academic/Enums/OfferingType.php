@@ -10,6 +10,15 @@ enum OfferingType: string
     case Elective = 'elective';
     case Optional = 'optional';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Required => $locale === 'ar' ? 'إجبارية' : 'Required',
+            self::Elective => $locale === 'ar' ? 'اختيارية' : 'Elective',
+            self::Optional => $locale === 'ar' ? 'إضافية' : 'Optional',
+        };
+    }
+
     /**
      * @return list<string>
      */

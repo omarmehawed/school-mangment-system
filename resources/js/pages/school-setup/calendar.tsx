@@ -1,5 +1,9 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
+import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -7,7 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
 
 type EventRow = {
@@ -28,8 +33,10 @@ type Props = {
 };
 
 export default function SchoolCalendarPage({ events, branches, eventTypes }: Props) {
-    const { locale, t } = useLocale();
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { t, localized, formatDate, formatNumber } = useLocale();
+    const dialog = useResourceDialog();
+    const [eventToDelete, setEventToDelete] = useState<EventRow | null>(null);
+    const { data, setData, post, processing, reset, isDirty, errors } = useForm({
         name_en: '',
         name_ar: '',
         event_type: 'official_holiday',
@@ -40,34 +47,54 @@ export default function SchoolCalendarPage({ events, branches, eventTypes }: Pro
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/school-setup/calendar', { onSuccess: () => reset() });
+        post('/school-setup/calendar', {
+            onSuccess: () => {
+                reset();
+                dialog.close();
+            },
+        });
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: t('school_setup.calendar.title'), href: '/school-setup/calendar' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'التقويم المدرسي' : 'School Calendar', href: '/school-setup/calendar' }]}>
-            <Head title={locale === 'ar' ? 'التقويم المدرسي' : 'School Calendar'} />
+        <>
+            <Head title={t('school_setup.calendar.title')} />
             <PageHeader
-                title={locale === 'ar' ? 'التقويم المدرسي والعطلات' : 'School Calendar & Holidays'}
-                description={locale === 'ar' ? 'إدارة العطلات الرسمية وأحداث المدرسة وإغلاقات الفروع' : 'Manage official holidays, school closures, and academic events'}
+                title={t('school_setup.calendar.title')}
+                description={t('school_setup.calendar.description')}
+                actions={
+                    <Button onClick={dialog.openCreate}>
+                        <Plus className="size-4" />
+                        {t('school_setup.calendar.create')}
+                    </Button>
+                }
             />
 
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader>
-                        <CardTitle>{locale === 'ar' ? 'جدول الأحداث' : 'Calendar Agenda'} ({events.length})</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                        {events.map((ev) => (
+            <Card>
+                <CardHeader>
+                    <CardTitle>
+                        {t('school_setup.calendar.events')} ({formatNumber(events.length)})
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                    {events.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t('common.no_data')}</p>
+                    ) : (
+                        events.map((ev) => (
                             <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm">
                                 <div>
                                     <div className="flex items-center gap-2 font-medium">
-                                        <span>{locale === 'ar' ? ev.name_ar : ev.name_en}</span>
+                                        <span>{localized(ev)}</span>
                                         <Badge variant="outline">{ev.event_type}</Badge>
                                         <StatusBadge status={ev.status} />
                                     </div>
                                     <div className="text-xs text-muted-foreground">
-                                        {ev.start_date.slice(0, 10)} → {ev.end_date.slice(0, 10)} ·{' '}
-                                        {ev.branch ? (locale === 'ar' ? ev.branch.name_ar : ev.branch.name_en) : 'All Branches'}
+                                        {formatDate(ev.start_date)} → {formatDate(ev.end_date)} ·{' '}
+                                        {ev.branch ? localized(ev.branch) : t('staff.directory.all_branches')}
                                     </div>
                                 </div>
                                 <div className="flex gap-2">
@@ -78,13 +105,9 @@ export default function SchoolCalendarPage({ events, branches, eventTypes }: Pro
                                                 variant="outline"
                                                 onClick={() => router.patch(`/school-setup/calendar/${ev.id}/status`, { status: 'published' })}
                                             >
-                                                Publish
+                                                {t('actions.publish')}
                                             </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="destructive"
-                                                onClick={() => router.delete(`/school-setup/calendar/${ev.id}`)}
-                                            >
+                                            <Button size="sm" variant="destructive" onClick={() => setEventToDelete(ev)}>
                                                 {t('actions.delete')}
                                             </Button>
                                         </>
@@ -95,67 +118,81 @@ export default function SchoolCalendarPage({ events, branches, eventTypes }: Pro
                                             variant="ghost"
                                             onClick={() => router.patch(`/school-setup/calendar/${ev.id}/status`, { status: 'cancelled' })}
                                         >
-                                            Cancel Event
+                                            {t('actions.cancel')}
                                         </Button>
                                     )}
                                 </div>
                             </div>
-                        ))}
-                    </CardContent>
-                </Card>
+                        ))
+                    )}
+                </CardContent>
+            </Card>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{locale === 'ar' ? 'إضافة حدث أو عطلة' : 'Create Calendar Event'}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="space-y-3">
-                            <FormField label="Event Name (English)" required error={errors.name_en}>
-                                <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Event Name (Arabic)" required error={errors.name_ar}>
-                                <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Type">
-                                <select
-                                    value={data.event_type}
-                                    onChange={(e) => setData('event_type', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {eventTypes.map((et) => (
-                                        <option key={et} value={et}>
-                                            {et}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <FormField label="Branch Scope">
-                                <select
-                                    value={data.branch_id}
-                                    onChange={(e) => setData('branch_id', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    <option value="">All Branches</option>
-                                    {branches.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                            {locale === 'ar' ? b.name_ar : b.name_en}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <FormField label="Start Date" required error={errors.start_date}>
-                                <Input type="date" value={data.start_date} onChange={(e) => setData('start_date', e.target.value)} required />
-                            </FormField>
-                            <FormField label="End Date" required error={errors.end_date}>
-                                <Input type="date" value={data.end_date} onChange={(e) => setData('end_date', e.target.value)} required />
-                            </FormField>
-                            <Button type="submit" disabled={processing} className="w-full">
-                                {t('actions.create')}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-        </AdministrationLayout>
+            <FormDialog
+                open={dialog.isOpen}
+                onOpenChange={dialog.setOpen}
+                title={t('school_setup.calendar.create')}
+                submitLabel={t('actions.create')}
+                processing={processing}
+                isDirty={isDirty}
+                onSubmit={submit}
+                onReset={() => reset()}
+            >
+                <FormField label={t('common.title_en')} required error={errors.name_en}>
+                    <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.title_ar')} required error={errors.name_ar}>
+                    <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.type')}>
+                    <select
+                        value={data.event_type}
+                        onChange={(e) => setData('event_type', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {eventTypes.map((et) => (
+                            <option key={et} value={et}>
+                                {et}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <FormField label={t('school_setup.branches.branch_scope')}>
+                    <select
+                        value={data.branch_id}
+                        onChange={(e) => setData('branch_id', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        <option value="">{t('staff.directory.all_branches')}</option>
+                        {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                                {localized(b)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <FormField label={t('common.start_date')} required error={errors.start_date}>
+                    <Input type="date" value={data.start_date} onChange={(e) => setData('start_date', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.end_date')} required error={errors.end_date}>
+                    <Input type="date" value={data.end_date} onChange={(e) => setData('end_date', e.target.value)} required />
+                </FormField>
+            </FormDialog>
+
+            <ConfirmDialog
+                open={eventToDelete !== null}
+                onOpenChange={(open) => !open && setEventToDelete(null)}
+                title={t('actions.delete')}
+                description={eventToDelete ? localized(eventToDelete) : ''}
+                confirmLabel={t('actions.delete')}
+                destructive
+                onConfirm={() => {
+                    if (!eventToDelete) return;
+                    router.delete(`/school-setup/calendar/${eventToDelete.id}`, {
+                        onFinish: () => setEventToDelete(null),
+                    });
+                }}
+            />
+        </>
     );
 }

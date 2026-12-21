@@ -4,110 +4,76 @@ import { messages, type LocaleCode } from '@/i18n/messages';
 
 export type { LocaleCode };
 
-const legacyTranslations: Record<LocaleCode, Record<string, string>> = {
-    en: {
-        loginTitle: 'Log in',
-        loginHeading: 'Log in to your account',
-        loginIdentifier: 'Username or Email',
-        loginIdentifierPlaceholder: 'username or email@school.edu',
-        password: 'Password',
-        currentPassword: 'Current Password',
-        newPassword: 'New Password',
-        confirmPassword: 'Confirm Password',
-        rememberMe: 'Remember me',
-        forgotPassword: 'Forgot your password?',
-        loginButton: 'Log in',
-        noAccount: "Don't have an account?",
-        signUp: 'Sign up',
-        changePasswordTitle: 'Change Password',
-        changePasswordDesc: 'You must update your password before continuing.',
-        updatePassword: 'Update Password',
-        accountDisabledTitle: 'Account Disabled',
-        accountDisabledDesc: 'Your account has been suspended or disabled. Please contact school administration.',
-        accountPendingTitle: 'Account Pending Activation',
-        accountPendingDesc: 'Your account is awaiting activation by school administration.',
-        accessDeniedTitle: 'Access Denied',
-        accessDeniedDesc: 'You do not have permission to access this resource.',
-        backToLogin: 'Back to Login',
-        backToDashboard: 'Back to Dashboard',
-        users: 'Users',
-        roles: 'Roles & Permissions',
-        createUser: 'Create User',
-        editUser: 'Edit User',
-        createRole: 'Create Role',
-        editRole: 'Edit Role',
-        search: 'Search',
-        filter: 'Filter',
-        reset: 'Reset',
-        save: 'Save Changes',
-        cancel: 'Cancel',
-        status: 'Status',
-        actions: 'Actions',
-        view: 'View',
-        edit: 'Edit',
-        delete: 'Delete',
-        duplicate: 'Duplicate',
-    },
-    ar: {
-        loginTitle: 'تسجيل الدخول',
-        loginHeading: 'تسجيل الدخول إلى حسابك',
-        loginIdentifier: 'اسم المستخدم أو البريد الإلكتروني',
-        loginIdentifierPlaceholder: 'اسم المستخدم أو email@school.edu',
-        password: 'كلمة المرور',
-        currentPassword: 'كلمة المرور الحالية',
-        newPassword: 'كلمة المرور الجديدة',
-        confirmPassword: 'تأكيد كلمة المرور',
-        rememberMe: 'تذكرني',
-        forgotPassword: 'نسيت كلمة المرور؟',
-        loginButton: 'تسجيل الدخول',
-        noAccount: 'ليس لديك حساب؟',
-        signUp: 'إنشاء حساب',
-        changePasswordTitle: 'تغيير كلمة المرور',
-        changePasswordDesc: 'يجب تحديث كلمة المرور قبل المتابعة.',
-        updatePassword: 'تحديث كلمة المرور',
-        accountDisabledTitle: 'الحساب معطّل',
-        accountDisabledDesc: 'تم إيقاف أو تعطيل حسابك. يرجى التواصل مع إدارة المدرسة.',
-        accountPendingTitle: 'الحساب بانتظار التفعيل',
-        accountPendingDesc: 'حسابك بانتظار التفعيل من قِبل إدارة المدرسة.',
-        accessDeniedTitle: 'غير مصرح بالدخول',
-        accessDeniedDesc: 'ليست لديك الصلاحية للوصول إلى هذه الصفحة.',
-        backToLogin: 'العودة لتسجيل الدخول',
-        backToDashboard: 'العودة للوحة التحكم',
-        users: 'المستخدمون',
-        roles: 'الأدوار والصلاحيات',
-        createUser: 'إنشاء مستخدم',
-        editUser: 'تعديل مستخدم',
-        createRole: 'إنشاء دور',
-        editRole: 'تعديل دور',
-        search: 'بحث',
-        filter: 'تصفية',
-        reset: 'إعادة تعيين',
-        save: 'حفظ التغييرات',
-        cancel: 'إلغاء',
-        status: 'الحالة',
-        actions: 'الإجراءات',
-        view: 'عرض',
-        edit: 'تعديل',
-        delete: 'حذف',
-        duplicate: 'نسخ',
-    },
+export type SchoolLocalizationProps = {
+    timezone?: string;
+    date_format?: string;
+    time_format?: string;
+    week_start_day?: number;
+    number_format?: string;
+    currency_code?: string;
 };
+
+type TranslationParams = Record<string, string | number>;
+
+function interpolate(template: string, params?: TranslationParams): string {
+    if (!params) {
+        return template;
+    }
+
+    return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+        const value = params[key];
+        return value !== undefined ? String(value) : match;
+    });
+}
+
+/**
+ * Resolves a bilingual record field (`name_ar` / `name_en`, `display_name_ar` / `display_name_en`, etc.)
+ * with automatic fallback to the other language or plain field.
+ */
+export function resolveLocalizedField<T extends Record<string, unknown>>(
+    item: T | null | undefined,
+    locale: LocaleCode,
+    field = 'name',
+): string {
+    if (!item) {
+        return '';
+    }
+
+    const primary = item[`${field}_${locale}`];
+    if (typeof primary === 'string' && primary.trim() !== '') {
+        return primary;
+    }
+
+    const fallbackLocale: LocaleCode = locale === 'ar' ? 'en' : 'ar';
+    const secondary = item[`${field}_${fallbackLocale}`];
+    if (typeof secondary === 'string' && secondary.trim() !== '') {
+        return secondary;
+    }
+
+    const plain = item[field];
+    return typeof plain === 'string' ? plain : '';
+}
 
 export function useLocale() {
     const page = usePage<{
         locale?: LocaleCode;
         direction?: 'ltr' | 'rtl';
         school?: {
+            name_en?: string;
+            name_ar?: string;
             branding?: {
                 primary_color?: string;
                 secondary_color?: string;
                 accent_color?: string;
             } | null;
+            localization?: SchoolLocalizationProps | null;
         } | null;
     }>();
+
     const locale: LocaleCode = page.props.locale === 'ar' ? 'ar' : 'en';
     const direction: 'ltr' | 'rtl' = locale === 'ar' ? 'rtl' : 'ltr';
     const branding = page.props.school?.branding;
+    const localization = page.props.school?.localization;
 
     useEffect(() => {
         document.documentElement.lang = locale;
@@ -123,21 +89,82 @@ export function useLocale() {
         }
     }, [locale, direction, branding?.primary_color, branding?.secondary_color, branding?.accent_color]);
 
-    const t = (key: string): string =>
-        messages[locale][key] ??
-        legacyTranslations[locale][key] ??
-        messages.en[key] ??
-        legacyTranslations.en[key] ??
-        key;
+    const t = (key: string, params?: TranslationParams): string => {
+        const template = messages[locale][key] ?? messages.en[key] ?? key;
+        return interpolate(template, params);
+    };
 
-    const formatNumber = (value: number): string => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(value);
+    const tPlural = (baseKey: string, count: number, params?: TranslationParams): string => {
+        const suffix = count === 0 ? 'zero' : count === 1 ? 'one' : 'other';
+        const fullKey = `${baseKey}_${suffix}`;
+        const fallbackKey = `${baseKey}_other`;
+        const template =
+            messages[locale][fullKey] ??
+            messages[locale][fallbackKey] ??
+            messages.en[fullKey] ??
+            messages.en[fallbackKey] ??
+            fullKey;
+
+        return interpolate(template, { count, ...params });
+    };
+
+    const localized = <T extends Record<string, unknown>>(item: T | null | undefined, field = 'name'): string =>
+        resolveLocalizedField(item, locale, field);
+
+    const numberingSystem = localization?.number_format === 'arabic_indic' ? 'arab' : 'latn';
+    const intlLocale = locale === 'ar' ? `ar-EG-u-nu-${numberingSystem}` : 'en-US';
+    const timeZone = localization?.timezone || undefined;
+
+    const formatNumber = (value: number): string => new Intl.NumberFormat(intlLocale).format(value);
+
+    const formatCurrency = (value: number, currency?: string): string =>
+        new Intl.NumberFormat(intlLocale, {
+            style: 'currency',
+            currency: currency ?? localization?.currency_code ?? 'EGP',
+        }).format(value);
 
     const formatDate = (value: string | Date): string =>
-        new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+        new Intl.DateTimeFormat(intlLocale, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
+            timeZone,
         }).format(typeof value === 'string' ? new Date(value) : value);
 
-    return { locale, direction, isRtl: direction === 'rtl', t, formatNumber, formatDate };
+    const formatTime = (value: string | Date): string =>
+        new Intl.DateTimeFormat(intlLocale, {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: localization?.time_format !== 'H:i',
+            timeZone,
+        }).format(typeof value === 'string' ? new Date(value) : value);
+
+    const formatDateTime = (value: string | Date): string =>
+        new Intl.DateTimeFormat(intlLocale, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: localization?.time_format !== 'H:i',
+            timeZone,
+        }).format(typeof value === 'string' ? new Date(value) : value);
+
+    const enumLabel = (group: string, value: string): string => t(`enums.${group}.${value}`);
+
+    return {
+        locale,
+        direction,
+        isRtl: direction === 'rtl',
+        t,
+        tPlural,
+        localized,
+        enumLabel,
+        formatNumber,
+        formatCurrency,
+        formatDate,
+        formatTime,
+        formatDateTime,
+        localization,
+    };
 }

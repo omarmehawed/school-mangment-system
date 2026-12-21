@@ -90,7 +90,7 @@ class AcademicClassController extends Controller
 
         SchoolClass::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Academic class created.');
+        return back()->with('success', __('Academic class created.'));
     }
 
     public function previewBulk(Request $request): JsonResponse
@@ -167,7 +167,7 @@ class AcademicClassController extends Controller
             }
         });
 
-        return back()->with('success', 'Academic classes generated safely.');
+        return back()->with('success', __('Academic classes generated safely.'));
     }
 
     /**
@@ -208,7 +208,7 @@ class AcademicClassController extends Controller
             }
         });
 
-        return back()->with('success', 'Class structure copied to target academic year (structure only).');
+        return back()->with('success', __('Class structure copied to target academic year (structure only).'));
     }
 
     public function updateStatus(Request $request, SchoolClass $schoolClass): RedirectResponse
@@ -219,6 +219,6 @@ class AcademicClassController extends Controller
 
         $schoolClass->update(['status' => $validated['status']]);
 
-        return back()->with('success', 'Academic class status updated.');
+        return back()->with('success', __('Academic class status updated.'));
     }
 }

@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type Branding = {
@@ -57,8 +57,13 @@ export default function SchoolBrandingPage({ school, branding, approvedFontsEn, 
         router.post('/school-setup/branding/logo', { slot, file }, { forceFormData: true });
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: locale === 'ar' ? 'هوية المدرسة' : 'School Branding', href: '/school-setup/branding' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'هوية المدرسة' : 'School Branding', href: '/school-setup/branding' }]}>
+        <>
             <Head title={locale === 'ar' ? 'هوية المدرسة' : 'School Branding'} />
 
             <PageHeader
@@ -101,7 +106,7 @@ export default function SchoolBrandingPage({ school, branding, approvedFontsEn, 
                                 </FormField>
                             ))}
 
-                            <FormField label="English Font">
+                            <FormField label={t('school_setup.branding.english_font')}>
                                 <select
                                     value={data.font_en}
                                     onChange={(e) => setData('font_en', e.target.value)}
@@ -115,7 +120,7 @@ export default function SchoolBrandingPage({ school, branding, approvedFontsEn, 
                                 </select>
                             </FormField>
 
-                            <FormField label="Arabic Font">
+                            <FormField label={t('school_setup.branding.arabic_font')}>
                                 <select
                                     value={data.font_ar}
                                     onChange={(e) => setData('font_ar', e.target.value)}
@@ -181,6 +186,6 @@ export default function SchoolBrandingPage({ school, branding, approvedFontsEn, 
                     </Card>
                 </div>
             </div>
-        </AdministrationLayout>
+        </>
     );
 }

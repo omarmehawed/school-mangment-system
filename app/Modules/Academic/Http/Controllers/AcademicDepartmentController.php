@@ -47,7 +47,7 @@ class AcademicDepartmentController extends Controller
 
         AcademicDepartment::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Academic department created.');
+        return back()->with('success', __('Academic department created.'));
     }
 
     public function update(Request $request, AcademicDepartment $academicDepartment): RedirectResponse
@@ -63,6 +63,6 @@ class AcademicDepartmentController extends Controller
 
         $academicDepartment->update($validated);
 
-        return back()->with('success', 'Academic department updated.');
+        return back()->with('success', __('Academic department updated.'));
     }
 }

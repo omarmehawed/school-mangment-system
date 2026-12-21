@@ -40,7 +40,9 @@ final class RoleCatalog
             ],
             self::role('Principal', 'مدير المدرسة', 'Executive academic and administrative leadership.', 'القيادة الأكاديمية والإدارية للمدرسة.', AuthorizationScope::SchoolWide, [
                 'core.dashboard.view', 'school.settings.view', 'school.branches.view', 'users.view', 'roles.view',
-                'students.view', 'students.promote', 'teachers.view', 'academics.years.view', 'subjects.view', 'classes.view',
+                'students.view', 'students.promote', 'teachers.view', 'staff.view', 'teaching_assignments.view',
+                'floor_supervisors.view', 'staff_contracts.view', 'staff_documents.view', 'leave_requests.view', 'leave_requests.approve',
+                'academics.years.view', 'subjects.view', 'classes.view',
                 'attendance.view', 'attendance.approve', 'grades.view', 'grades.approve', 'results.view', 'results.publish',
                 'parent_summons.view', 'parent_summons.approve', 'finance.view', 'reports.view', 'reports.export',
             ]),
@@ -50,7 +52,12 @@ final class RoleCatalog
                 'parent_summons.view', 'parent_summons.approve', 'reports.view',
             ]),
             self::role('Branch Manager', 'مدير الفرع', 'Manages operations within an assigned school branch.', 'إدارة العمليات داخل فرع مدرسي محدد.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'school.branches.view', 'users.view', 'students.view', 'teachers.view',
+                'core.dashboard.view', 'school.branches.view', 'users.view', 'students.view', 'teachers.view', 'teachers.update',
+                'staff.view', 'staff.create', 'staff.update', 'staff.change_status',
+                'teaching_assignments.view', 'teaching_assignments.create', 'teaching_assignments.update',
+                'class_teachers.manage', 'floor_supervisors.view', 'floor_supervisors.manage',
+                'staff_contracts.view', 'staff_documents.view', 'staff_documents.download',
+                'leave_requests.view', 'leave_requests.approve', 'staff_self_service.access', 'leave_requests.create_own',
                 'classes.view', 'attendance.view', 'attendance.approve', 'finance.view', 'reports.view',
             ]),
             self::role('Academic Supervisor', 'المشرف الأكاديمي', 'Oversees curriculum delivery, subjects, homework, and grading.', 'الإشراف على المناهج والمواد والواجبات والتقييم.', AuthorizationScope::BranchScoped, [
@@ -59,13 +66,16 @@ final class RoleCatalog
                 'grades.view', 'grades.approve', 'results.view', 'reports.view',
             ]),
             self::role('Department Head', 'رئيس القسم', 'Leads teachers and subject coordination within a department.', 'قيادة المعلمين وتنسيق المواد داخل القسم.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'subjects.view', 'teachers.view', 'lms.lessons.view', 'homework.view',
-                'examinations.view', 'grades.view', 'reports.view',
+                'core.dashboard.view', 'subjects.view', 'teachers.view', 'staff.view',
+                'teaching_assignments.view', 'teaching_assignments.create', 'teaching_assignments.update',
+                'leave_requests.view', 'leave_requests.approve', 'staff_self_service.access', 'leave_requests.create_own',
+                'lms.lessons.view', 'homework.view', 'examinations.view', 'grades.view', 'reports.view',
             ]),
 
             // Academic Staff
             self::role('Teacher', 'معلم', 'Teaches assigned subjects, records attendance, homework, and grades.', 'تدريس المواد المسندة وتسجيل الحضور والواجبات والدرجات.', AuthorizationScope::ClassScoped, [
                 'core.dashboard.view', 'students.view', 'subjects.view', 'classes.view', 'timetable.view',
+                'staff_self_service.access', 'leave_requests.create_own',
                 'attendance.view', 'attendance.record', 'attendance.submit',
                 'lms.lessons.view', 'lms.lessons.create', 'lms.lessons.publish',
                 'homework.view', 'homework.create', 'homework.publish', 'homework.grade',
@@ -73,10 +83,12 @@ final class RoleCatalog
             ]),
             self::role('Assistant Teacher', 'معلم مساعد', 'Supports classroom instruction and learning materials.', 'دعم التدريس الصفي والمواد التعليمية.', AuthorizationScope::ClassScoped, [
                 'core.dashboard.view', 'students.view', 'subjects.view', 'classes.view', 'timetable.view',
+                'staff_self_service.access', 'leave_requests.create_own',
                 'attendance.view', 'lms.lessons.view', 'homework.view',
             ]),
             self::role('Floor Supervisor', 'مشرف الدور', 'Supervises floor discipline, attendance follow-up, and student incidents.', 'الإشراف على انضباط الدور ومتابعة الحضور ومخالفات الطلاب.', AuthorizationScope::BranchScoped, [
                 'core.dashboard.view', 'students.view', 'classes.view', 'attendance.view', 'attendance.record',
+                'staff_self_service.access', 'leave_requests.create_own', 'floor_supervisors.view',
                 'floor_supervision.view', 'floor_supervision.manage', 'floor_supervision.report',
                 'student_affairs.incidents.view', 'student_affairs.incidents.manage',
                 'parent_summons.view', 'parent_summons.create',
@@ -111,10 +123,19 @@ final class RoleCatalog
                 'core.dashboard.view', 'finance.view', 'finance.create_payment', 'installments.view',
             ]),
             self::role('HR Manager', 'مدير الموارد البشرية', 'Manages school staff records and HR operations.', 'إدارة شؤون العاملين وملفات الموظفين.', AuthorizationScope::SchoolWide, [
-                'core.dashboard.view', 'hr.employees.view', 'hr.employees.manage', 'teachers.view', 'reports.view',
+                'core.dashboard.view', 'hr.employees.view', 'hr.employees.manage', 'teachers.view', 'teachers.update',
+                'staff.view', 'staff.create', 'staff.update', 'staff.archive', 'staff.change_status', 'staff.view_sensitive', 'staff.link_account',
+                'staff_contracts.view', 'staff_contracts.manage',
+                'staff_documents.view', 'staff_documents.manage', 'staff_documents.download',
+                'leave_types.manage', 'leave_requests.view', 'leave_requests.approve', 'leave_balances.manage',
+                'staff_self_service.access', 'leave_requests.create_own', 'reports.view',
             ]),
             self::role('HR Officer', 'أخصائي موارد بشرية', 'Maintains employee files and HR records.', 'تحديث ملفات وسجلات الموظفين.', AuthorizationScope::BranchScoped, [
                 'core.dashboard.view', 'hr.employees.view', 'hr.employees.manage',
+                'staff.view', 'staff.create', 'staff.update',
+                'staff_contracts.view', 'staff_contracts.manage',
+                'staff_documents.view', 'staff_documents.manage', 'staff_documents.download',
+                'leave_requests.view', 'leave_balances.manage', 'staff_self_service.access', 'leave_requests.create_own',
             ]),
             self::role('Librarian', 'أمين المكتبة', 'Manages library catalog and book borrowing.', 'إدارة فهرس المكتبة والاستعارة.', AuthorizationScope::BranchScoped, [
                 'core.dashboard.view', 'library.view', 'library.manage',
@@ -137,7 +158,7 @@ final class RoleCatalog
                 'core.dashboard.view', 'timetable.view', 'lms.lessons.view', 'homework.view', 'homework.submit', 'results.view',
             ]),
             self::role('Parent', 'ولي أمر', 'Tracks linked children attendance, homework, summons, results, and installments.', 'متابعة حضور وواجبات ونتائج وأقساط واستدعاءات الأبناء.', AuthorizationScope::ClassScoped, [
-                'core.dashboard.view', 'attendance.view', 'homework.view', 'results.view', 'parent_summons.view', 'installments.view',
+                'core.dashboard.view', 'attendance.view', 'homework.view', 'results.view', 'parent_summons.view', 'guardian_summons.access', 'installments.view',
             ]),
         ];
     }

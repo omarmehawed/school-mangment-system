@@ -1,11 +1,6 @@
 import type { ReactNode } from 'react';
 import { WorkspaceLayout } from '@/layouts/workspace-layout';
-import type { BreadcrumbItem } from '@/types';
 
-export default function ParentLayout({ children, breadcrumbs = [] }: { children: ReactNode; breadcrumbs?: BreadcrumbItem[] }) {
-    return (
-        <WorkspaceLayout variant="parent" breadcrumbs={breadcrumbs}>
-            {children}
-        </WorkspaceLayout>
-    );
+export default function ParentLayout({ children }: { children: ReactNode }) {
+    return <WorkspaceLayout variant="parent">{children}</WorkspaceLayout>;
 }

@@ -10,6 +10,15 @@ enum AttendanceMode: string
     case Period = 'period';
     case Both = 'both';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Daily => $locale === 'ar' ? 'يومي' : 'Daily',
+            self::Period => $locale === 'ar' ? 'حسب الحصة' : 'Per Period',
+            self::Both => $locale === 'ar' ? 'يومي وحسب الحصة' : 'Daily & Per Period',
+        };
+    }
+
     /**
      * @return list<string>
      */

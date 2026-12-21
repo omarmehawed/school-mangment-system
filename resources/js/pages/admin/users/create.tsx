@@ -1,10 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type RoleOption = {
@@ -21,7 +22,7 @@ type Props = {
 };
 
 export default function UsersCreate({ roles, statuses }: Props) {
-    const { locale, t } = useLocale();
+    const { t, localized, enumLabel } = useLocale();
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         username: '',
@@ -36,12 +37,7 @@ export default function UsersCreate({ roles, statuses }: Props) {
     });
 
     const toggleRole = (roleName: string) => {
-        setData(
-            'roles',
-            data.roles.includes(roleName)
-                ? data.roles.filter((r) => r !== roleName)
-                : [...data.roles, roleName],
-        );
+        setData('roles', data.roles.includes(roleName) ? data.roles.filter((r) => r !== roleName) : [...data.roles, roleName]);
     };
 
     const submit = (e: FormEvent) => {
@@ -49,53 +45,53 @@ export default function UsersCreate({ roles, statuses }: Props) {
         post('/admin/users');
     };
 
+    useBreadcrumbs([
+        { title: t('navigation.users'), href: '/admin/users' },
+        { title: t('users.create'), href: '/admin/users/create' },
+    ]);
+
     return (
-        <AppLayout
-            breadcrumbs={[
-                { title: t('users'), href: '/admin/users' },
-                { title: t('createUser'), href: '/admin/users/create' },
-            ]}
-        >
-            <Head title={t('createUser')} />
+        <>
+            <Head title={t('users.create')} />
 
-            <form onSubmit={submit} className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 md:p-6">
-                <h1 className="text-2xl font-semibold">{t('createUser')}</h1>
+            <PageHeader title={t('users.create')} description={t('users.create_description')} />
 
+            <form onSubmit={submit} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
                 <div className="grid gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
-                        <Label htmlFor="name">{locale === 'ar' ? 'الاسم الكامل' : 'Full Name'}</Label>
+                        <Label htmlFor="name">{t('auth.full_name')}</Label>
                         <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         <InputError message={errors.name} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="username">{locale === 'ar' ? 'اسم المستخدم' : 'Username'}</Label>
+                        <Label htmlFor="username">{t('users.username')}</Label>
                         <Input id="username" value={data.username} onChange={(e) => setData('username', e.target.value)} required />
                         <InputError message={errors.username} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="email">{locale === 'ar' ? 'البريد الإلكتروني (اختياري)' : 'Email (Optional)'}</Label>
+                        <Label htmlFor="email">{t('common.email')}</Label>
                         <Input id="email" type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} />
                         <InputError message={errors.email} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="phone">{locale === 'ar' ? 'رقم الهاتف (اختياري)' : 'Phone (Optional)'}</Label>
+                        <Label htmlFor="phone">{t('common.phone')}</Label>
                         <Input id="phone" value={data.phone} onChange={(e) => setData('phone', e.target.value)} />
                         <InputError message={errors.phone} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="preferred_locale">{locale === 'ar' ? 'اللغة المفضلة' : 'Preferred Language'}</Label>
+                        <Label htmlFor="preferred_locale">{t('users.preferred_locale')}</Label>
                         <select
                             id="preferred_locale"
                             value={data.preferred_locale}
                             onChange={(e) => setData('preferred_locale', e.target.value)}
                             className="h-9 rounded-md border bg-background px-3 text-sm"
                         >
-                            <option value="en">English (LTR)</option>
-                            <option value="ar">العربية (RTL)</option>
+                            <option value="en">{t('dashboard.lang_en')}</option>
+                            <option value="ar">{t('dashboard.lang_ar')}</option>
                         </select>
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="status">{t('status')}</Label>
+                        <Label htmlFor="status">{t('common.status')}</Label>
                         <select
                             id="status"
                             value={data.status}
@@ -104,13 +100,13 @@ export default function UsersCreate({ roles, statuses }: Props) {
                         >
                             {statuses.map((s) => (
                                 <option key={s} value={s}>
-                                    {s}
+                                    {enumLabel('status', s)}
                                 </option>
                             ))}
                         </select>
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="password">{t('password')}</Label>
+                        <Label htmlFor="password">{t('auth.password')}</Label>
                         <Input
                             id="password"
                             type="password"
@@ -121,7 +117,7 @@ export default function UsersCreate({ roles, statuses }: Props) {
                         <InputError message={errors.password} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation">{t('confirmPassword')}</Label>
+                        <Label htmlFor="password_confirmation">{t('auth.confirm_password')}</Label>
                         <Input
                             id="password_confirmation"
                             type="password"
@@ -138,15 +134,11 @@ export default function UsersCreate({ roles, statuses }: Props) {
                         checked={data.must_change_password}
                         onChange={(e) => setData('must_change_password', e.target.checked)}
                     />
-                    <span>
-                        {locale === 'ar'
-                            ? 'إلزام المستخدم بتغيير كلمة المرور عند أول تسجيل دخول'
-                            : 'Require password change on first login'}
-                    </span>
+                    <span>{t('users.must_change_password')}</span>
                 </label>
 
                 <div className="grid gap-2">
-                    <Label>{locale === 'ar' ? 'الأدوار الأولية' : 'Initial Roles'}</Label>
+                    <Label>{t('users.assign_roles')}</Label>
                     <div className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-2 md:grid-cols-3">
                         {roles.map((r) => (
                             <label key={r.id} className="flex items-center gap-2 text-sm">
@@ -155,7 +147,7 @@ export default function UsersCreate({ roles, statuses }: Props) {
                                     checked={data.roles.includes(r.name)}
                                     onChange={() => toggleRole(r.name)}
                                 />
-                                <span>{locale === 'ar' ? (r.display_name_ar ?? r.name) : (r.display_name_en ?? r.name)}</span>
+                                <span>{localized(r, 'display_name') || r.name}</span>
                             </label>
                         ))}
                     </div>
@@ -163,13 +155,13 @@ export default function UsersCreate({ roles, statuses }: Props) {
 
                 <div className="flex gap-3">
                     <Button type="submit" disabled={processing}>
-                        {t('createUser')}
+                        {t('users.create')}
                     </Button>
                     <Button asChild variant="outline">
-                        <Link href="/admin/users">{t('cancel')}</Link>
+                        <Link href="/admin/users">{t('actions.cancel')}</Link>
                     </Button>
                 </div>
             </form>
-        </AppLayout>
+        </>
     );
 }

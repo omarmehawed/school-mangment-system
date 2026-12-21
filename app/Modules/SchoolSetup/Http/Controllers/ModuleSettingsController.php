@@ -103,7 +103,7 @@ class ModuleSettingsController extends Controller
             ],
         );
 
-        return back()->with('success', 'Module configuration updated.');
+        return back()->with('success', __('Module configuration updated.'));
     }
 
     /**

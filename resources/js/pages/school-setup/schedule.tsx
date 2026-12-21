@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type ScheduleRow = {
@@ -62,8 +62,13 @@ export default function SchoolSchedulePage({
         put('/school-setup/schedule');
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: locale === 'ar' ? 'أيام وساعات العمل' : 'Working Days & Hours', href: '/school-setup/schedule' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'أيام وساعات العمل' : 'Working Days & Hours', href: '/school-setup/schedule' }]}>
+        <>
             <Head title={locale === 'ar' ? 'أيام وساعات العمل' : 'Working Days & Hours'} />
             <PageHeader
                 title={locale === 'ar' ? 'أيام العمل ومواعيد الدوام المدرسي' : 'Working Days & Operating Hours'}
@@ -76,7 +81,7 @@ export default function SchoolSchedulePage({
                         <CardTitle>{locale === 'ar' ? 'إعداد الجدول التشغيلي' : 'Operating Schedule'}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <FormField label="Scope (School Default or Branch Override)">
+                        <FormField label={t('school_setup.branches.school_default_scope')}>
                             <select
                                 value={data.branch_id}
                                 onChange={(e) => setData('branch_id', e.target.value)}
@@ -105,16 +110,16 @@ export default function SchoolSchedulePage({
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-                            <FormField label="Opening Time" error={errors.opening_time}>
+                            <FormField label={t('school_setup.schedule.start_time')} error={errors.opening_time}>
                                 <Input type="time" value={data.opening_time} onChange={(e) => setData('opening_time', e.target.value)} />
                             </FormField>
-                            <FormField label="Closing Time" error={errors.closing_time}>
+                            <FormField label={t('school_setup.schedule.end_time')} error={errors.closing_time}>
                                 <Input type="time" value={data.closing_time} onChange={(e) => setData('closing_time', e.target.value)} />
                             </FormField>
-                            <FormField label="Arrival Time">
+                            <FormField label={t('school_setup.schedule.arrival_time')}>
                                 <Input type="time" value={data.arrival_time} onChange={(e) => setData('arrival_time', e.target.value)} />
                             </FormField>
-                            <FormField label="Dismissal Time">
+                            <FormField label={t('school_setup.schedule.dismissal_time')}>
                                 <Input type="time" value={data.dismissal_time} onChange={(e) => setData('dismissal_time', e.target.value)} />
                             </FormField>
                         </div>
@@ -125,6 +130,6 @@ export default function SchoolSchedulePage({
                     {t('actions.save')}
                 </Button>
             </form>
-        </AdministrationLayout>
+        </>
     );
 }

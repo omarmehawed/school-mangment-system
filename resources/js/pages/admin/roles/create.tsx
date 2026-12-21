@@ -1,10 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type PermissionItem = {
@@ -21,7 +22,7 @@ type Props = {
 };
 
 export default function RolesCreate({ permissionsByModule, scopes }: Props) {
-    const { locale, t } = useLocale();
+    const { t, localized, enumLabel } = useLocale();
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         display_name_en: '',
@@ -36,9 +37,7 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
     const togglePerm = (name: string) => {
         setData(
             'permissions',
-            data.permissions.includes(name)
-                ? data.permissions.filter((p) => p !== name)
-                : [...data.permissions, name],
+            data.permissions.includes(name) ? data.permissions.filter((p) => p !== name) : [...data.permissions, name],
         );
     };
 
@@ -47,26 +46,26 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
         post('/admin/roles');
     };
 
+    useBreadcrumbs([
+        { title: t('navigation.roles'), href: '/admin/roles' },
+        { title: t('roles.create'), href: '/admin/roles/create' },
+    ]);
+
     return (
-        <AppLayout
-            breadcrumbs={[
-                { title: t('roles'), href: '/admin/roles' },
-                { title: t('createRole'), href: '/admin/roles/create' },
-            ]}
-        >
-            <Head title={t('createRole')} />
+        <>
+            <Head title={t('roles.create')} />
 
-            <form onSubmit={submit} className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
-                <h1 className="text-2xl font-semibold">{t('createRole')}</h1>
+            <PageHeader title={t('roles.create')} description={t('roles.create_description')} />
 
+            <form onSubmit={submit} className="mx-auto flex w-full max-w-4xl flex-col gap-5">
                 <div className="grid gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
-                        <Label htmlFor="name">System Key (English)</Label>
+                        <Label htmlFor="name">{t('roles.internal_name')}</Label>
                         <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         <InputError message={errors.name} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="scope">Scope</Label>
+                        <Label htmlFor="scope">{t('roles.scope')}</Label>
                         <select
                             id="scope"
                             value={data.scope}
@@ -75,13 +74,13 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
                         >
                             {scopes.map((s) => (
                                 <option key={s} value={s}>
-                                    {s}
+                                    {enumLabel('scope', s)}
                                 </option>
                             ))}
                         </select>
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="display_name_en">Display Name (English)</Label>
+                        <Label htmlFor="display_name_en">{t('common.name_en')}</Label>
                         <Input
                             id="display_name_en"
                             value={data.display_name_en}
@@ -91,7 +90,7 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
                         <InputError message={errors.display_name_en} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="display_name_ar">Display Name (Arabic)</Label>
+                        <Label htmlFor="display_name_ar">{t('common.name_ar')}</Label>
                         <Input
                             id="display_name_ar"
                             dir="rtl"
@@ -103,9 +102,8 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
                     </div>
                 </div>
 
-                {/* Permission Matrix */}
-                <div className="space-y-4">
-                    <h2 className="text-lg font-medium">{locale === 'ar' ? 'مصفوفة الصلاحيات' : 'Permission Matrix'}</h2>
+                <div className="space-y-3">
+                    <Label>{t('roles.permissions')}</Label>
                     <div className="grid gap-4 md:grid-cols-2">
                         {Object.entries(permissionsByModule).map(([module, perms]) => (
                             <div key={module} className="rounded-lg border p-3">
@@ -120,9 +118,7 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
                                                 checked={data.permissions.includes(p.name)}
                                                 onChange={() => togglePerm(p.name)}
                                             />
-                                            <span>
-                                                {locale === 'ar' ? (p.display_name_ar ?? p.name) : (p.display_name_en ?? p.name)}
-                                            </span>
+                                            <span>{localized(p, 'display_name') || p.name}</span>
                                         </label>
                                     ))}
                                 </div>
@@ -133,13 +129,13 @@ export default function RolesCreate({ permissionsByModule, scopes }: Props) {
 
                 <div className="flex gap-3">
                     <Button type="submit" disabled={processing}>
-                        {t('createRole')}
+                        {t('roles.create')}
                     </Button>
                     <Button asChild variant="outline">
-                        <Link href="/admin/roles">{t('cancel')}</Link>
+                        <Link href="/admin/roles">{t('actions.cancel')}</Link>
                     </Button>
                 </div>
             </form>
-        </AppLayout>
+        </>
     );
 }

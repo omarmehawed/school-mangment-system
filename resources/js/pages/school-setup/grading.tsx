@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -7,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
 
 type PolicyRow = {
@@ -30,8 +33,9 @@ export default function GradingPoliciesPage({
     policies: PolicyRow[];
     gradingSystems: string[];
 }) {
-    const { locale, t } = useLocale();
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { t, localized, enumLabel } = useLocale();
+    const dialog = useResourceDialog();
+    const { data, setData, post, processing, reset, isDirty, errors } = useForm({
         name_en: '',
         name_ar: '',
         grading_system: 'percentage',
@@ -56,91 +60,107 @@ export default function GradingPoliciesPage({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/school-setup/grading', { onSuccess: () => reset() });
+        post('/school-setup/grading', {
+            onSuccess: () => {
+                reset();
+                dialog.close();
+            },
+        });
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: t('school_setup.grading.title'), href: '/school-setup/grading' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'سياسات التقييم' : 'Grading Policies', href: '/school-setup/grading' }]}>
-            <Head title={locale === 'ar' ? 'سياسات التقييم' : 'Grading Policies'} />
+        <>
+            <Head title={t('school_setup.grading.title')} />
             <PageHeader
-                title={locale === 'ar' ? 'إعدادات التقييم والدرجات' : 'Grading Configuration'}
-                description={locale === 'ar' ? 'تحديد نظام الدرجات ومقاييس التقدير وأوزان التقييم' : 'Configure grading systems, scales, and weighted assessment components'}
+                title={t('school_setup.grading.title')}
+                description={t('school_setup.grading.description')}
+                actions={
+                    <Button onClick={dialog.openCreate}>
+                        <Plus className="size-4" />
+                        {t('school_setup.grading.create')}
+                    </Button>
+                }
             />
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <div className="space-y-4">
-                    {policies.map((p) => (
+            <div className="space-y-4">
+                {policies.length === 0 ? (
+                    <Card>
+                        <CardContent className="py-8 text-center text-sm text-muted-foreground">{t('common.no_data')}</CardContent>
+                    </Card>
+                ) : (
+                    policies.map((p) => (
                         <Card key={p.id}>
                             <CardHeader className="flex flex-row items-center justify-between">
-                                <CardTitle className="text-base">{locale === 'ar' ? p.name_ar : p.name_en}</CardTitle>
+                                <CardTitle className="text-base">{localized(p)}</CardTitle>
                                 <div className="flex gap-2">
-                                    <Badge variant="outline">{p.grading_system}</Badge>
+                                    <Badge variant="outline">{enumLabel('grading_system', p.grading_system)}</Badge>
                                     <StatusBadge status={p.status} />
                                 </div>
                             </CardHeader>
                             <CardContent className="space-y-2 text-xs">
                                 <p>
-                                    Range: {p.min_score} – {p.max_score} · Passing: {p.passing_score}
+                                    {p.min_score} – {p.max_score} · {t('school_setup.grading.passing_score')}: {p.passing_score}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                     {p.components.map((c) => (
                                         <Badge key={c.id} variant="secondary">
-                                            {locale === 'ar' ? c.name_ar : c.name_en}: {c.weight}%
+                                            {localized(c)}: {c.weight}%
                                         </Badge>
                                     ))}
                                 </div>
                             </CardContent>
                         </Card>
-                    ))}
-                </div>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{locale === 'ar' ? 'إنشاء سياسة تقييم' : 'Create Grading Policy'}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="space-y-3">
-                            <FormField label="Policy Name (English)" required error={errors.name_en}>
-                                <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Policy Name (Arabic)" required error={errors.name_ar}>
-                                <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Grading System">
-                                <select
-                                    value={data.grading_system}
-                                    onChange={(e) => setData('grading_system', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {gradingSystems.map((gs) => (
-                                        <option key={gs} value={gs}>
-                                            {gs}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <div className="grid grid-cols-3 gap-2">
-                                <FormField label="Min Score">
-                                    <Input type="number" value={data.min_score} onChange={(e) => setData('min_score', Number(e.target.value))} />
-                                </FormField>
-                                <FormField label="Max Score">
-                                    <Input type="number" value={data.max_score} onChange={(e) => setData('max_score', Number(e.target.value))} />
-                                </FormField>
-                                <FormField label="Passing">
-                                    <Input
-                                        type="number"
-                                        value={data.passing_score}
-                                        onChange={(e) => setData('passing_score', Number(e.target.value))}
-                                    />
-                                </FormField>
-                            </div>
-                            <Button type="submit" disabled={processing} className="w-full">
-                                {t('actions.create')}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                    ))
+                )}
             </div>
-        </AdministrationLayout>
+
+            <FormDialog
+                open={dialog.isOpen}
+                onOpenChange={dialog.setOpen}
+                title={t('school_setup.grading.create')}
+                size="lg"
+                submitLabel={t('actions.create')}
+                processing={processing}
+                isDirty={isDirty}
+                onSubmit={submit}
+                onReset={() => reset()}
+            >
+                <FormField label={t('common.name_en')} required error={errors.name_en}>
+                    <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.name_ar')} required error={errors.name_ar}>
+                    <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
+                </FormField>
+                <FormField label={t('school_setup.grading.system')}>
+                    <select
+                        value={data.grading_system}
+                        onChange={(e) => setData('grading_system', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {gradingSystems.map((gs) => (
+                            <option key={gs} value={gs}>
+                                {enumLabel('grading_system', gs)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <div className="grid grid-cols-3 gap-2">
+                    <FormField label={t('school_setup.grading.min_score')}>
+                        <Input type="number" value={data.min_score} onChange={(e) => setData('min_score', Number(e.target.value))} />
+                    </FormField>
+                    <FormField label={t('school_setup.grading.max_score')}>
+                        <Input type="number" value={data.max_score} onChange={(e) => setData('max_score', Number(e.target.value))} />
+                    </FormField>
+                    <FormField label={t('school_setup.grading.passing_score')}>
+                        <Input type="number" value={data.passing_score} onChange={(e) => setData('passing_score', Number(e.target.value))} />
+                    </FormField>
+                </div>
+            </FormDialog>
+        </>
     );
 }

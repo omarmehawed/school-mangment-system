@@ -42,6 +42,6 @@ class BranchAcademicController extends Controller
             ],
         );
 
-        return back()->with('success', 'Branch grade availability updated.');
+        return back()->with('success', __('Branch grade availability updated.'));
     }
 }

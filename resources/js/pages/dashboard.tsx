@@ -7,58 +7,51 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 import { dashboard } from '@/routes';
 import type { Auth } from '@/types';
 
 export default function Dashboard() {
-    const page = usePage<{ auth: Auth }>();
+    const page = usePage<{ auth: Auth; school?: { name_en?: string; name_ar?: string } | null }>();
     const user = page.props.auth.user;
     const roles = page.props.auth.roles ?? [];
     const permissions = page.props.auth.permissions ?? [];
-    const { locale, t } = useLocale();
+    const { locale, t, localized, enumLabel, formatNumber } = useLocale();
+    const schoolName = localized(page.props.school ?? undefined, 'name') || t('common.school_name_placeholder');
+
+    useBreadcrumbs([{ title: t('navigation.dashboard'), href: dashboard() }]);
 
     return (
         <>
             <Head title={t('navigation.dashboard')} />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
                 <PageHeader
-                    title={`${t('dashboard.welcome')}, ${user.name}`}
-                    description={locale === 'ar' ? 'ملخص مساحة العمل والحساب الحالي' : 'Current account & workspace overview'}
+                    title={t('dashboard.welcome', { name: user.name })}
+                    description={t('dashboard.subtitle')}
                     badge={<StatusBadge status={user.status ?? 'active'} />}
                 />
 
-                {/* Authentic Account-Backed Metrics (No Fabricated Business Stats) */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard label={t('dashboard.assigned_roles')} value={formatNumber(roles.length)} icon={ShieldCheck} />
+                    <StatCard label={t('dashboard.active_permissions')} value={formatNumber(permissions.length)} icon={KeyRound} />
                     <StatCard
-                        label={locale === 'ar' ? 'الأدوار المعينة' : 'Assigned Roles'}
-                        value={roles.length}
-                        icon={ShieldCheck}
-                    />
-                    <StatCard
-                        label={locale === 'ar' ? 'الصلاحيات الفعّالة' : 'Active Permissions'}
-                        value={permissions.length}
-                        icon={KeyRound}
-                    />
-                    <StatCard
-                        label={locale === 'ar' ? 'اللغة الحالية' : 'Active Language'}
-                        value={locale === 'ar' ? 'العربية (RTL)' : 'English (LTR)'}
+                        label={t('dashboard.active_language')}
+                        value={locale === 'ar' ? t('dashboard.lang_ar') : t('dashboard.lang_en')}
                         icon={UserCheck}
                     />
                     <StatCard
-                        label={locale === 'ar' ? 'حالة الحساب' : 'Account Status'}
-                        value={t(`status.${user.status ?? 'active'}`)}
+                        label={t('dashboard.account_status')}
+                        value={enumLabel('status', user.status ?? 'active')}
                         icon={Users}
                     />
                 </div>
 
-                {/* Foundation Notice */}
                 <Alert>
-                    <AlertTitle>{t('common.school_name_placeholder')}</AlertTitle>
+                    <AlertTitle>{schoolName}</AlertTitle>
                     <AlertDescription>{t('dashboard.foundation_notice')}</AlertDescription>
                 </Alert>
 
-                {/* Quick Actions & Activity Foundation */}
                 <div className="grid gap-6 lg:grid-cols-2">
                     <Card>
                         <CardHeader>
@@ -86,14 +79,7 @@ export default function Dashboard() {
                             <CardTitle className="text-base">{t('dashboard.recent_activity')}</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <EmptyState
-                                title={t('common.no_data')}
-                                description={
-                                    locale === 'ar'
-                                        ? 'ستظهر الأنشطة المدرسية هنا عند تفعيل الوحدات الأكاديمية.'
-                                        : 'Module activity feed will populate once school modules are enabled.'
-                                }
-                            />
+                            <EmptyState title={t('common.no_data')} description={t('dashboard.recent_activity_empty')} />
                         </CardContent>
                     </Card>
                 </div>
@@ -101,12 +87,3 @@ export default function Dashboard() {
         </>
     );
 }
-
-Dashboard.layout = {
-    breadcrumbs: [
-        {
-            title: 'Dashboard',
-            href: dashboard(),
-        },
-    ],
-};

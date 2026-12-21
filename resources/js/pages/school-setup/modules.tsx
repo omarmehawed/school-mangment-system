@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type ModuleRow = {
@@ -19,14 +19,19 @@ type ModuleRow = {
 };
 
 export default function ModulesPage({ modules }: { modules: ModuleRow[] }) {
-    const { locale } = useLocale();
+    const { locale, t } = useLocale();
 
     const toggleModule = (mod: ModuleRow, next: boolean) => {
         router.patch(`/school-setup/modules/${mod.key}`, { is_enabled: next }, { preserveScroll: true });
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: locale === 'ar' ? 'وحدات النظام' : 'System Modules', href: '/school-setup/modules' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'وحدات النظام' : 'System Modules', href: '/school-setup/modules' }]}>
+        <>
             <Head title={locale === 'ar' ? 'وحدات النظام' : 'System Modules'} />
             <PageHeader
                 title={locale === 'ar' ? 'إدارة الوحدات الاختيارية' : 'System & Optional Modules'}
@@ -60,6 +65,6 @@ export default function ModulesPage({ modules }: { modules: ModuleRow[] }) {
                     </Card>
                 ))}
             </div>
-        </AdministrationLayout>
+        </>
     );
 }

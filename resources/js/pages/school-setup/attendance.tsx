@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -7,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
 
 type AttendancePolicyRow = {
@@ -32,8 +35,9 @@ export default function AttendancePoliciesPage({
     branches: { id: number; name_en: string; name_ar: string }[];
     modes: string[];
 }) {
-    const { locale, t } = useLocale();
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { t, localized, enumLabel, formatDate, formatNumber } = useLocale();
+    const dialog = useResourceDialog();
+    const { data, setData, post, processing, reset, isDirty, errors } = useForm({
         name_en: '',
         name_ar: '',
         branch_id: '',
@@ -52,106 +56,125 @@ export default function AttendancePoliciesPage({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/school-setup/attendance', { onSuccess: () => reset() });
+        post('/school-setup/attendance', {
+            onSuccess: () => {
+                reset();
+                dialog.close();
+            },
+        });
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: t('school_setup.attendance.title'), href: '/school-setup/attendance' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'سياسات الحضور' : 'Attendance Policies', href: '/school-setup/attendance' }]}>
-            <Head title={locale === 'ar' ? 'سياسات الحضور' : 'Attendance Policies'} />
+        <>
+            <Head title={t('school_setup.attendance.title')} />
             <PageHeader
-                title={locale === 'ar' ? 'سياسات الحضور والانصراف' : 'Attendance Policies'}
-                description={locale === 'ar' ? 'إعداد أنماط الحضور وقواعد التأخير والغياب وإشراف الدور' : 'Configure daily/period attendance modes, late thresholds, and absence rules'}
+                title={t('school_setup.attendance.title')}
+                description={t('school_setup.attendance.description')}
+                actions={
+                    <Button onClick={dialog.openCreate}>
+                        <Plus className="size-4" />
+                        {t('school_setup.attendance.create')}
+                    </Button>
+                }
             />
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <div className="space-y-3">
-                    {policies.map((p) => (
+            <div className="space-y-3">
+                {policies.length === 0 ? (
+                    <Card>
+                        <CardContent className="py-8 text-center text-sm text-muted-foreground">{t('common.no_data')}</CardContent>
+                    </Card>
+                ) : (
+                    policies.map((p) => (
                         <Card key={p.id}>
                             <CardHeader className="flex flex-row items-center justify-between">
-                                <CardTitle className="text-base">{locale === 'ar' ? p.name_ar : p.name_en}</CardTitle>
+                                <CardTitle className="text-base">{localized(p)}</CardTitle>
                                 <div className="flex gap-2">
-                                    <Badge variant="outline">{p.mode}</Badge>
+                                    <Badge variant="outline">{enumLabel('attendance_mode', p.mode)}</Badge>
                                     <StatusBadge status={p.status} />
                                 </div>
                             </CardHeader>
                             <CardContent className="text-xs text-muted-foreground">
-                                Grace: {p.grace_period_minutes}m · Late: {p.late_threshold_minutes}m · Absence Alert: {p.repeated_absence_threshold} · Effective: {p.effective_from.slice(0, 10)}
+                                {t('school_setup.attendance.grace_period')}: {formatNumber(p.grace_period_minutes)} ·{' '}
+                                {t('school_setup.attendance.late_threshold')}: {formatNumber(p.late_threshold_minutes)} ·{' '}
+                                {t('school_setup.attendance.absence_threshold')}: {formatNumber(p.repeated_absence_threshold)} ·{' '}
+                                {formatDate(p.effective_from)}
                             </CardContent>
                         </Card>
-                    ))}
-                </div>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{locale === 'ar' ? 'إنشاء سياسة حضور' : 'Create Attendance Policy'}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="space-y-3">
-                            <FormField label="Policy Name (English)" required error={errors.name_en}>
-                                <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Policy Name (Arabic)" required error={errors.name_ar}>
-                                <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
-                            </FormField>
-                            <div className="grid grid-cols-2 gap-3">
-                                <FormField label="Attendance Mode">
-                                    <select
-                                        value={data.mode}
-                                        onChange={(e) => setData('mode', e.target.value)}
-                                        className="h-9 rounded-md border bg-background px-3 text-sm"
-                                    >
-                                        {modes.map((m) => (
-                                            <option key={m} value={m}>
-                                                {m}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </FormField>
-                                <FormField label="Branch Override">
-                                    <select
-                                        value={data.branch_id}
-                                        onChange={(e) => setData('branch_id', e.target.value)}
-                                        className="h-9 rounded-md border bg-background px-3 text-sm"
-                                    >
-                                        <option value="">School Default</option>
-                                        {branches.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {locale === 'ar' ? b.name_ar : b.name_en}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </FormField>
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                                <FormField label="Grace (min)">
-                                    <Input
-                                        type="number"
-                                        value={data.grace_period_minutes}
-                                        onChange={(e) => setData('grace_period_minutes', Number(e.target.value))}
-                                    />
-                                </FormField>
-                                <FormField label="Late (min)">
-                                    <Input
-                                        type="number"
-                                        value={data.late_threshold_minutes}
-                                        onChange={(e) => setData('late_threshold_minutes', Number(e.target.value))}
-                                    />
-                                </FormField>
-                                <FormField label="Effective Date">
-                                    <Input
-                                        type="date"
-                                        value={data.effective_from}
-                                        onChange={(e) => setData('effective_from', e.target.value)}
-                                    />
-                                </FormField>
-                            </div>
-                            <Button type="submit" disabled={processing} className="w-full">
-                                {t('actions.create')}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                    ))
+                )}
             </div>
-        </AdministrationLayout>
+
+            <FormDialog
+                open={dialog.isOpen}
+                onOpenChange={dialog.setOpen}
+                title={t('school_setup.attendance.create')}
+                size="lg"
+                submitLabel={t('actions.create')}
+                processing={processing}
+                isDirty={isDirty}
+                onSubmit={submit}
+                onReset={() => reset()}
+            >
+                <FormField label={t('common.name_en')} required error={errors.name_en}>
+                    <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.name_ar')} required error={errors.name_ar}>
+                    <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
+                </FormField>
+                <div className="grid grid-cols-2 gap-3">
+                    <FormField label={t('school_setup.attendance.mode')}>
+                        <select
+                            value={data.mode}
+                            onChange={(e) => setData('mode', e.target.value)}
+                            className="h-9 rounded-md border bg-background px-3 text-sm"
+                        >
+                            {modes.map((m) => (
+                                <option key={m} value={m}>
+                                    {enumLabel('attendance_mode', m)}
+                                </option>
+                            ))}
+                        </select>
+                    </FormField>
+                    <FormField label={t('school_setup.branches.branch_override')}>
+                        <select
+                            value={data.branch_id}
+                            onChange={(e) => setData('branch_id', e.target.value)}
+                            className="h-9 rounded-md border bg-background px-3 text-sm"
+                        >
+                            <option value="">{t('common.default')}</option>
+                            {branches.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                    {localized(b)}
+                                </option>
+                            ))}
+                        </select>
+                    </FormField>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                    <FormField label={t('school_setup.attendance.grace_period')}>
+                        <Input
+                            type="number"
+                            value={data.grace_period_minutes}
+                            onChange={(e) => setData('grace_period_minutes', Number(e.target.value))}
+                        />
+                    </FormField>
+                    <FormField label={t('school_setup.attendance.late_threshold')}>
+                        <Input
+                            type="number"
+                            value={data.late_threshold_minutes}
+                            onChange={(e) => setData('late_threshold_minutes', Number(e.target.value))}
+                        />
+                    </FormField>
+                    <FormField label={t('common.effective_from')}>
+                        <Input type="date" value={data.effective_from} onChange={(e) => setData('effective_from', e.target.value)} />
+                    </FormField>
+                </div>
+            </FormDialog>
+        </>
     );
 }

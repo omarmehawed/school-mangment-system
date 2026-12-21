@@ -53,7 +53,7 @@ class EducationalStageController extends Controller
 
         EducationalStage::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Educational stage created.');
+        return back()->with('success', __('Educational stage created.'));
     }
 
     public function update(Request $request, EducationalStage $stage): RedirectResponse
@@ -71,7 +71,7 @@ class EducationalStageController extends Controller
 
         $stage->update($validated);
 
-        return back()->with('success', 'Educational stage updated.');
+        return back()->with('success', __('Educational stage updated.'));
     }
 
     public function destroy(EducationalStage $stage): RedirectResponse
@@ -85,6 +85,6 @@ class EducationalStageController extends Controller
 
         $stage->delete();
 
-        return back()->with('success', 'Educational stage deleted.');
+        return back()->with('success', __('Educational stage deleted.'));
     }
 }

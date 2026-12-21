@@ -1,4 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, setLayoutProps, useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -8,12 +9,20 @@ import { Label } from '@/components/ui/label';
 import { useLocale } from '@/lib/i18n';
 
 export default function ChangePassword() {
-    const { t } = useLocale();
+    const { locale, t } = useLocale();
     const { data, setData, put, processing, errors } = useForm({
         current_password: '',
         password: '',
         password_confirmation: '',
     });
+
+    useEffect(() => {
+        setLayoutProps({
+            title: t('auth.change_password_title'),
+            description: t('auth.change_password_desc'),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locale]);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -22,16 +31,14 @@ export default function ChangePassword() {
 
     return (
         <>
-            <Head title={t('changePasswordTitle')} />
+            <Head title={t('auth.change_password_title')} />
             <div className="mb-4 flex justify-end">
                 <LanguageSwitcher />
             </div>
 
             <form onSubmit={submit} className="flex flex-col gap-4">
-                <p className="text-sm text-muted-foreground">{t('changePasswordDesc')}</p>
-
                 <div className="grid gap-2">
-                    <Label htmlFor="current_password">{t('currentPassword')}</Label>
+                    <Label htmlFor="current_password">{t('auth.current_password')}</Label>
                     <PasswordInput
                         id="current_password"
                         value={data.current_password}
@@ -42,7 +49,7 @@ export default function ChangePassword() {
                 </div>
 
                 <div className="grid gap-2">
-                    <Label htmlFor="password">{t('newPassword')}</Label>
+                    <Label htmlFor="password">{t('auth.new_password')}</Label>
                     <PasswordInput
                         id="password"
                         value={data.password}
@@ -53,7 +60,7 @@ export default function ChangePassword() {
                 </div>
 
                 <div className="grid gap-2">
-                    <Label htmlFor="password_confirmation">{t('confirmPassword')}</Label>
+                    <Label htmlFor="password_confirmation">{t('auth.confirm_password')}</Label>
                     <PasswordInput
                         id="password_confirmation"
                         value={data.password_confirmation}
@@ -64,14 +71,9 @@ export default function ChangePassword() {
                 </div>
 
                 <Button type="submit" disabled={processing} className="mt-2 w-full">
-                    {t('updatePassword')}
+                    {t('auth.update_password')}
                 </Button>
             </form>
         </>
     );
 }
-
-ChangePassword.layout = {
-    title: 'Change Password',
-    description: 'Update your account password to continue',
-};

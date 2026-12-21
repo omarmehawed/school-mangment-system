@@ -1,28 +1,32 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, setLayoutProps } from '@inertiajs/react';
+import { useEffect } from 'react';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/i18n';
 
 export default function AccessDenied() {
-    const { t } = useLocale();
+    const { locale, t } = useLocale();
+
+    useEffect(() => {
+        setLayoutProps({
+            title: t('auth.access_denied_title'),
+            description: t('auth.access_denied_desc'),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locale]);
 
     return (
         <>
-            <Head title={t('accessDeniedTitle')} />
+            <Head title={t('auth.access_denied_title')} />
             <div className="mb-4 flex justify-end">
                 <LanguageSwitcher />
             </div>
             <div className="space-y-4 text-center">
-                <p className="text-sm text-muted-foreground">{t('accessDeniedDesc')}</p>
+                <p className="text-sm text-muted-foreground">{t('auth.access_denied_desc')}</p>
                 <Button asChild className="w-full">
-                    <Link href="/dashboard">{t('backToDashboard')}</Link>
+                    <Link href="/dashboard">{t('auth.back_to_dashboard')}</Link>
                 </Button>
             </div>
         </>
     );
 }
-
-AccessDenied.layout = {
-    title: 'Access Denied',
-    description: '403 Forbidden',
-};

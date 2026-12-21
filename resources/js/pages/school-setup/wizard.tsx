@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 const STEPS = [
@@ -41,7 +41,7 @@ type Props = {
 };
 
 export default function SetupWizardPage({ school, availableModules }: Props) {
-    const { locale } = useLocale();
+    const { locale, t } = useLocale();
     const [step, setStep] = useState<number>(Math.min(Math.max(school.wizard_current_step || 1, 1), 13));
     const [nameEn, setNameEn] = useState(school.name_en);
     const [nameAr, setNameAr] = useState(school.name_ar);
@@ -86,8 +86,13 @@ export default function SetupWizardPage({ school, availableModules }: Props) {
         router.post('/school-setup/wizard/complete');
     };
 
+    useBreadcrumbs([
+        { title: t('school_setup.section'), href: '/school-setup/profile' },
+        { title: locale === 'ar' ? 'معالج الإعداد الأولي' : 'Setup Wizard', href: '/school-setup/wizard' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'معالج الإعداد الأولي' : 'Setup Wizard', href: '/school-setup/wizard' }]}>
+        <>
             <Head title={locale === 'ar' ? 'معالج الإعداد الأولي' : 'Initial School Setup Wizard'} />
 
             <PageHeader
@@ -127,20 +132,20 @@ export default function SetupWizardPage({ school, availableModules }: Props) {
 
                     {step === 2 && (
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="School Name (English)" required>
+                            <FormField label={t('common.name_en')} required>
                                 <Input value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
                             </FormField>
-                            <FormField label="School Name (Arabic)" required>
+                            <FormField label={t('common.name_ar')} required>
                                 <Input dir="rtl" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
                             </FormField>
-                            <FormField label="Official Email">
+                            <FormField label={t('common.email')}>
                                 <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                             </FormField>
                         </div>
                     )}
 
                     {step === 3 && (
-                        <FormField label="Primary Brand Color">
+                        <FormField label={t('school_setup.branding.primary_color')}>
                             <div className="flex items-center gap-2">
                                 <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-9 w-12 rounded border" />
                                 <Input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="max-w-xs" />
@@ -150,10 +155,10 @@ export default function SetupWizardPage({ school, availableModules }: Props) {
 
                     {step === 5 && (
                         <div className="grid gap-4 md:grid-cols-2">
-                            <FormField label="Timezone">
+                            <FormField label={t('school_setup.localization.timezone')}>
                                 <Input value={timezone} onChange={(e) => setTimezone(e.target.value)} />
                             </FormField>
-                            <FormField label="Currency (ISO)">
+                            <FormField label={t('school_setup.localization.currency_code')}>
                                 <Input value={currency} onChange={(e) => setCurrency(e.target.value)} />
                             </FormField>
                         </div>
@@ -161,13 +166,13 @@ export default function SetupWizardPage({ school, availableModules }: Props) {
 
                     {step === 6 && (
                         <div className="grid gap-4 md:grid-cols-3">
-                            <FormField label="Academic Year Code">
+                            <FormField label={t('school_setup.academic_years.code')}>
                                 <Input value={yearCode} onChange={(e) => setYearCode(e.target.value)} />
                             </FormField>
-                            <FormField label="Start Date">
+                            <FormField label={t('common.start_date')}>
                                 <Input type="date" value={yearStart} onChange={(e) => setYearStart(e.target.value)} />
                             </FormField>
-                            <FormField label="End Date">
+                            <FormField label={t('common.end_date')}>
                                 <Input type="date" value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} />
                             </FormField>
                         </div>
@@ -233,6 +238,6 @@ export default function SetupWizardPage({ school, availableModules }: Props) {
                     </div>
                 </CardContent>
             </Card>
-        </AdministrationLayout>
+        </>
     );
 }

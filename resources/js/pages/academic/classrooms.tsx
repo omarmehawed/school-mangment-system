@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -7,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
 
 type ClassroomRow = {
@@ -29,8 +32,9 @@ type Props = {
 };
 
 export default function ClassroomsPage({ classrooms, branches, roomTypes }: Props) {
-    const { locale, t } = useLocale();
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { t, localized, enumLabel, formatNumber } = useLocale();
+    const dialog = useResourceDialog();
+    const { data, setData, post, processing, reset, isDirty, errors } = useForm({
         branch_id: String(branches[0]?.id ?? ''),
         name: '',
         code: '',
@@ -43,98 +47,123 @@ export default function ClassroomsPage({ classrooms, branches, roomTypes }: Prop
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/academic/classrooms', { onSuccess: () => reset('name', 'code', 'room_number') });
+        post('/academic/classrooms', {
+            onSuccess: () => {
+                reset('name', 'code', 'room_number');
+                dialog.close();
+            },
+        });
     };
 
+    useBreadcrumbs([
+        { title: t('academic.section'), href: '/academic' },
+        { title: t('academic.classrooms.title'), href: '/academic/classrooms' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: 'Classrooms', href: '/academic/classrooms' }]}>
-            <Head title="Physical Classrooms" />
+        <>
+            <Head title={t('academic.classrooms.title')} />
             <PageHeader
-                title={locale === 'ar' ? 'القاعات والفصول الفيزيائية' : 'Physical Classrooms & Facilities'}
-                description={locale === 'ar' ? 'إدارة الغرف والمعامل والقاعات الفيزيائية وسعتها لكل فرع' : 'Physical rooms, laboratories, and facilities managed independently from academic student classes'}
+                title={t('academic.classrooms.title')}
+                description={t('academic.classrooms.description')}
+                actions={
+                    <Button onClick={dialog.openCreate}>
+                        <Plus className="size-4" />
+                        {t('academic.classrooms.create')}
+                    </Button>
+                }
             />
 
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader>
-                        <CardTitle>Classrooms ({classrooms.total})</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                        {classrooms.data.map((r) => (
-                            <div key={r.id} className="flex items-center justify-between rounded border p-3 text-sm">
+            <Card>
+                <CardHeader>
+                    <CardTitle>{t('academic.classrooms.list', { count: formatNumber(classrooms.total) })}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                    {classrooms.data.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t('common.no_data')}</p>
+                    ) : (
+                        classrooms.data.map((r) => (
+                            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm">
                                 <div>
                                     <div className="flex items-center gap-2 font-medium">
                                         <span>{r.name}</span>
                                         <Badge variant="outline">{r.code}</Badge>
-                                        <Badge variant="secondary">{r.room_type}</Badge>
-                                        <Badge variant="outline">Cap: {r.capacity}</Badge>
+                                        <Badge variant="secondary">{enumLabel('classroom_type', r.room_type)}</Badge>
+                                        <Badge variant="outline">
+                                            {t('common.capacity')}: {formatNumber(r.capacity)}
+                                        </Badge>
                                     </div>
                                     <div className="text-xs text-muted-foreground">
-                                        {r.branch?.name_en} · {r.building ?? '—'} · Floor {r.floor ?? '—'}
+                                        {localized(r.branch)} · {r.building ?? '—'} · {t('academic.classrooms.floor')} {r.floor ?? '—'}
                                     </div>
                                 </div>
                                 <StatusBadge status={r.status} />
                             </div>
-                        ))}
-                    </CardContent>
-                </Card>
+                        ))
+                    )}
+                </CardContent>
+            </Card>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Create Classroom</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="space-y-3">
-                            <FormField label="Branch" required>
-                                <select
-                                    value={data.branch_id}
-                                    onChange={(e) => setData('branch_id', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {branches.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                            {b.name_en}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <FormField label="Room Name" required error={errors.name}>
-                                <Input value={data.name} onChange={(e) => setData('name', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Room Code" required error={errors.code}>
-                                <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Room Type">
-                                <select
-                                    value={data.room_type}
-                                    onChange={(e) => setData('room_type', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {roomTypes.map((rt) => (
-                                        <option key={rt} value={rt}>
-                                            {rt}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <div className="grid grid-cols-2 gap-2">
-                                <FormField label="Building">
-                                    <Input value={data.building} onChange={(e) => setData('building', e.target.value)} />
-                                </FormField>
-                                <FormField label="Floor">
-                                    <Input value={data.floor} onChange={(e) => setData('floor', e.target.value)} />
-                                </FormField>
-                            </div>
-                            <FormField label="Capacity" required error={errors.capacity}>
-                                <Input type="number" min={1} value={data.capacity} onChange={(e) => setData('capacity', Number(e.target.value))} required />
-                            </FormField>
-                            <Button type="submit" disabled={processing} className="w-full">
-                                {t('actions.create')}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-        </AdministrationLayout>
+            <FormDialog
+                open={dialog.isOpen}
+                onOpenChange={dialog.setOpen}
+                title={t('academic.classrooms.create')}
+                submitLabel={t('actions.create')}
+                processing={processing}
+                isDirty={isDirty}
+                onSubmit={submit}
+                onReset={() => reset('name', 'code', 'room_number')}
+            >
+                <FormField label={t('academic.offerings.branch')} required>
+                    <select
+                        value={data.branch_id}
+                        onChange={(e) => setData('branch_id', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                                {localized(b)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <FormField label={t('common.name_en')} required error={errors.name}>
+                    <Input value={data.name} onChange={(e) => setData('name', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.code')} required error={errors.code}>
+                    <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
+                </FormField>
+                <FormField label={t('academic.classrooms.room_type')}>
+                    <select
+                        value={data.room_type}
+                        onChange={(e) => setData('room_type', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {roomTypes.map((rt) => (
+                            <option key={rt} value={rt}>
+                                {enumLabel('classroom_type', rt)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <div className="grid grid-cols-2 gap-2">
+                    <FormField label={t('academic.classrooms.building')}>
+                        <Input value={data.building} onChange={(e) => setData('building', e.target.value)} />
+                    </FormField>
+                    <FormField label={t('academic.classrooms.floor')}>
+                        <Input value={data.floor} onChange={(e) => setData('floor', e.target.value)} />
+                    </FormField>
+                </div>
+                <FormField label={t('common.capacity')} required error={errors.capacity}>
+                    <Input
+                        type="number"
+                        min={1}
+                        value={data.capacity}
+                        onChange={(e) => setData('capacity', Number(e.target.value))}
+                        required
+                    />
+                </FormField>
+            </FormDialog>
+        </>
     );
 }

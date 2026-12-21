@@ -146,6 +146,6 @@ class SetupWizardController extends Controller
         ])->save();
 
         return redirect()->route('school-setup.profile')
-            ->with('success', 'Initial school setup completed successfully.');
+            ->with('success', __('Initial school setup completed successfully.'));
     }
 }

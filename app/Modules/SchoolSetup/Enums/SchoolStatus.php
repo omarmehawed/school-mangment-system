@@ -11,6 +11,16 @@ enum SchoolStatus: string
     case TemporarilyClosed = 'temporarily_closed';
     case Archived = 'archived';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::SetupIncomplete => $locale === 'ar' ? 'الإعداد غير مكتمل' : 'Setup Incomplete',
+            self::Active => $locale === 'ar' ? 'نشطة' : 'Active',
+            self::TemporarilyClosed => $locale === 'ar' ? 'مغلقة مؤقتاً' : 'Temporarily Closed',
+            self::Archived => $locale === 'ar' ? 'مؤرشفة' : 'Archived',
+        };
+    }
+
     /**
      * @return list<string>
      */

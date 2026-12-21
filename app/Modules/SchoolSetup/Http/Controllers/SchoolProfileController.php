@@ -64,6 +64,6 @@ class SchoolProfileController extends Controller
 
         $school->update($validated);
 
-        return back()->with('success', 'School profile updated successfully.');
+        return back()->with('success', __('School profile updated successfully.'));
     }
 }

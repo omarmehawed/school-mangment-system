@@ -62,7 +62,7 @@ class AcademicYearController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Academic year created successfully.');
+        return back()->with('success', __('Academic year created successfully.'));
     }
 
     public function update(Request $request, AcademicYear $academicYear): RedirectResponse
@@ -79,7 +79,7 @@ class AcademicYearController extends Controller
 
         $academicYear->update($validated);
 
-        return back()->with('success', 'Academic year updated successfully.');
+        return back()->with('success', __('Academic year updated successfully.'));
     }
 
     public function setCurrent(AcademicYear $academicYear): RedirectResponse
@@ -102,7 +102,7 @@ class AcademicYearController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Current academic year updated.');
+        return back()->with('success', __('Current academic year updated.'));
     }
 
     public function storeTerm(Request $request, AcademicYear $academicYear): RedirectResponse
@@ -134,7 +134,7 @@ class AcademicYearController extends Controller
             'status' => $validated['status'] ?? 'draft',
         ]);
 
-        return back()->with('success', 'Academic term created successfully.');
+        return back()->with('success', __('Academic term created successfully.'));
     }
 
     public function updateTerm(Request $request, AcademicTerm $term): RedirectResponse
@@ -166,6 +166,6 @@ class AcademicYearController extends Controller
 
         $term->update($validated);
 
-        return back()->with('success', 'Academic term updated successfully.');
+        return back()->with('success', __('Academic term updated successfully.'));
     }
 }

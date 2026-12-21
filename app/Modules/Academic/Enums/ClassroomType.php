@@ -15,6 +15,20 @@ enum ClassroomType: string
     case Auditorium = 'auditorium';
     case Other = 'other';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Standard => $locale === 'ar' ? 'قاعة دراسية عادية' : 'Standard Classroom',
+            self::ComputerLab => $locale === 'ar' ? 'معمل حاسب آلي' : 'Computer Lab',
+            self::ScienceLab => $locale === 'ar' ? 'معمل علوم' : 'Science Lab',
+            self::Laboratory => $locale === 'ar' ? 'معمل' : 'Laboratory',
+            self::ArtRoom => $locale === 'ar' ? 'قاعة فنون' : 'Art Room',
+            self::SportsHall => $locale === 'ar' ? 'صالة رياضية' : 'Sports Hall',
+            self::Auditorium => $locale === 'ar' ? 'مسرح / قاعة محاضرات' : 'Auditorium',
+            self::Other => $locale === 'ar' ? 'أخرى' : 'Other',
+        };
+    }
+
     /**
      * @return list<string>
      */

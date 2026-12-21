@@ -72,7 +72,7 @@ class TeachingPlanController extends Controller
             'status' => 'draft',
         ]);
 
-        return back()->with('success', 'Teaching plan created.');
+        return back()->with('success', __('Teaching plan created.'));
     }
 
     public function storeItem(Request $request, TeachingPlan $teachingPlan): RedirectResponse
@@ -96,6 +96,6 @@ class TeachingPlanController extends Controller
 
         $teachingPlan->items()->create([...$validated, 'status' => 'planned']);
 
-        return back()->with('success', 'Teaching plan item added.');
+        return back()->with('success', __('Teaching plan item added.'));
     }
 }

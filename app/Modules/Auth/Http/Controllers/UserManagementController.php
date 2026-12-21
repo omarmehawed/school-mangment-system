@@ -161,7 +161,7 @@ class UserManagementController extends Controller
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.users.show', $created)
-            ->with('success', 'User account created successfully.');
+            ->with('success', __('User account created successfully.'));
     }
 
     public function show(Request $request, User $user): Response
@@ -222,7 +222,7 @@ class UserManagementController extends Controller
         }
 
         return redirect()->route('admin.users.show', $user)
-            ->with('success', 'User account updated successfully.');
+            ->with('success', __('User account updated successfully.'));
     }
 
     public function updateStatus(Request $request, User $user): RedirectResponse
@@ -258,7 +258,7 @@ class UserManagementController extends Controller
             metadata: ['actor_id' => $request->user()?->id, 'status' => $newStatus->value],
         );
 
-        return back()->with('success', 'Account status updated.');
+        return back()->with('success', __('Account status updated.'));
     }
 
     public function syncRoles(Request $request, User $user): RedirectResponse
@@ -309,7 +309,7 @@ class UserManagementController extends Controller
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        return back()->with('success', 'Roles and permissions updated.');
+        return back()->with('success', __('Roles and permissions updated.'));
     }
 
     public function revokeSessions(Request $request, User $user): RedirectResponse
@@ -327,7 +327,7 @@ class UserManagementController extends Controller
             $this->sessions->revokeAllSessions($user, $except, $request->user());
         }
 
-        return back()->with('success', 'Sessions revoked successfully.');
+        return back()->with('success', __('Sessions revoked successfully.'));
     }
 
     public function initiatePasswordReset(Request $request, User $user): RedirectResponse
@@ -366,6 +366,6 @@ class UserManagementController extends Controller
             ],
         );
 
-        return back()->with('success', 'Password reset procedure initiated.');
+        return back()->with('success', __('Password reset procedure initiated.'));
     }
 }

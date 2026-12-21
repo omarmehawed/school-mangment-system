@@ -194,4 +194,37 @@
             scroll-behavior: auto !important;
         }
     }
+
+    @media print {
+        aside,
+        nav,
+        header,
+        [data-sidebar],
+        .no-print {
+            display: none !important;
+        }
+
+        main {
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+
+        .timetable-print-root {
+            break-inside: avoid;
+            width: 100% !important;
+        }
+
+        .timetable-print-root table {
+            border-collapse: collapse !important;
+            width: 100% !important;
+        }
+
+        .timetable-print-root th,
+        .timetable-print-root td {
+            border: 1px solid #cbd5e1 !important;
+            padding: 6px !important;
+        }
+    }
 }

@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -7,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
 
 type CurriculumRow = {
@@ -39,8 +42,9 @@ type Props = {
 };
 
 export default function CurriculaPage({ curricula, stages, gradeLevels, subjects }: Props) {
-    const { locale, t } = useLocale();
-    const { data, setData, post, processing, reset, errors } = useForm({
+    const { t, localized, formatNumber } = useLocale();
+    const dialog = useResourceDialog();
+    const { data, setData, post, processing, reset, isDirty, errors } = useForm({
         name_en: '',
         name_ar: '',
         code: '',
@@ -51,24 +55,44 @@ export default function CurriculaPage({ curricula, stages, gradeLevels, subjects
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/academic/curricula', { onSuccess: () => reset('name_en', 'name_ar', 'code') });
+        post('/academic/curricula', {
+            onSuccess: () => {
+                reset('name_en', 'name_ar', 'code');
+                dialog.close();
+            },
+        });
     };
 
+    useBreadcrumbs([
+        { title: t('academic.section'), href: '/academic' },
+        { title: t('academic.curricula.title'), href: '/academic/curricula' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: 'Curricula & Units', href: '/academic/curricula' }]}>
-            <Head title="Curricula, Versions, Units & Objectives" />
+        <>
+            <Head title={t('academic.curricula.title')} />
             <PageHeader
-                title={locale === 'ar' ? 'المناهج والإصدارات والوحدات والأهداف' : 'Curricula, Versions, Units & Learning Objectives'}
-                description={locale === 'ar' ? 'هيكلة المناهج وإصداراتها التاريخية ووحداتها وأهداف التعلم' : 'Versioned curricula with nested units and learning objectives'}
+                title={t('academic.curricula.title')}
+                description={t('academic.curricula.description')}
+                actions={
+                    <Button onClick={dialog.openCreate}>
+                        <Plus className="size-4" />
+                        {t('academic.curricula.create')}
+                    </Button>
+                }
             />
 
-            <div className="grid gap-6 lg:grid-cols-3">
-                <div className="space-y-4 lg:col-span-2">
-                    {curricula.map((c) => (
+            <div className="space-y-4">
+                {curricula.length === 0 ? (
+                    <Card>
+                        <CardContent className="py-8 text-center text-sm text-muted-foreground">{t('common.no_data')}</CardContent>
+                    </Card>
+                ) : (
+                    curricula.map((c) => (
                         <Card key={c.id}>
                             <CardHeader className="flex flex-row items-center justify-between">
                                 <CardTitle className="text-base">
-                                    {locale === 'ar' ? c.name_ar : c.name_en} <Badge variant="outline">{c.code}</Badge>
+                                    {localized(c)} <Badge variant="outline">{c.code}</Badge>
                                 </CardTitle>
                                 <StatusBadge status={c.status} />
                             </CardHeader>
@@ -85,7 +109,7 @@ export default function CurriculaPage({ curricula, stages, gradeLevels, subjects
                                             <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                                                 {v.units.map((u) => (
                                                     <li key={u.id}>
-                                                        • {locale === 'ar' ? u.name_ar : u.name_en} ({u.objectives.length} objectives)
+                                                        • {localized(u)} ({formatNumber(u.objectives.length)})
                                                     </li>
                                                 ))}
                                             </ul>
@@ -94,70 +118,69 @@ export default function CurriculaPage({ curricula, stages, gradeLevels, subjects
                                 ))}
                             </CardContent>
                         </Card>
-                    ))}
-                </div>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Create Curriculum</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submit} className="space-y-3">
-                            <FormField label="Name (English)" required error={errors.name_en}>
-                                <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Name (Arabic)" required error={errors.name_ar}>
-                                <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Code" required error={errors.code}>
-                                <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
-                            </FormField>
-                            <FormField label="Stage" required>
-                                <select
-                                    value={data.educational_stage_id}
-                                    onChange={(e) => setData('educational_stage_id', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {stages.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.name_en}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <FormField label="Grade Level" required>
-                                <select
-                                    value={data.grade_level_id}
-                                    onChange={(e) => setData('grade_level_id', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {gradeLevels.map((g) => (
-                                        <option key={g.id} value={g.id}>
-                                            {g.name_en}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <FormField label="Subject" required>
-                                <select
-                                    value={data.subject_id}
-                                    onChange={(e) => setData('subject_id', e.target.value)}
-                                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                                >
-                                    {subjects.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.name_en}
-                                        </option>
-                                    ))}
-                                </select>
-                            </FormField>
-                            <Button type="submit" disabled={processing} className="w-full">
-                                {t('actions.create')}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                    ))
+                )}
             </div>
-        </AdministrationLayout>
+
+            <FormDialog
+                open={dialog.isOpen}
+                onOpenChange={dialog.setOpen}
+                title={t('academic.curricula.create')}
+                submitLabel={t('actions.create')}
+                processing={processing}
+                isDirty={isDirty}
+                onSubmit={submit}
+                onReset={() => reset('name_en', 'name_ar', 'code')}
+            >
+                <FormField label={t('common.name_en')} required error={errors.name_en}>
+                    <Input value={data.name_en} onChange={(e) => setData('name_en', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.name_ar')} required error={errors.name_ar}>
+                    <Input dir="rtl" value={data.name_ar} onChange={(e) => setData('name_ar', e.target.value)} required />
+                </FormField>
+                <FormField label={t('common.code')} required error={errors.code}>
+                    <Input value={data.code} onChange={(e) => setData('code', e.target.value)} required />
+                </FormField>
+                <FormField label={t('academic.grade_levels.stage')} required>
+                    <select
+                        value={data.educational_stage_id}
+                        onChange={(e) => setData('educational_stage_id', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {stages.map((s) => (
+                            <option key={s.id} value={s.id}>
+                                {localized(s)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <FormField label={t('academic.offerings.grade_level')} required>
+                    <select
+                        value={data.grade_level_id}
+                        onChange={(e) => setData('grade_level_id', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {gradeLevels.map((g) => (
+                            <option key={g.id} value={g.id}>
+                                {localized(g)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+                <FormField label={t('academic.offerings.subject')} required>
+                    <select
+                        value={data.subject_id}
+                        onChange={(e) => setData('subject_id', e.target.value)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                    >
+                        {subjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                                {localized(s)}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+            </FormDialog>
+        </>
     );
 }

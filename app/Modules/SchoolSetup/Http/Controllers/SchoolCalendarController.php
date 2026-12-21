@@ -61,7 +61,7 @@ class SchoolCalendarController extends Controller
             'status' => $validated['status'] ?? 'draft',
         ]);
 
-        return back()->with('success', 'Calendar event created.');
+        return back()->with('success', __('Calendar event created.'));
     }
 
     public function updateStatus(Request $request, SchoolCalendarEvent $event): RedirectResponse
@@ -72,7 +72,7 @@ class SchoolCalendarController extends Controller
 
         $event->update(['status' => $validated['status']]);
 
-        return back()->with('success', 'Calendar event status updated.');
+        return back()->with('success', __('Calendar event status updated.'));
     }
 
     public function destroy(SchoolCalendarEvent $event): RedirectResponse
@@ -86,6 +86,6 @@ class SchoolCalendarController extends Controller
 
         $event->delete();
 
-        return back()->with('success', 'Draft calendar event deleted.');
+        return back()->with('success', __('Draft calendar event deleted.'));
     }
 }

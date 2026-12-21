@@ -67,7 +67,7 @@ class ClassroomController extends Controller
 
         Classroom::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Classroom created.');
+        return back()->with('success', __('Classroom created.'));
     }
 
     public function updateStatus(Request $request, Classroom $classroom): RedirectResponse
@@ -78,6 +78,6 @@ class ClassroomController extends Controller
 
         $classroom->update(['status' => $validated['status']]);
 
-        return back()->with('success', 'Classroom status updated.');
+        return back()->with('success', __('Classroom status updated.'));
     }
 }

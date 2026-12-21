@@ -11,7 +11,7 @@ import { DataTable, type PaginationLink } from '@/components/tables/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type RoleSummary = {
@@ -55,7 +55,7 @@ type Props = {
 };
 
 export default function UsersIndex({ users, stats, roles, statuses, filters }: Props) {
-    const { locale, t } = useLocale();
+    const { t, localized, enumLabel, formatNumber } = useLocale();
     const [search, setSearch] = useState(filters.search);
     const [role, setRole] = useState(filters.role);
     const [status, setStatus] = useState(filters.status);
@@ -76,26 +76,26 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
 
     const columns: LegacyColumnDef<UserRow, unknown>[] = [
         { accessorKey: 'id', header: '#' },
-        { accessorKey: 'name', header: locale === 'ar' ? 'الاسم' : 'Name' },
+        { accessorKey: 'name', header: t('users.name') },
         {
             accessorKey: 'username',
-            header: locale === 'ar' ? 'اسم المستخدم' : 'Username',
+            header: t('users.username'),
             cell: ({ row }) => <LtrText className="font-mono text-xs">{row.original.username}</LtrText>,
         },
         {
             accessorKey: 'email',
-            header: locale === 'ar' ? 'البريد الإلكتروني' : 'Email',
+            header: t('common.email'),
             cell: ({ row }) => (row.original.email ? <LtrText>{row.original.email}</LtrText> : '—'),
         },
         {
             id: 'roles',
-            header: locale === 'ar' ? 'الأدوار' : 'Roles',
+            header: t('users.roles'),
             enableSorting: false,
             cell: ({ row }) => (
                 <div className="flex flex-wrap gap-1">
                     {row.original.roles.map((r) => (
                         <Badge key={r.id} variant="secondary">
-                            {locale === 'ar' ? (r.display_name_ar ?? r.name) : (r.display_name_en ?? r.name)}
+                            {localized(r, 'display_name') || r.name}
                         </Badge>
                     ))}
                 </div>
@@ -123,27 +123,32 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
         },
     ];
 
+    useBreadcrumbs([
+        { title: t('navigation.groups.administration'), href: '/admin/users' },
+        { title: t('navigation.users'), href: '/admin/users' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: t('navigation.users'), href: '/admin/users' }]}>
-            <Head title={t('navigation.users')} />
+        <>
+            <Head title={t('users.title')} />
 
             <PageHeader
-                title={t('navigation.users')}
-                description={locale === 'ar' ? 'إدارة حسابات المستخدمين والحالات والأدوار' : 'Manage user accounts, statuses, and assigned roles'}
+                title={t('users.title')}
+                description={t('users.description')}
                 actions={
                     <Button asChild>
-                        <Link href="/admin/users/create">{t('createUser')}</Link>
+                        <Link href="/admin/users/create">{t('users.create')}</Link>
                     </Button>
                 }
             />
 
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-                <StatCard label={locale === 'ar' ? 'الإجمالي' : 'Total'} value={stats.total} icon={Users} />
-                <StatCard label={locale === 'ar' ? 'نشط' : 'Active'} value={stats.active} icon={UserCheck} />
-                <StatCard label={locale === 'ar' ? 'بانتظار التفعيل' : 'Pending'} value={stats.pending_activation} icon={Clock} />
-                <StatCard label={locale === 'ar' ? 'موقوف' : 'Suspended'} value={stats.suspended} icon={ShieldAlert} />
-                <StatCard label={locale === 'ar' ? 'معطّل' : 'Disabled'} value={stats.disabled} icon={UserX} />
-                <StatCard label={locale === 'ar' ? 'حديث (7 أيام)' : 'Recent (7d)'} value={stats.recent} icon={UserPlus} />
+                <StatCard label={t('users.total')} value={formatNumber(stats.total)} icon={Users} />
+                <StatCard label={enumLabel('status', 'active')} value={formatNumber(stats.active)} icon={UserCheck} />
+                <StatCard label={enumLabel('status', 'pending_activation')} value={formatNumber(stats.pending_activation)} icon={Clock} />
+                <StatCard label={enumLabel('status', 'suspended')} value={formatNumber(stats.suspended)} icon={ShieldAlert} />
+                <StatCard label={enumLabel('status', 'disabled')} value={formatNumber(stats.disabled)} icon={UserX} />
+                <StatCard label={t('users.recent_7d')} value={formatNumber(stats.recent)} icon={UserPlus} />
             </div>
 
             <DataTable
@@ -155,7 +160,7 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                         <Input
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder={locale === 'ar' ? 'الاسم، اسم المستخدم، أو البريد...' : 'Name, username, or email...'}
+                            placeholder={t('users.search_placeholder')}
                             className="w-56"
                         />
                         <select
@@ -163,10 +168,10 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                             onChange={(e) => setRole(e.target.value)}
                             className="h-9 rounded-md border bg-background px-3 text-sm"
                         >
-                            <option value="">{locale === 'ar' ? 'كل الأدوار' : 'All Roles'}</option>
+                            <option value="">{t('users.all_roles')}</option>
                             {roles.map((r) => (
                                 <option key={r.id} value={r.name}>
-                                    {locale === 'ar' ? (r.display_name_ar ?? r.name) : (r.display_name_en ?? r.name)}
+                                    {localized(r, 'display_name') || r.name}
                                 </option>
                             ))}
                         </select>
@@ -175,10 +180,10 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                             onChange={(e) => setStatus(e.target.value)}
                             className="h-9 rounded-md border bg-background px-3 text-sm"
                         >
-                            <option value="">{locale === 'ar' ? 'كل الحالات' : 'All Statuses'}</option>
+                            <option value="">{t('users.all_statuses')}</option>
                             {statuses.map((s) => (
                                 <option key={s} value={s}>
-                                    {t(`status.${s}`)}
+                                    {enumLabel('status', s)}
                                 </option>
                             ))}
                         </select>
@@ -187,9 +192,9 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                             onChange={(e) => setLastLogin(e.target.value)}
                             className="h-9 rounded-md border bg-background px-3 text-sm"
                         >
-                            <option value="">{locale === 'ar' ? 'آخر تسجيل دخول' : 'Any Last Login'}</option>
-                            <option value="active_30d">{locale === 'ar' ? 'آخر 30 يوماً' : 'Last 30 days'}</option>
-                            <option value="never">{locale === 'ar' ? 'لم يسجل دخولاً' : 'Never logged in'}</option>
+                            <option value="">{t('users.any_last_login')}</option>
+                            <option value="active_30d">{t('users.last_30d')}</option>
+                            <option value="never">{t('users.never_logged_in')}</option>
                         </select>
                         <Button type="submit" size="sm">
                             {t('actions.filter')}
@@ -200,6 +205,6 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                     </form>
                 }
             />
-        </AdministrationLayout>
+        </>
     );
 }

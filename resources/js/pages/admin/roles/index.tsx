@@ -10,7 +10,7 @@ import { DataTable } from '@/components/tables/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type RoleRow = {
@@ -32,7 +32,7 @@ type Props = {
 };
 
 export default function RolesIndex({ roles, filters }: Props) {
-    const { locale, t } = useLocale();
+    const { t, localized, enumLabel, formatNumber } = useLocale();
     const [search, setSearch] = useState(filters.search);
     const [roleToDelete, setRoleToDelete] = useState<RoleRow | null>(null);
 
@@ -51,37 +51,41 @@ export default function RolesIndex({ roles, filters }: Props) {
     const columns: LegacyColumnDef<RoleRow, unknown>[] = [
         {
             accessorKey: 'name',
-            header: locale === 'ar' ? 'الدور' : 'Role',
+            header: t('roles.role'),
             cell: ({ row }) => (
                 <div>
-                    <div className="font-medium">
-                        {locale === 'ar'
-                            ? (row.original.display_name_ar ?? row.original.name)
-                            : (row.original.display_name_en ?? row.original.name)}
-                    </div>
+                    <div className="font-medium">{localized(row.original, 'display_name') || row.original.name}</div>
                     <LtrText className="font-mono text-xs text-muted-foreground">{row.original.name}</LtrText>
                 </div>
             ),
         },
         {
             accessorKey: 'scope',
-            header: locale === 'ar' ? 'النطاق' : 'Scope',
-            cell: ({ row }) => <Badge variant="outline">{row.original.scope}</Badge>,
+            header: t('roles.scope'),
+            cell: ({ row }) => <Badge variant="outline">{enumLabel('scope', row.original.scope)}</Badge>,
         },
         {
             id: 'type',
-            header: locale === 'ar' ? 'النوع' : 'Type',
+            header: t('roles.type'),
             cell: ({ row }) =>
                 row.original.is_protected ? (
-                    <Badge>Protected</Badge>
+                    <Badge>{t('roles.protected')}</Badge>
                 ) : row.original.is_system ? (
-                    <Badge variant="secondary">System</Badge>
+                    <Badge variant="secondary">{t('roles.system')}</Badge>
                 ) : (
-                    <Badge variant="outline">Custom</Badge>
+                    <Badge variant="outline">{t('roles.custom')}</Badge>
                 ),
         },
-        { accessorKey: 'users_count', header: locale === 'ar' ? 'المستخدمون' : 'Users' },
-        { accessorKey: 'permissions_count', header: locale === 'ar' ? 'الصلاحيات' : 'Permissions' },
+        {
+            accessorKey: 'users_count',
+            header: t('roles.users_count'),
+            cell: ({ row }) => formatNumber(row.original.users_count),
+        },
+        {
+            accessorKey: 'permissions_count',
+            header: t('roles.permissions_count'),
+            cell: ({ row }) => formatNumber(row.original.permissions_count),
+        },
         {
             accessorKey: 'is_active',
             header: t('common.status'),
@@ -112,16 +116,21 @@ export default function RolesIndex({ roles, filters }: Props) {
         },
     ];
 
+    useBreadcrumbs([
+        { title: t('navigation.groups.administration'), href: '/admin/users' },
+        { title: t('navigation.roles'), href: '/admin/roles' },
+    ]);
+
     return (
-        <AdministrationLayout breadcrumbs={[{ title: t('navigation.roles'), href: '/admin/roles' }]}>
-            <Head title={t('navigation.roles')} />
+        <>
+            <Head title={t('roles.title')} />
 
             <PageHeader
-                title={t('navigation.roles')}
-                description={locale === 'ar' ? 'إدارة أدوار المدرسة ومصفوفة الصلاحيات' : 'Manage school roles and permission matrices'}
+                title={t('roles.title')}
+                description={t('roles.description')}
                 actions={
                     <Button asChild>
-                        <Link href="/admin/roles/create">{t('createRole')}</Link>
+                        <Link href="/admin/roles/create">{t('roles.create')}</Link>
                     </Button>
                 }
             />
@@ -134,7 +143,7 @@ export default function RolesIndex({ roles, filters }: Props) {
                         <Input
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder={locale === 'ar' ? 'ابحث عن دور...' : 'Search roles...'}
+                            placeholder={t('roles.search_placeholder')}
                             className="w-64"
                         />
                         <Button type="submit" size="sm">
@@ -147,16 +156,14 @@ export default function RolesIndex({ roles, filters }: Props) {
             <ConfirmDialog
                 open={roleToDelete !== null}
                 onOpenChange={(open) => !open && setRoleToDelete(null)}
-                title={locale === 'ar' ? 'حذف الدور المخصص' : 'Delete Custom Role'}
-                description={
-                    locale === 'ar'
-                        ? `هل أنت متأكد من حذف الدور "${roleToDelete?.name ?? ''}"؟`
-                        : `Are you sure you want to delete "${roleToDelete?.name ?? ''}"?`
-                }
+                title={t('roles.delete_title')}
+                description={t('roles.delete_confirm', {
+                    name: localized(roleToDelete, 'display_name') || roleToDelete?.name || '',
+                })}
                 confirmLabel={t('actions.delete')}
                 destructive
                 onConfirm={confirmDelete}
             />
-        </AdministrationLayout>
+        </>
     );
 }

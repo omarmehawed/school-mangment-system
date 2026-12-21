@@ -1,0 +1,511 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Staff\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Academic\Models\AcademicDepartment;
+use App\Modules\Academic\Models\EducationalStage;
+use App\Modules\Academic\Models\GradeLevel;
+use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Academic\Models\Subject;
+use App\Modules\Auth\Models\Role;
+use App\Modules\SchoolSetup\Models\AcademicYear;
+use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\SchoolDepartment;
+use App\Modules\Staff\Enums\AvailabilityType;
+use App\Modules\Staff\Enums\ContractStatus;
+use App\Modules\Staff\Enums\ContractType;
+use App\Modules\Staff\Enums\DocumentCategory;
+use App\Modules\Staff\Enums\EmploymentRecordStatus;
+use App\Modules\Staff\Enums\LeaveRequestStatus;
+use App\Modules\Staff\Enums\StaffStatus;
+use App\Modules\Staff\Enums\StaffType;
+use App\Modules\Staff\Enums\VerificationStatus;
+use App\Modules\Staff\Models\EmployeeDocumentType;
+use App\Modules\Staff\Models\EmploymentType;
+use App\Modules\Staff\Models\JobPosition;
+use App\Modules\Staff\Models\LeaveRequest;
+use App\Modules\Staff\Models\StaffContract;
+use App\Modules\Staff\Models\StaffDocument;
+use App\Modules\Staff\Models\StaffProfile;
+use App\Modules\Staff\Models\TeacherProfile;
+use App\Modules\Staff\Services\StaffAuditService;
+use App\Modules\Staff\Services\StaffLifecycleService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class StaffProfileController extends Controller
+{
+    public function __construct(
+        private readonly StaffLifecycleService $lifecycle,
+        private readonly StaffAuditService $audit,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $search = trim((string) $request->query('search', ''));
+        $branchId = $request->query('branch_id');
+        $deptId = $request->query('department_id');
+        $staffType = $request->query('staff_type');
+        $status = $request->query('status');
+        $hasAccount = $request->query('has_account');
+        $expiringDays = (int) $request->query('expiring_days', 60);
+        if (! in_array($expiringDays, [30, 60, 90], true)) {
+            $expiringDays = 60;
+        }
+
+        $baseQuery = StaffProfile::query()->visibleTo($actor);
+        $visibleIds = (clone $baseQuery)->pluck('id');
+
+        $query = (clone $baseQuery)
+            ->with(['branch:id,name_en,name_ar,code', 'department:id,name_en,name_ar', 'user:id,username,status', 'teacherProfile:id,staff_profile_id'])
+            ->when($search !== '', static function ($q) use ($search): void {
+                $q->where(static function ($sub) use ($search): void {
+                    $sub->where('employee_number', 'like', "%{$search}%")
+                        ->orWhere('first_name_en', 'like', "%{$search}%")
+                        ->orWhere('last_name_en', 'like', "%{$search}%")
+                        ->orWhere('first_name_ar', 'like', "%{$search}%")
+                        ->orWhere('last_name_ar', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%");
+                });
+            })
+            ->when($branchId !== null && $branchId !== '', static fn ($q) => $q->where('branch_id', (int) $branchId))
+            ->when($deptId !== null && $deptId !== '', static fn ($q) => $q->where('school_department_id', (int) $deptId))
+            ->when($staffType !== null && $staffType !== '', static fn ($q) => $q->where('staff_type', (string) $staffType))
+            ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
+            ->when($hasAccount === 'yes', static fn ($q) => $q->whereNotNull('user_id'))
+            ->when($hasAccount === 'no', static fn ($q) => $q->whereNull('user_id'));
+
+        $staff = $query->orderByDesc('id')->paginate(15)->withQueryString();
+
+        $cutoff = now()->addDays($expiringDays)->toDateString();
+        $today = now()->toDateString();
+
+        return Inertia::render('staff/index', [
+            'staff' => $staff,
+            'stats' => [
+                'total' => $visibleIds->count(),
+                'active' => (clone $baseQuery)->where('status', StaffStatus::Active->value)->count(),
+                'teachers' => (clone $baseQuery)->where('staff_type', StaffType::Teacher->value)->count(),
+                'on_leave_today' => (clone $baseQuery)->onApprovedLeaveOnDate($today)->count(),
+                'expiring_contracts' => StaffContract::query()
+                    ->whereIn('staff_profile_id', $visibleIds)
+                    ->where('status', ContractStatus::Active->value)
+                    ->whereNotNull('end_date')
+                    ->whereDate('end_date', '<=', $cutoff)
+                    ->count(),
+                'expiring_documents' => StaffDocument::query()
+                    ->whereIn('staff_profile_id', $visibleIds)
+                    ->whereNotNull('expires_at')
+                    ->whereDate('expires_at', '<=', $cutoff)
+                    ->count(),
+                'pending_leave_requests' => LeaveRequest::query()
+                    ->whereIn('staff_profile_id', $visibleIds)
+                    ->where('status', LeaveRequestStatus::Submitted->value)
+                    ->count(),
+            ],
+            'branches' => Branch::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
+            'departments' => SchoolDepartment::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'staffTypes' => StaffType::values(),
+            'statuses' => StaffStatus::values(),
+            'filters' => [
+                'search' => $search,
+                'branch_id' => $branchId ?? '',
+                'department_id' => $deptId ?? '',
+                'staff_type' => $staffType ?? '',
+                'status' => $status ?? '',
+                'has_account' => $hasAccount ?? '',
+                'expiring_days' => $expiringDays,
+            ],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('staff/create', [
+            'suggestedEmployeeNumber' => $this->lifecycle->generateEmployeeNumber(),
+            'branches' => Branch::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'departments' => SchoolDepartment::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'academicDepartments' => AcademicDepartment::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'staffTypes' => StaffType::values(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $validated = $request->validate([
+            'employee_number' => ['nullable', 'string', 'max:64', 'unique:staff_profiles,employee_number'],
+            'first_name_en' => ['nullable', 'string', 'max:120', 'required_without:first_name_ar'],
+            'last_name_en' => ['nullable', 'string', 'max:120'],
+            'first_name_ar' => ['nullable', 'string', 'max:120', 'required_without:first_name_en'],
+            'last_name_ar' => ['nullable', 'string', 'max:120'],
+            'gender' => ['nullable', Rule::in(['male', 'female'])],
+            'date_of_birth' => ['nullable', 'date'],
+            'nationality' => ['nullable', 'string', 'max:100'],
+            'marital_status' => ['nullable', 'string', 'max:32'],
+            'national_id' => ['nullable', 'string', 'max:64'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'alternative_phone' => ['nullable', 'string', 'max:40'],
+            'personal_email' => ['nullable', 'email', 'max:191'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:150'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
+            'emergency_contact_relation' => ['nullable', 'string', 'max:80'],
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'school_department_id' => ['nullable', 'integer', 'exists:school_departments,id'],
+            'job_title_en' => ['required', 'string', 'max:150'],
+            'job_title_ar' => ['required', 'string', 'max:150'],
+            'staff_type' => ['required', Rule::in(StaffType::values())],
+            'hire_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'academic_department_id' => ['nullable', 'integer', 'exists:academic_departments,id'],
+        ]);
+
+        $employeeNumber = trim((string) ($validated['employee_number'] ?? ''));
+        if ($employeeNumber === '') {
+            $employeeNumber = $this->lifecycle->generateEmployeeNumber();
+        }
+
+        $staff = DB::transaction(function () use ($validated, $employeeNumber, $actor): StaffProfile {
+            $profile = StaffProfile::query()->create([
+                ...$validated,
+                'employee_number' => $employeeNumber,
+                'status' => StaffStatus::Active,
+            ]);
+
+            if ($profile->staff_type === StaffType::Teacher) {
+                TeacherProfile::query()->create([
+                    'staff_profile_id' => $profile->id,
+                    'academic_department_id' => $validated['academic_department_id'] ?? null,
+                ]);
+            }
+
+            $this->audit->log($profile, 'profile_created', "Created staff profile {$profile->employee_number}", $actor);
+
+            return $profile;
+        });
+
+        return redirect()->route('staff.show', $staff)->with('success', __('Staff profile created successfully.'));
+    }
+
+    public function show(Request $request, StaffProfile $staff): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $staff->load([
+            'branch:id,name_en,name_ar,code',
+            'department:id,name_en,name_ar',
+            'user:id,name,username,email,status,preferred_locale',
+            'user.roles:id,name,display_name_en,display_name_ar',
+            'teacherProfile.academicDepartment:id,name_en,name_ar',
+            'teacherProfile.qualifications',
+            'teacherProfile.certifications',
+            'teacherProfile.workExperiences',
+            'teacherProfile.teachableSubjects:id,name_en,name_ar,code',
+            'teacherProfile.subjectSpecializations.subject:id,name_en,name_ar,code',
+            'teacherProfile.subjectSpecializations.gradeLevel:id,name_en,name_ar,code',
+            'teacherProfile.subjectSpecializations.educationalStage:id,name_en,name_ar,code',
+            'teacherProfile.availabilityRules',
+            'employmentRecords.jobPosition:id,name_en,name_ar,code',
+            'employmentRecords.employmentType:id,name_en,name_ar,code',
+            'employmentRecords.department:id,name_en,name_ar',
+            'branchAssignments.branch:id,name_en,name_ar,code',
+            'employeeQualifications',
+            'employeeExperiences',
+            'employeeCertifications',
+            'contracts',
+            'documents.documentType:id,name_en,name_ar,code,is_sensitive',
+            'activityLogs.actor:id,name,username',
+        ]);
+
+        $canViewSensitive = $actor->can('staff.view_sensitive');
+        $staffData = $staff->toArray();
+        $staffData['effective_status'] = $staff->effectiveStatus()->value;
+        $staffData['national_id_masked'] = $staff->national_id !== null
+            ? ($canViewSensitive ? $staff->national_id : str_repeat('*', max(4, strlen($staff->national_id) - 4)).substr($staff->national_id, -4))
+            : null;
+        if (! $canViewSensitive) {
+            $staffData['notes'] = null;
+        }
+
+        $linkedUserIds = StaffProfile::query()->whereNotNull('user_id')->pluck('user_id');
+
+        return Inertia::render('staff/show', [
+            'staff' => $staffData,
+            'canViewSensitive' => $canViewSensitive,
+            'allowedTransitions' => array_map(static fn (StaffStatus $s): string => $s->value, $staff->status->allowedTransitions()),
+            'unlinkedUsers' => User::query()->whereNotIn('id', $linkedUserIds)->orderBy('name')->limit(100)->get(['id', 'name', 'username', 'email']),
+            'availableRoles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'display_name_en', 'display_name_ar']),
+            'subjects' => Subject::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
+            'academicDepartments' => AcademicDepartment::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'academicYears' => AcademicYear::query()->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar', 'is_current']),
+            'classes' => SchoolClass::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code', 'branch_id', 'academic_year_id']),
+            'branches' => Branch::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
+            'departments' => SchoolDepartment::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'jobPositions' => JobPosition::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
+            'employmentTypes' => EmploymentType::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
+            'educationalStages' => EducationalStage::query()->where('status', 'active')->orderBy('display_order')->get(['id', 'name_en', 'name_ar', 'code']),
+            'gradeLevels' => GradeLevel::query()->where('status', 'active')->orderBy('display_order')->get(['id', 'educational_stage_id', 'name_en', 'name_ar', 'code']),
+            'documentTypes' => EmployeeDocumentType::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code', 'requires_expiry_date', 'is_sensitive']),
+            'employmentStatuses' => EmploymentRecordStatus::values(),
+            'verificationStatuses' => VerificationStatus::values(),
+            'availabilityTypes' => AvailabilityType::values(),
+            'contractTypes' => ContractType::values(),
+            'documentCategories' => DocumentCategory::values(),
+        ]);
+    }
+
+    public function edit(Request $request, StaffProfile $staff): Response
+    {
+        $this->authorize('update', $staff);
+
+        return Inertia::render('staff/edit', [
+            'staff' => $staff,
+            'branches' => Branch::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'departments' => SchoolDepartment::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+            'staffTypes' => StaffType::values(),
+        ]);
+    }
+
+    public function update(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('update', $staff);
+
+        $validated = $request->validate([
+            'first_name_en' => ['nullable', 'string', 'max:120', 'required_without:first_name_ar'],
+            'last_name_en' => ['nullable', 'string', 'max:120'],
+            'first_name_ar' => ['nullable', 'string', 'max:120', 'required_without:first_name_en'],
+            'last_name_ar' => ['nullable', 'string', 'max:120'],
+            'gender' => ['nullable', Rule::in(['male', 'female'])],
+            'date_of_birth' => ['nullable', 'date'],
+            'nationality' => ['nullable', 'string', 'max:100'],
+            'marital_status' => ['nullable', 'string', 'max:32'],
+            'national_id' => ['nullable', 'string', 'max:64'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'alternative_phone' => ['nullable', 'string', 'max:40'],
+            'personal_email' => ['nullable', 'email', 'max:191'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:150'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
+            'emergency_contact_relation' => ['nullable', 'string', 'max:80'],
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'school_department_id' => ['nullable', 'integer', 'exists:school_departments,id'],
+            'job_title_en' => ['required', 'string', 'max:150'],
+            'job_title_ar' => ['required', 'string', 'max:150'],
+            'staff_type' => ['required', Rule::in(StaffType::values())],
+            'hire_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if (($validated['national_id'] ?? '') === '') {
+            unset($validated['national_id']);
+        }
+
+        $staff->update($validated);
+
+        if ($staff->staff_type === StaffType::Teacher && $staff->teacherProfile === null) {
+            TeacherProfile::query()->create(['staff_profile_id' => $staff->id]);
+        }
+
+        $this->audit->log($staff, 'profile_updated', 'Updated staff profile information', $actor);
+
+        return redirect()->route('staff.show', $staff)->with('success', __('Staff profile updated successfully.'));
+    }
+
+    public function changeStatus(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('changeStatus', $staff);
+
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(StaffStatus::values())],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $this->lifecycle->changeStatus($staff, StaffStatus::from($validated['status']), $validated['reason'], $actor);
+
+        return back()->with('success', __('Staff status updated successfully.'));
+    }
+
+    public function linkAccount(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        $user = User::query()->findOrFail((int) $validated['user_id']);
+        $this->lifecycle->linkExistingUser($staff, $user, $actor);
+
+        return back()->with('success', __('User account linked to staff profile.'));
+    }
+
+    public function unlinkAccount(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $this->lifecycle->unlinkUser($staff, $actor);
+
+        return back()->with('success', __('User account unlinked from staff profile.'));
+    }
+
+    public function createAccount(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $validated = $request->validate([
+            'username' => ['required', 'string', 'max:100', 'unique:users,username'],
+            'email' => ['nullable', 'email', 'max:191', 'unique:users,email'],
+            'preferred_locale' => ['required', Rule::in(['en', 'ar'])],
+            'password' => ['required', 'string', 'min:8'],
+            'must_change_password' => ['boolean'],
+            'roles' => ['array'],
+            'roles.*' => ['string', 'exists:roles,name'],
+        ]);
+
+        $this->lifecycle->createAndLinkAccount($staff, [
+            'username' => $validated['username'],
+            'email' => $validated['email'] ?? null,
+            'preferred_locale' => $validated['preferred_locale'],
+            'password' => $validated['password'],
+            'must_change_password' => (bool) ($validated['must_change_password'] ?? true),
+            'roles' => array_values($validated['roles'] ?? []),
+        ], $actor);
+
+        return back()->with('success', __('User account created and linked successfully.'));
+    }
+
+    public function updateTeacherDetails(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $validated = $request->validate([
+            'academic_department_id' => ['nullable', 'integer', 'exists:academic_departments,id'],
+            'teacher_code' => ['nullable', 'string', 'max:64', Rule::unique('teacher_profiles', 'teacher_code')->ignore($staff->teacherProfile?->id)],
+            'specialization_en' => ['nullable', 'string', 'max:191'],
+            'specialization_ar' => ['nullable', 'string', 'max:191'],
+            'qualifications_summary' => ['nullable', 'string', 'max:2000'],
+            'professional_bio' => ['nullable', 'string', 'max:3000'],
+            'teaching_philosophy' => ['nullable', 'string', 'max:3000'],
+            'preferred_teaching_language' => ['nullable', Rule::in(['ar', 'en', 'both'])],
+            'teaching_license_number' => ['nullable', 'string', 'max:100'],
+            'teaching_license_expiry_date' => ['nullable', 'date'],
+            'profile_status' => ['nullable', Rule::in(['active', 'inactive', 'archived'])],
+            'years_of_experience' => ['required', 'integer', 'min:0', 'max:60'],
+        ]);
+
+        TeacherProfile::query()->updateOrCreate(
+            ['staff_profile_id' => $staff->id],
+            $validated,
+        );
+
+        $this->audit->log($staff, 'teacher_profile_updated', 'Updated teacher profile details', $actor);
+
+        return back()->with('success', __('Teacher details updated successfully.'));
+    }
+
+    public function syncTeachableSubjects(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $staff);
+
+        $validated = $request->validate([
+            'subject_ids' => ['array'],
+            'subject_ids.*' => ['integer', 'exists:subjects,id'],
+            'primary_subject_id' => ['nullable', 'integer'],
+        ]);
+
+        $teacher = TeacherProfile::query()->firstOrCreate(['staff_profile_id' => $staff->id]);
+        $primaryId = $validated['primary_subject_id'] ?? null;
+
+        $syncData = [];
+        foreach ($validated['subject_ids'] ?? [] as $subjectId) {
+            $syncData[(int) $subjectId] = [
+                'is_primary' => $primaryId !== null && (int) $subjectId === (int) $primaryId,
+            ];
+        }
+
+        $teacher->teachableSubjects()->sync($syncData);
+        $this->audit->log($staff, 'teachable_subjects_updated', 'Updated teachable subjects', $actor, [
+            'count' => count($syncData),
+        ]);
+
+        return back()->with('success', __('Teachable subjects updated successfully.'));
+    }
+
+    public function addQualification(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        $this->authorize('view', $staff);
+        $validated = $request->validate([
+            'degree' => ['required', 'string', 'max:150'],
+            'institution' => ['required', 'string', 'max:191'],
+            'graduation_year' => ['nullable', 'integer', 'min:1950', 'max:2100'],
+            'grade_or_honors' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $teacher = TeacherProfile::query()->firstOrCreate(['staff_profile_id' => $staff->id]);
+        $teacher->qualifications()->create($validated);
+
+        return back()->with('success', __('Qualification added successfully.'));
+    }
+
+    public function addCertification(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        $this->authorize('view', $staff);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:191'],
+            'issuer' => ['required', 'string', 'max:191'],
+            'issued_at' => ['nullable', 'date'],
+            'expires_at' => ['nullable', 'date'],
+        ]);
+
+        $teacher = TeacherProfile::query()->firstOrCreate(['staff_profile_id' => $staff->id]);
+        $teacher->certifications()->create($validated);
+
+        return back()->with('success', __('Certification added successfully.'));
+    }
+
+    public function addExperience(Request $request, StaffProfile $staff): RedirectResponse
+    {
+        $this->authorize('view', $staff);
+        $validated = $request->validate([
+            'organization' => ['required', 'string', 'max:191'],
+            'role_title' => ['required', 'string', 'max:150'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $teacher = TeacherProfile::query()->firstOrCreate(['staff_profile_id' => $staff->id]);
+        $teacher->workExperiences()->create($validated);
+
+        return back()->with('success', __('Work experience added successfully.'));
+    }
+}

@@ -3,7 +3,7 @@ import { BookOpen, DoorOpen, FolderTree, GraduationCap, Layers, ListChecks, Slid
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { Button } from '@/components/ui/button';
-import AdministrationLayout from '@/layouts/administration/layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type Props = {
@@ -21,50 +21,45 @@ type Props = {
 };
 
 export default function AcademicDashboard({ stats }: Props) {
-    const { locale } = useLocale();
+    const { t, formatNumber } = useLocale();
+
+    useBreadcrumbs([{ title: t('navigation.academic_structure'), href: '/academic' }]);
 
     return (
-        <AdministrationLayout breadcrumbs={[{ title: locale === 'ar' ? 'الهيكل الأكاديمي' : 'Academic Structure', href: '/academic' }]}>
-            <Head title={locale === 'ar' ? 'الهيكل الأكاديمي' : 'Academic Structure Dashboard'} />
+        <>
+            <Head title={t('academic.dashboard.title')} />
 
-            <PageHeader
-                title={locale === 'ar' ? 'لوحة الهيكل الأكاديمي' : 'Academic Structure Dashboard'}
-                description={
-                    locale === 'ar'
-                        ? 'إحصائيات حقيقية من قاعدة البيانات للمراحل والصفوف والمواد والمناهج والفصول والقاعات'
-                        : 'Database-driven overview of stages, grade levels, subjects, curricula, academic classes, and classrooms'
-                }
-            />
+            <PageHeader title={t('academic.dashboard.title')} description={t('academic.dashboard.description')} />
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <StatCard label={locale === 'ar' ? 'المراحل التعليمية' : 'Educational Stages'} value={stats.educational_stages} icon={FolderTree} />
-                <StatCard label={locale === 'ar' ? 'الصفوف الدراسية' : 'Grade Levels'} value={stats.grade_levels} icon={GraduationCap} />
-                <StatCard label={locale === 'ar' ? 'الأقسام الأكاديمية' : 'Academic Departments'} value={stats.academic_departments} icon={Sliders} />
-                <StatCard label={locale === 'ar' ? 'المواد الدراسية' : 'Subjects'} value={stats.subjects} icon={BookOpen} />
-                <StatCard label={locale === 'ar' ? 'إتاحة المواد' : 'Subject Offerings'} value={stats.subject_offerings} icon={ListChecks} />
-                <StatCard label={locale === 'ar' ? 'المناهج الدراسية' : 'Curricula'} value={stats.curricula} icon={Layers} />
-                <StatCard label={locale === 'ar' ? 'إصدارات المناهج' : 'Curriculum Versions'} value={stats.curriculum_versions} icon={Layers} />
-                <StatCard label={locale === 'ar' ? 'الفصول الدراسية' : 'Academic Classes'} value={stats.academic_classes} icon={Users} />
-                <StatCard label={locale === 'ar' ? 'القاعات الدراسية' : 'Physical Classrooms'} value={stats.classrooms} icon={DoorOpen} />
+                <StatCard label={t('academic.dashboard.stages')} value={formatNumber(stats.educational_stages)} icon={FolderTree} />
+                <StatCard label={t('academic.dashboard.grade_levels')} value={formatNumber(stats.grade_levels)} icon={GraduationCap} />
+                <StatCard label={t('academic.dashboard.departments')} value={formatNumber(stats.academic_departments)} icon={Sliders} />
+                <StatCard label={t('academic.dashboard.subjects')} value={formatNumber(stats.subjects)} icon={BookOpen} />
+                <StatCard label={t('academic.dashboard.offerings')} value={formatNumber(stats.subject_offerings)} icon={ListChecks} />
+                <StatCard label={t('academic.dashboard.curricula')} value={formatNumber(stats.curricula)} icon={Layers} />
+                <StatCard label={t('academic.teaching_plans.curriculum_version')} value={formatNumber(stats.curriculum_versions)} icon={Layers} />
+                <StatCard label={t('academic.dashboard.classes')} value={formatNumber(stats.academic_classes)} icon={Users} />
+                <StatCard label={t('academic.dashboard.classrooms')} value={formatNumber(stats.classrooms)} icon={DoorOpen} />
             </div>
 
             <div className="flex flex-wrap gap-2">
                 {[
-                    { href: '/academic/stages', label: 'Educational Stages' },
-                    { href: '/academic/grade-levels', label: 'Grade Levels' },
-                    { href: '/academic/branch-structure', label: 'Branch Availability' },
-                    { href: '/academic/subjects', label: 'Subjects' },
-                    { href: '/academic/subject-offerings', label: 'Subject Offerings' },
-                    { href: '/academic/curricula', label: 'Curricula & Units' },
-                    { href: '/academic/teaching-plans', label: 'Teaching Plans' },
-                    { href: '/academic/classes', label: 'Academic Classes' },
-                    { href: '/academic/classrooms', label: 'Classrooms' },
+                    { href: '/academic/stages', label: t('navigation.educational_stages') },
+                    { href: '/academic/grade-levels', label: t('navigation.grade_levels') },
+                    { href: '/academic/branch-structure', label: t('navigation.branch_availability') },
+                    { href: '/academic/subjects', label: t('navigation.subjects') },
+                    { href: '/academic/subject-offerings', label: t('navigation.subject_offerings') },
+                    { href: '/academic/curricula', label: t('navigation.curricula') },
+                    { href: '/academic/teaching-plans', label: t('navigation.teaching_plans') },
+                    { href: '/academic/classes', label: t('navigation.academic_classes') },
+                    { href: '/academic/classrooms', label: t('navigation.classrooms') },
                 ].map((link) => (
                     <Button key={link.href} asChild variant="outline" size="sm">
                         <Link href={link.href}>{link.label}</Link>
                     </Button>
                 ))}
             </div>
-        </AdministrationLayout>
+        </>
     );
 }

@@ -58,7 +58,7 @@ class GradeLevelController extends Controller
 
         GradeLevel::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Grade level created.');
+        return back()->with('success', __('Grade level created.'));
     }
 
     public function update(Request $request, GradeLevel $gradeLevel): RedirectResponse
@@ -76,7 +76,7 @@ class GradeLevelController extends Controller
 
         $gradeLevel->update($validated);
 
-        return back()->with('success', 'Grade level updated.');
+        return back()->with('success', __('Grade level updated.'));
     }
 
     public function destroy(GradeLevel $gradeLevel): RedirectResponse
@@ -90,6 +90,6 @@ class GradeLevelController extends Controller
 
         $gradeLevel->delete();
 
-        return back()->with('success', 'Grade level deleted.');
+        return back()->with('success', __('Grade level deleted.'));
     }
 }

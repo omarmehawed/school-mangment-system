@@ -1,10 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
+import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type RoleModel = {
@@ -26,7 +27,8 @@ type Props = {
 };
 
 export default function RolesEdit({ role, scopes }: Props) {
-    const { t } = useLocale();
+    const { t, localized, enumLabel } = useLocale();
+    const roleLabel = localized(role, 'display_name') || role.name;
     const { data, setData, put, processing, errors } = useForm({
         name: role.name,
         display_name_en: role.display_name_en ?? role.name,
@@ -42,22 +44,22 @@ export default function RolesEdit({ role, scopes }: Props) {
         put(`/admin/roles/${role.id}`);
     };
 
+    useBreadcrumbs([
+        { title: t('navigation.roles'), href: '/admin/roles' },
+        { title: roleLabel, href: `/admin/roles/${role.id}` },
+        { title: t('actions.edit'), href: `/admin/roles/${role.id}/edit` },
+    ]);
+
     return (
-        <AppLayout
-            breadcrumbs={[
-                { title: t('roles'), href: '/admin/roles' },
-                { title: role.name, href: `/admin/roles/${role.id}` },
-                { title: t('edit'), href: `/admin/roles/${role.id}/edit` },
-            ]}
-        >
-            <Head title={`${t('editRole')} — ${role.name}`} />
+        <>
+            <Head title={`${t('roles.edit')} — ${roleLabel}`} />
 
-            <form onSubmit={submit} className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 md:p-6">
-                <h1 className="text-2xl font-semibold">{t('editRole')}</h1>
+            <PageHeader title={t('roles.edit')} description={t('roles.edit_description')} />
 
+            <form onSubmit={submit} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
                 <div className="grid gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
-                        <Label htmlFor="name">System Key</Label>
+                        <Label htmlFor="name">{t('roles.internal_name')}</Label>
                         <Input
                             id="name"
                             value={data.name}
@@ -68,7 +70,7 @@ export default function RolesEdit({ role, scopes }: Props) {
                         <InputError message={errors.name} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="scope">Scope</Label>
+                        <Label htmlFor="scope">{t('roles.scope')}</Label>
                         <select
                             id="scope"
                             value={data.scope}
@@ -77,13 +79,13 @@ export default function RolesEdit({ role, scopes }: Props) {
                         >
                             {scopes.map((s) => (
                                 <option key={s} value={s}>
-                                    {s}
+                                    {enumLabel('scope', s)}
                                 </option>
                             ))}
                         </select>
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="display_name_en">Display Name (English)</Label>
+                        <Label htmlFor="display_name_en">{t('common.name_en')}</Label>
                         <Input
                             id="display_name_en"
                             value={data.display_name_en}
@@ -92,7 +94,7 @@ export default function RolesEdit({ role, scopes }: Props) {
                         />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="display_name_ar">Display Name (Arabic)</Label>
+                        <Label htmlFor="display_name_ar">{t('common.name_ar')}</Label>
                         <Input
                             id="display_name_ar"
                             dir="rtl"
@@ -110,19 +112,19 @@ export default function RolesEdit({ role, scopes }: Props) {
                             checked={data.is_active}
                             onChange={(e) => setData('is_active', e.target.checked)}
                         />
-                        <span>Role is active</span>
+                        <span>{t('roles.is_active')}</span>
                     </label>
                 )}
 
                 <div className="flex gap-3">
                     <Button type="submit" disabled={processing}>
-                        {t('save')}
+                        {t('actions.save')}
                     </Button>
                     <Button asChild variant="outline">
-                        <Link href={`/admin/roles/${role.id}`}>{t('cancel')}</Link>
+                        <Link href={`/admin/roles/${role.id}`}>{t('actions.cancel')}</Link>
                     </Button>
                 </div>
             </form>
-        </AppLayout>
+        </>
     );
 }

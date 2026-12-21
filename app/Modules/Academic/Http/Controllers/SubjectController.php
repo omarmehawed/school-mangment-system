@@ -69,7 +69,7 @@ class SubjectController extends Controller
 
         Subject::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Subject created.');
+        return back()->with('success', __('Subject created.'));
     }
 
     public function update(Request $request, Subject $subject): RedirectResponse
@@ -89,6 +89,6 @@ class SubjectController extends Controller
 
         $subject->update($validated);
 
-        return back()->with('success', 'Subject updated.');
+        return back()->with('success', __('Subject updated.'));
     }
 }

@@ -43,7 +43,7 @@ class HandleInertiaRequests extends Middleware
 
         $schoolContext = null;
         if (Schema::hasTable('school_profiles')) {
-            $profile = SchoolProfile::query()->with(['branding', 'branches' => fn ($q) => $q->where('status', 'active')])->first();
+            $profile = SchoolProfile::query()->with(['branding', 'localization', 'branches' => fn ($q) => $q->where('status', 'active')])->first();
             if ($profile !== null) {
                 $schoolContext = [
                     'name_en' => $profile->name_en,
@@ -56,6 +56,14 @@ class HandleInertiaRequests extends Middleware
                         'secondary_color' => $profile->branding->secondary_color,
                         'accent_color' => $profile->branding->accent_color,
                         'main_logo_path' => $profile->branding->main_logo_path,
+                    ] : null,
+                    'localization' => $profile->localization !== null ? [
+                        'timezone' => $profile->localization->timezone,
+                        'date_format' => $profile->localization->date_format,
+                        'time_format' => $profile->localization->time_format,
+                        'week_start_day' => $profile->localization->week_start_day,
+                        'number_format' => $profile->localization->number_format,
+                        'currency_code' => $profile->localization->currency_code,
                     ] : null,
                 ];
             }

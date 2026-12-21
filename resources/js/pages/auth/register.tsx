@@ -1,11 +1,14 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, setLayoutProps } from '@inertiajs/react';
+import { useEffect } from 'react';
 import InputError from '@/components/input-error';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useLocale } from '@/lib/i18n';
 import { login } from '@/routes';
 
 type Props = {
@@ -13,9 +16,22 @@ type Props = {
 };
 
 export default function Register({ passwordRules }: Props) {
+    const { locale, t } = useLocale();
+
+    useEffect(() => {
+        setLayoutProps({
+            title: t('auth.create_account_title'),
+            description: t('auth.create_account_desc'),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locale]);
+
     return (
         <>
-            <Head title="Register" />
+            <Head title={t('auth.sign_up')} />
+            <div className="mb-4 flex justify-end">
+                <LanguageSwitcher />
+            </div>
             <Form
                 action="/register"
                 method="post"
@@ -113,8 +129,3 @@ export default function Register({ passwordRules }: Props) {
         </>
     );
 }
-
-Register.layout = {
-    title: 'Create an account',
-    description: 'Enter your details below to create your account',
-};

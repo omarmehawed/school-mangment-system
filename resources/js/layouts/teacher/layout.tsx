@@ -1,11 +1,6 @@
 import type { ReactNode } from 'react';
 import { WorkspaceLayout } from '@/layouts/workspace-layout';
-import type { BreadcrumbItem } from '@/types';
 
-export default function TeacherLayout({ children, breadcrumbs = [] }: { children: ReactNode; breadcrumbs?: BreadcrumbItem[] }) {
-    return (
-        <WorkspaceLayout variant="teacher" breadcrumbs={breadcrumbs}>
-            {children}
-        </WorkspaceLayout>
-    );
+export default function TeacherLayout({ children }: { children: ReactNode }) {
+    return <WorkspaceLayout variant="teacher">{children}</WorkspaceLayout>;
 }

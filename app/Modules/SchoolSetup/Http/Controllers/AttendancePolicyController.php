@@ -62,6 +62,6 @@ class AttendancePolicyController extends Controller
             'status' => 'active',
         ]);
 
-        return back()->with('success', 'Attendance policy saved successfully.');
+        return back()->with('success', __('Attendance policy saved successfully.'));
     }
 }

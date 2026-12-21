@@ -10,6 +10,15 @@ enum RecordStatus: string
     case Inactive = 'inactive';
     case Archived = 'archived';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Active => $locale === 'ar' ? 'نشط' : 'Active',
+            self::Inactive => $locale === 'ar' ? 'غير نشط' : 'Inactive',
+            self::Archived => $locale === 'ar' ? 'مؤرشف' : 'Archived',
+        };
+    }
+
     /**
      * @return list<string>
      */

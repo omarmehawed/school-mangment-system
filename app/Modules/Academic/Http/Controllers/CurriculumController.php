@@ -67,7 +67,7 @@ class CurriculumController extends Controller
 
         Curriculum::query()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Curriculum created.');
+        return back()->with('success', __('Curriculum created.'));
     }
 
     public function storeVersion(Request $request, Curriculum $curriculum): RedirectResponse
@@ -100,7 +100,7 @@ class CurriculumController extends Controller
 
         $curriculum->versions()->create([...$validated, 'status' => $status]);
 
-        return back()->with('success', 'Curriculum version created.');
+        return back()->with('success', __('Curriculum version created.'));
     }
 
     public function storeUnit(Request $request, CurriculumVersion $version): RedirectResponse
@@ -116,7 +116,7 @@ class CurriculumController extends Controller
 
         $version->units()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Curriculum unit created.');
+        return back()->with('success', __('Curriculum unit created.'));
     }
 
     public function storeObjective(Request $request, CurriculumUnit $unit): RedirectResponse
@@ -131,6 +131,6 @@ class CurriculumController extends Controller
 
         $unit->objectives()->create([...$validated, 'status' => RecordStatus::Active]);
 
-        return back()->with('success', 'Learning objective created.');
+        return back()->with('success', __('Learning objective created.'));
     }
 }

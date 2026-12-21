@@ -115,7 +115,7 @@ class GradingPolicyController extends Controller
             }
         });
 
-        return back()->with('success', 'Grading policy saved successfully.');
+        return back()->with('success', __('Grading policy saved successfully.'));
     }
 
     /**

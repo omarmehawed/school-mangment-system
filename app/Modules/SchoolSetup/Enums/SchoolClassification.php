@@ -13,6 +13,18 @@ enum SchoolClassification: string
     case National = 'national';
     case Other = 'other';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Private => $locale === 'ar' ? 'مدرسة خاصة' : 'Private School',
+            self::Public => $locale === 'ar' ? 'مدرسة حكومية' : 'Public School',
+            self::International => $locale === 'ar' ? 'مدرسة دولية' : 'International School',
+            self::Language => $locale === 'ar' ? 'مدرسة لغات' : 'Language School',
+            self::National => $locale === 'ar' ? 'مدرسة قومية / وطنية' : 'National School',
+            self::Other => $locale === 'ar' ? 'أخرى' : 'Other',
+        };
+    }
+
     /**
      * @return list<string>
      */

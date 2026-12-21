@@ -95,7 +95,7 @@ class SubjectOfferingController extends Controller
             'status' => RecordStatus::Active,
         ]);
 
-        return back()->with('success', 'Subject offering created.');
+        return back()->with('success', __('Subject offering created.'));
     }
 
     public function updateStatus(Request $request, SubjectOffering $subjectOffering): RedirectResponse
@@ -106,6 +106,6 @@ class SubjectOfferingController extends Controller
 
         $subjectOffering->update(['status' => $validated['status']]);
 
-        return back()->with('success', 'Subject offering status updated.');
+        return back()->with('success', __('Subject offering status updated.'));
     }
 }

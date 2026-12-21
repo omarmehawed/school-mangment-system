@@ -56,7 +56,7 @@ class BranchController extends Controller
             'is_default' => false,
         ]);
 
-        return back()->with('success', 'Branch created successfully.');
+        return back()->with('success', __('Branch created successfully.'));
     }
 
     public function update(Request $request, Branch $branch): RedirectResponse
@@ -75,7 +75,7 @@ class BranchController extends Controller
 
         $branch->update($validated);
 
-        return back()->with('success', 'Branch updated successfully.');
+        return back()->with('success', __('Branch updated successfully.'));
     }
 
     public function updateStatus(Request $request, Branch $branch): RedirectResponse
@@ -110,7 +110,7 @@ class BranchController extends Controller
 
         $branch->update(['status' => $newStatus]);
 
-        return back()->with('success', 'Branch status updated.');
+        return back()->with('success', __('Branch status updated.'));
     }
 
     public function setDefault(Branch $branch): RedirectResponse
@@ -130,7 +130,7 @@ class BranchController extends Controller
             $branch->update(['is_default' => true]);
         });
 
-        return back()->with('success', 'Default branch updated.');
+        return back()->with('success', __('Default branch updated.'));
     }
 
     public function assignUsers(Request $request, Branch $branch): RedirectResponse
@@ -142,7 +142,7 @@ class BranchController extends Controller
 
         $branch->assignedUsers()->sync($validated['user_ids']);
 
-        return back()->with('success', 'Branch user assignments updated.');
+        return back()->with('success', __('Branch user assignments updated.'));
     }
 
     public function switchActive(Request $request): RedirectResponse
@@ -157,6 +157,6 @@ class BranchController extends Controller
         $branchId = isset($validated['branch_id']) ? (int) $validated['branch_id'] : null;
         $this->branchContext->setActiveBranchId($branchId, $user);
 
-        return back()->with('success', 'Active branch context updated.');
+        return back()->with('success', __('Active branch context updated.'));
     }
 }

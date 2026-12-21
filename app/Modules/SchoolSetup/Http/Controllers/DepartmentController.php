@@ -50,7 +50,7 @@ class DepartmentController extends Controller
             'status' => 'active',
         ]);
 
-        return back()->with('success', 'Department created successfully.');
+        return back()->with('success', __('Department created successfully.'));
     }
 
     public function update(Request $request, SchoolDepartment $department): RedirectResponse
@@ -68,6 +68,6 @@ class DepartmentController extends Controller
 
         $department->update($validated);
 
-        return back()->with('success', 'Department updated successfully.');
+        return back()->with('success', __('Department updated successfully.'));
     }
 }

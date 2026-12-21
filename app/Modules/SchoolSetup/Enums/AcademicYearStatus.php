@@ -12,6 +12,17 @@ enum AcademicYearStatus: string
     case Closed = 'closed';
     case Archived = 'archived';
 
+    public function label(string $locale = 'en'): string
+    {
+        return match ($this) {
+            self::Draft => $locale === 'ar' ? 'مسودة' : 'Draft',
+            self::Planned => $locale === 'ar' ? 'مخططة' : 'Planned',
+            self::Active => $locale === 'ar' ? 'نشطة' : 'Active',
+            self::Closed => $locale === 'ar' ? 'مغلقة' : 'Closed',
+            self::Archived => $locale === 'ar' ? 'مؤرشفة' : 'Archived',
+        };
+    }
+
     /**
      * @return list<string>
      */

@@ -1,8 +1,9 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, setLayoutProps } from '@inertiajs/react';
+import { useEffect } from 'react';
 import InputError from '@/components/input-error';
 import { LanguageSwitcher } from '@/components/language-switcher';
-import PasswordInput from '@/components/password-input';
 import PasskeyVerify from '@/components/passkey-verify';
+import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,11 +21,19 @@ type Props = {
 };
 
 export default function Login({ status, canResetPassword, canRegister = false }: Props) {
-    const { t } = useLocale();
+    const { locale, t } = useLocale();
+
+    useEffect(() => {
+        setLayoutProps({
+            title: t('auth.login_heading'),
+            description: t('auth.login_description'),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locale]);
 
     return (
         <>
-            <Head title={t('loginTitle')} />
+            <Head title={t('auth.login_title')} />
 
             <div className="mb-4 flex justify-end">
                 <LanguageSwitcher />
@@ -32,16 +41,12 @@ export default function Login({ status, canResetPassword, canRegister = false }:
 
             <PasskeyVerify />
 
-            <Form
-                {...store.form()}
-                resetOnSuccess={['password']}
-                className="flex flex-col gap-6"
-            >
+            <Form {...store.form()} resetOnSuccess={['password']} className="flex flex-col gap-6">
                 {({ processing, errors }) => (
                     <>
                         <div className="grid gap-6">
                             <div className="grid gap-2">
-                                <Label htmlFor="email">{t('loginIdentifier')}</Label>
+                                <Label htmlFor="email">{t('auth.login_identifier')}</Label>
                                 <Input
                                     id="email"
                                     type="text"
@@ -50,21 +55,17 @@ export default function Login({ status, canResetPassword, canRegister = false }:
                                     autoFocus
                                     tabIndex={1}
                                     autoComplete="username"
-                                    placeholder={t('loginIdentifierPlaceholder')}
+                                    placeholder={t('auth.login_identifier_placeholder')}
                                 />
                                 <InputError message={errors.email} />
                             </div>
 
                             <div className="grid gap-2">
                                 <div className="flex items-center">
-                                    <Label htmlFor="password">{t('password')}</Label>
+                                    <Label htmlFor="password">{t('auth.password')}</Label>
                                     {canResetPassword && (
-                                        <TextLink
-                                            href={request()}
-                                            className="ms-auto text-sm"
-                                            tabIndex={5}
-                                        >
-                                            {t('forgotPassword')}
+                                        <TextLink href={request()} className="ms-auto text-sm" tabIndex={5}>
+                                            {t('auth.forgot_password')}
                                         </TextLink>
                                     )}
                                 </div>
@@ -74,37 +75,27 @@ export default function Login({ status, canResetPassword, canRegister = false }:
                                     required
                                     tabIndex={2}
                                     autoComplete="current-password"
-                                    placeholder={t('password')}
+                                    placeholder={t('auth.password')}
                                 />
                                 <InputError message={errors.password} />
                             </div>
 
                             <div className="flex items-center gap-3">
-                                <Checkbox
-                                    id="remember"
-                                    name="remember"
-                                    tabIndex={3}
-                                />
-                                <Label htmlFor="remember">{t('rememberMe')}</Label>
+                                <Checkbox id="remember" name="remember" tabIndex={3} />
+                                <Label htmlFor="remember">{t('auth.remember_me')}</Label>
                             </div>
 
-                            <Button
-                                type="submit"
-                                className="mt-4 w-full"
-                                tabIndex={4}
-                                disabled={processing}
-                                data-test="login-button"
-                            >
+                            <Button type="submit" className="mt-4 w-full" tabIndex={4} disabled={processing} data-test="login-button">
                                 {processing && <Spinner />}
-                                {t('loginButton')}
+                                {t('auth.login_button')}
                             </Button>
                         </div>
 
                         {canRegister && (
                             <div className="text-center text-sm text-muted-foreground">
-                                {t('noAccount')}{' '}
+                                {t('auth.no_account')}{' '}
                                 <TextLink href="/register" tabIndex={5}>
-                                    {t('signUp')}
+                                    {t('auth.sign_up')}
                                 </TextLink>
                             </div>
                         )}
@@ -112,16 +103,7 @@ export default function Login({ status, canResetPassword, canRegister = false }:
                 )}
             </Form>
 
-            {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    {status}
-                </div>
-            )}
+            {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}
         </>
     );
 }
-
-Login.layout = {
-    title: 'Log in to your account',
-    description: 'Enter your username or email and password below to log in',
-};

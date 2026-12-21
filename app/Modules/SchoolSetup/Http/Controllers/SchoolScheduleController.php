@@ -65,6 +65,6 @@ class SchoolScheduleController extends Controller
             ],
         );
 
-        return back()->with('success', 'School schedule saved successfully.');
+        return back()->with('success', __('School schedule saved successfully.'));
     }
 }
