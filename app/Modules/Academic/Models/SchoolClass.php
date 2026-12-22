@@ -7,6 +7,7 @@ namespace App\Modules\Academic\Models;
 use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\EducationalSystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -29,7 +30,7 @@ class SchoolClass extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'academic_year_id', 'branch_id', 'grade_level_id',
+        'academic_year_id', 'branch_id', 'grade_level_id', 'educational_system_id', 'classroom_id',
         'name_ar', 'name_en', 'code', 'section_name',
         'capacity', 'notes', 'status',
     ];
@@ -59,5 +60,17 @@ class SchoolClass extends Model
     public function gradeLevel(): BelongsTo
     {
         return $this->belongsTo(GradeLevel::class);
+    }
+
+    /** @return BelongsTo<EducationalSystem, $this> */
+    public function educationalSystem(): BelongsTo
+    {
+        return $this->belongsTo(EducationalSystem::class);
+    }
+
+    /** @return BelongsTo<Classroom, $this> */
+    public function classroom(): BelongsTo
+    {
+        return $this->belongsTo(Classroom::class);
     }
 }

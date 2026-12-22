@@ -75,6 +75,9 @@ final class DemoStudentsSeeder extends Seeder
                 ['primary_phone' => $g['phone']],
                 [
                     'user_id' => $g['user_id'],
+                    'first_name' => $g['fn_en'],
+                    'last_name' => $g['ln_en'],
+                    'full_four_part_name' => $g['fn_en'].' '.$g['ln_en'],
                     'first_name_en' => $g['fn_en'],
                     'last_name_en' => $g['ln_en'],
                     'first_name_ar' => $g['fn_ar'],
@@ -190,6 +193,9 @@ final class DemoStudentsSeeder extends Seeder
                 ['student_number' => $s['num']],
                 [
                     'user_id' => $s['user_id'],
+                    'first_name' => $s['fn_en'],
+                    'last_name' => $s['ln_en'],
+                    'father_full_name' => $guardians[$s['guardian']]->first_name.' '.$guardians[$s['guardian']]->last_name,
                     'first_name_en' => $s['fn_en'],
                     'last_name_en' => $s['ln_en'],
                     'first_name_ar' => $s['fn_ar'],
@@ -403,11 +409,31 @@ final class DemoStudentsSeeder extends Seeder
                     'requested_grade_level_id' => $grades[$ap['grade']]->id,
                     'application_date' => now()->subDays(20 - $aIdx * 2)->toDateString(),
                     'application_source' => $ap['source'],
+                    'contact_phone' => '+20 100 700 000'.($aIdx + 1),
+                    'contact_email' => strtolower($ap['fn_en'].'.'.$ap['ln_en']).'@applicant.local',
                     'status' => $ap['status'],
                     'waitlist_position' => $ap['waitlist'] ?? null,
+                    'documents_pending' => $ap['status'] === AdmissionApplicationStatus::Accepted || $ap['status'] === AdmissionApplicationStatus::PendingDocuments,
                     'submitted_at' => now()->subDays(19 - $aIdx * 2),
                     'created_by' => $admissionsOfficer?->id,
                     'notes' => 'Demo admission application for workflow testing.',
+                    'form_payload' => [
+                        'requested_grade_level_id' => $grades[$ap['grade']]->id,
+                        'student' => [
+                            'first_name' => $ap['fn_en'],
+                            'father_full_name' => 'Ahmed '.$ap['ln_en'],
+                            'date_of_birth' => $ap['dob'],
+                            'gender' => $ap['gender'],
+                            'nationality' => 'Egyptian',
+                            'place_of_birth' => 'Egypt',
+                            'enrollment_type' => $aIdx % 2 === 0 ? 'new' : 'transfer',
+                            'second_language' => 'French',
+                        ],
+                        'contacts' => [
+                            'father_phone' => '+20 100 700 000'.($aIdx + 1),
+                            'father_email' => strtolower($ap['fn_en'].'.'.$ap['ln_en']).'@applicant.local',
+                        ],
+                    ],
                 ],
             );
 

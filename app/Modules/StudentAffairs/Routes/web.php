@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Modules\StudentAffairs\Http\Controllers\BehavioralIncidentController;
+use App\Modules\StudentAffairs\Http\Controllers\BehaviorAndSummonsHubController;
 use App\Modules\StudentAffairs\Http\Controllers\FollowUpActionController;
 use App\Modules\StudentAffairs\Http\Controllers\GuardianSummonsController;
+use App\Modules\StudentAffairs\Http\Controllers\ParentDayController;
 use App\Modules\StudentAffairs\Http\Controllers\ParentRelationsController;
 use App\Modules\StudentAffairs\Http\Controllers\StudentAffairsCaseController;
 use App\Modules\StudentAffairs\Http\Controllers\StudentAffairsDashboardController;
@@ -42,6 +44,37 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
     Route::patch('/cases/{affairsCase}/status', [StudentAffairsCaseController::class, 'transitionCase'])
         ->middleware('permission:student_affairs.cases.manage')
         ->name('cases.status');
+
+    // Consolidated Behavioral Incidents, Disciplinary Actions & Parent Summonses Hub
+    Route::get('/behavior-hub', [BehaviorAndSummonsHubController::class, 'index'])
+        ->middleware('permission:behavioral_incidents.view')
+        ->name('behavior-hub.index');
+    Route::post('/behavior-hub/incidents', [BehaviorAndSummonsHubController::class, 'storeIncident'])
+        ->middleware('permission:behavioral_incidents.create')
+        ->name('behavior-hub.incidents.store');
+    Route::post('/behavior-hub/actions', [BehaviorAndSummonsHubController::class, 'storeAction'])
+        ->middleware('permission:disciplinary_actions.propose')
+        ->name('behavior-hub.actions.store');
+    Route::get('/behavior-hub/incidents/{incident}/pdf', [BehaviorAndSummonsHubController::class, 'incidentPdf'])
+        ->middleware('permission:behavioral_incidents.view')
+        ->name('behavior-hub.incidents.pdf');
+
+    // Parent Day (Email Notifications + Teacher Slot Booking)
+    Route::get('/parent-days', [ParentDayController::class, 'index'])
+        ->middleware('permission:parent_meetings.view')
+        ->name('parent-days.index');
+    Route::post('/parent-days', [ParentDayController::class, 'store'])
+        ->middleware('permission:parent_meetings.manage')
+        ->name('parent-days.store');
+    Route::post('/parent-days/{parentDay}/publish', [ParentDayController::class, 'publishAndNotify'])
+        ->middleware('permission:parent_meetings.manage')
+        ->name('parent-days.publish');
+    Route::post('/parent-day-slots/{slot}/book', [ParentDayController::class, 'bookSlot'])
+        ->middleware('permission:parent_meetings.view')
+        ->name('parent-days.slots.book');
+    Route::patch('/parent-day-slots/{slot}/status', [ParentDayController::class, 'updateSlotStatus'])
+        ->middleware('permission:parent_meetings.manage')
+        ->name('parent-days.slots.status');
 
     // 09.06 Behavioral Incidents
     Route::get('/incidents', [BehavioralIncidentController::class, 'indexIncidents'])

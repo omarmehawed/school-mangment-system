@@ -12,11 +12,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useInstantSearch } from '@/hooks/use-instant-search';
 import { useLocale } from '@/lib/i18n';
 
 type StaffRow = {
     id: number;
     employee_number: string;
+    first_name: string | null;
+    last_name: string | null;
     first_name_en: string | null;
     last_name_en: string | null;
     first_name_ar: string | null;
@@ -65,6 +68,14 @@ export default function StaffIndex({ staff, stats, branches, departments, staffT
     const [staffType, setStaffType] = useState(String(filters.staff_type ?? ''));
     const [status, setStatus] = useState(String(filters.status ?? ''));
 
+    useInstantSearch('/staff', {
+        search,
+        branch_id: branchId,
+        department_id: departmentId,
+        staff_type: staffType,
+        status,
+    });
+
     const applyFilters = (e: FormEvent) => {
         e.preventDefault();
         router.get(
@@ -84,6 +95,10 @@ export default function StaffIndex({ staff, stats, branches, departments, staffT
     };
 
     const fullName = (row: StaffRow): string => {
+        const single = `${row.first_name ?? ''} ${row.last_name ?? ''}`.trim();
+        if (single) {
+            return single;
+        }
         const ar = `${row.first_name_ar ?? ''} ${row.last_name_ar ?? ''}`.trim();
         const en = `${row.first_name_en ?? ''} ${row.last_name_en ?? ''}`.trim();
         return locale === 'ar' ? ar || en : en || ar;
@@ -176,6 +191,11 @@ export default function StaffIndex({ staff, stats, branches, departments, staffT
                             }}
                         >
                             {t('staff.directory.teachers_only')}
+                        </Button>
+                        <Button asChild variant="outline" size="sm">
+                            <Link href="/staff/classifications">
+                                {locale === 'ar' ? 'المسميات الوظيفية والتصنيفات' : 'Job Titles & Classifications'}
+                            </Link>
                         </Button>
                         <Button asChild>
                             <Link href="/staff/create">{t('staff.directory.add')}</Link>

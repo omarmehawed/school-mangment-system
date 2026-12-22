@@ -129,7 +129,7 @@ test('staff CRUD, encrypted national_id, account link/unlink isolation, and bran
         ->assertRedirect();
 
     $staffA = StaffProfile::query()->firstOrFail();
-    expect($staffA->employee_number)->toBe('EMP-0001')
+    expect($staffA->employee_number)->toBe('Teach-0001')
         ->and($staffA->national_id)->toBe('29901011234567')
         ->and($staffA->teacherProfile)->not->toBeNull();
 

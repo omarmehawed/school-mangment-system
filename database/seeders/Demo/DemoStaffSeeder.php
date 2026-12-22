@@ -105,15 +105,15 @@ final class DemoStaffSeeder extends Seeder
             ['emp' => 'EMP-0005', 'user' => 'admissions.officer', 'fn_en' => 'Nourhan', 'ln_en' => 'Adel', 'fn_ar' => 'نورهان', 'ln_ar' => 'عادل', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-STAF', 'pos' => 'POS-ADMISSIONS', 'type' => StaffType::Administrative, 'title_en' => 'Admissions Officer', 'title_ar' => 'مسؤولة القبول والتسجيل', 'hire' => '2022-08-15', 'status' => StaffStatus::Active, 'nid' => '29204150109911', 'phone' => '+20 100 100 0005'],
             ['emp' => 'EMP-0006', 'user' => 'floor.sup', 'fn_en' => 'Mahmoud', 'ln_en' => 'Hassan', 'fn_ar' => 'محمود', 'ln_ar' => 'حسن', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-FLOOR-SUP', 'type' => StaffType::Support, 'title_en' => 'Preparatory Floor Supervisor', 'title_ar' => 'مشرف الدور الإعدادي', 'hire' => '2022-09-01', 'status' => StaffStatus::Active, 'nid' => '28808120102233', 'phone' => '+20 100 100 0006'],
 
-            // 8 Teachers
-            ['emp' => 'EMP-0007', 'user' => 'teacher.math', 'fn_en' => 'Ahmed', 'ln_en' => 'El-Sayed', 'fn_ar' => 'أحمد', 'ln_ar' => 'السيد', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-SR-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Senior Mathematics Teacher', 'title_ar' => 'معلم أول رياضيات', 'hire' => '2020-09-01', 'status' => StaffStatus::Active, 'nid' => '28701140104455', 'phone' => '+20 100 200 0001', 't_code' => 'TCH-001', 'acad_dept' => 'AD-MATH', 'spec_en' => 'Pure & Applied Mathematics', 'spec_ar' => 'الرياضيات البحتة والتطبيقية', 'exp' => 11, 'subjects' => ['MATH']],
-            ['emp' => 'EMP-0008', 'user' => 'teacher.english', 'fn_en' => 'Sarah', 'ln_en' => 'Mansour', 'fn_ar' => 'سارة', 'ln_ar' => 'منصور', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-SR-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Senior English Teacher', 'title_ar' => 'معلمة أولى لغة إنجليزية', 'hire' => '2020-09-01', 'status' => StaffStatus::Active, 'nid' => '29006250105566', 'phone' => '+20 100 200 0002', 't_code' => 'TCH-002', 'acad_dept' => 'AD-LANG', 'spec_en' => 'English Literature & TESOL', 'spec_ar' => 'الأدب الإنجليزي وتدريس اللغة', 'exp' => 9, 'subjects' => ['ENG']],
-            ['emp' => 'EMP-0009', 'user' => 'teacher.arabic', 'fn_en' => 'Mustafa', 'ln_en' => 'Kamel', 'fn_ar' => 'مصطفى', 'ln_ar' => 'كامل', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Arabic Language Teacher', 'title_ar' => 'معلم لغة عربية', 'hire' => '2021-09-01', 'status' => StaffStatus::Active, 'nid' => '28409100106677', 'phone' => '+20 100 200 0003', 't_code' => 'TCH-003', 'acad_dept' => 'AD-LANG', 'spec_en' => 'Arabic Grammar & Rhetoric', 'spec_ar' => 'النحو والبلاغة العربية', 'exp' => 12, 'subjects' => ['ARB']],
-            ['emp' => 'EMP-0010', 'user' => 'teacher.science', 'fn_en' => 'Dina', 'ln_en' => 'Ibrahim', 'fn_ar' => 'دينا', 'ln_ar' => 'إبراهيم', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Science & Lab Teacher', 'title_ar' => 'معلمة العلوم والمعامل', 'hire' => '2022-09-01', 'status' => StaffStatus::Active, 'nid' => '29112030107799', 'phone' => '+20 100 200 0004', 't_code' => 'TCH-004', 'acad_dept' => 'AD-SCI', 'spec_en' => 'Chemistry & Integrated Science', 'spec_ar' => 'الكيمياء والعلوم المتكاملة', 'exp' => 7, 'subjects' => ['SCI']],
-            ['emp' => 'EMP-0011', 'user' => 'teacher.cs', 'fn_en' => 'Omar', 'ln_en' => 'Sherif', 'fn_ar' => 'عمر', 'ln_ar' => 'شريف', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Computer Science Teacher', 'title_ar' => 'معلم الحاسب الآلي', 'hire' => '2023-09-01', 'status' => StaffStatus::Active, 'nid' => '29402180108811', 'phone' => '+20 100 200 0005', 't_code' => 'TCH-005', 'acad_dept' => 'AD-TECH', 'spec_en' => 'Computer Science & Robotics', 'spec_ar' => 'علوم الحاسب والروبوتات', 'exp' => 5, 'subjects' => ['CS']],
-            ['emp' => 'EMP-0012', 'user' => 'teacher.islamic', 'fn_en' => 'Yasser', 'ln_en' => 'Nabil', 'fn_ar' => 'ياسر', 'ln_ar' => 'نبيل', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Islamic Studies Teacher', 'title_ar' => 'معلم التربية الإسلامية', 'hire' => '2021-09-01', 'status' => StaffStatus::Active, 'nid' => '28307040109922', 'phone' => '+20 100 200 0006', 't_code' => 'TCH-006', 'acad_dept' => 'AD-HUM', 'spec_en' => 'Islamic Studies & Quran', 'spec_ar' => 'الدراسات الإسلامية والقرآن الكريم', 'exp' => 10, 'subjects' => ['ISL']],
-            ['emp' => 'EMP-0013', 'user' => 'teacher.history', 'fn_en' => 'Heba', 'ln_en' => 'El-Gamal', 'fn_ar' => 'هبة', 'ln_ar' => 'الجمل', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Social Studies Teacher', 'title_ar' => 'معلمة الدراسات الاجتماعية', 'hire' => '2022-09-01', 'status' => StaffStatus::OnLeave, 'nid' => '28905210101133', 'phone' => '+20 100 200 0007', 't_code' => 'TCH-007', 'acad_dept' => 'AD-HUM', 'spec_en' => 'History & Geography', 'spec_ar' => 'التاريخ والجغرافيا', 'exp' => 8, 'subjects' => ['SOC']],
-            ['emp' => 'EMP-0014', 'user' => 'teacher.art', 'fn_en' => 'Laila', 'ln_en' => 'Tarek', 'fn_ar' => 'ليلى', 'ln_ar' => 'طارق', 'gender' => 'female', 'branch' => $eastBranch, 'dept' => 'DEPT-EAST', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Art & Design Teacher', 'title_ar' => 'معلمة التربية الفنية', 'hire' => '2023-09-01', 'status' => StaffStatus::Active, 'nid' => '29508300102244', 'phone' => '+20 100 200 0008', 't_code' => 'TCH-008', 'acad_dept' => 'AD-TECH', 'spec_en' => 'Fine Arts & Visual Design', 'spec_ar' => 'الفنون الجميلة والتصميم البصري', 'exp' => 4, 'subjects' => ['ART', 'SCI']],
+            // 8 Teachers (Teach-XXXX prefix)
+            ['emp' => 'Teach-0001', 'user' => 'teacher.math', 'fn_en' => 'Ahmed', 'ln_en' => 'El-Sayed', 'fn_ar' => 'أحمد', 'ln_ar' => 'السيد', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-SR-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Senior Mathematics Teacher', 'title_ar' => 'معلم أول رياضيات', 'hire' => '2020-09-01', 'status' => StaffStatus::Active, 'nid' => '28701140104455', 'phone' => '+20 100 200 0001', 't_code' => 'TCH-001', 'acad_dept' => 'AD-MATH', 'spec_en' => 'Pure & Applied Mathematics', 'spec_ar' => 'الرياضيات البحتة والتطبيقية', 'exp' => 11, 'subjects' => ['MATH']],
+            ['emp' => 'Teach-0002', 'user' => 'teacher.english', 'fn_en' => 'Sarah', 'ln_en' => 'Mansour', 'fn_ar' => 'سارة', 'ln_ar' => 'منصور', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-SR-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Senior English Teacher', 'title_ar' => 'معلمة أولى لغة إنجليزية', 'hire' => '2020-09-01', 'status' => StaffStatus::Active, 'nid' => '29006250105566', 'phone' => '+20 100 200 0002', 't_code' => 'TCH-002', 'acad_dept' => 'AD-LANG', 'spec_en' => 'English Literature & TESOL', 'spec_ar' => 'الأدب الإنجليزي وتدريس اللغة', 'exp' => 9, 'subjects' => ['ENG']],
+            ['emp' => 'Teach-0003', 'user' => 'teacher.arabic', 'fn_en' => 'Mustafa', 'ln_en' => 'Kamel', 'fn_ar' => 'مصطفى', 'ln_ar' => 'كامل', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Arabic Language Teacher', 'title_ar' => 'معلم لغة عربية', 'hire' => '2021-09-01', 'status' => StaffStatus::Active, 'nid' => '28409100106677', 'phone' => '+20 100 200 0003', 't_code' => 'TCH-003', 'acad_dept' => 'AD-LANG', 'spec_en' => 'Arabic Grammar & Rhetoric', 'spec_ar' => 'النحو والبلاغة العربية', 'exp' => 12, 'subjects' => ['ARB']],
+            ['emp' => 'Teach-0004', 'user' => 'teacher.science', 'fn_en' => 'Dina', 'ln_en' => 'Ibrahim', 'fn_ar' => 'دينا', 'ln_ar' => 'إبراهيم', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Science & Lab Teacher', 'title_ar' => 'معلمة العلوم والمعامل', 'hire' => '2022-09-01', 'status' => StaffStatus::Active, 'nid' => '29112030107799', 'phone' => '+20 100 200 0004', 't_code' => 'TCH-004', 'acad_dept' => 'AD-SCI', 'spec_en' => 'Chemistry & Integrated Science', 'spec_ar' => 'الكيمياء والعلوم المتكاملة', 'exp' => 7, 'subjects' => ['SCI']],
+            ['emp' => 'Teach-0005', 'user' => 'teacher.cs', 'fn_en' => 'Omar', 'ln_en' => 'Sherif', 'fn_ar' => 'عمر', 'ln_ar' => 'شريف', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Computer Science Teacher', 'title_ar' => 'معلم الحاسب الآلي', 'hire' => '2023-09-01', 'status' => StaffStatus::Active, 'nid' => '29402180108811', 'phone' => '+20 100 200 0005', 't_code' => 'TCH-005', 'acad_dept' => 'AD-TECH', 'spec_en' => 'Computer Science & Robotics', 'spec_ar' => 'علوم الحاسب والروبوتات', 'exp' => 5, 'subjects' => ['CS']],
+            ['emp' => 'Teach-0006', 'user' => 'teacher.islamic', 'fn_en' => 'Yasser', 'ln_en' => 'Nabil', 'fn_ar' => 'ياسر', 'ln_ar' => 'نبيل', 'gender' => 'male', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Islamic Studies Teacher', 'title_ar' => 'معلم التربية الإسلامية', 'hire' => '2021-09-01', 'status' => StaffStatus::Active, 'nid' => '28307040109922', 'phone' => '+20 100 200 0006', 't_code' => 'TCH-006', 'acad_dept' => 'AD-HUM', 'spec_en' => 'Islamic Studies & Quran', 'spec_ar' => 'الدراسات الإسلامية والقرآن الكريم', 'exp' => 10, 'subjects' => ['ISL']],
+            ['emp' => 'Teach-0007', 'user' => 'teacher.history', 'fn_en' => 'Heba', 'ln_en' => 'El-Gamal', 'fn_ar' => 'هبة', 'ln_ar' => 'الجمل', 'gender' => 'female', 'branch' => $mainBranch, 'dept' => 'DEPT-ACAD', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Social Studies Teacher', 'title_ar' => 'معلمة الدراسات الاجتماعية', 'hire' => '2022-09-01', 'status' => StaffStatus::OnLeave, 'nid' => '28905210101133', 'phone' => '+20 100 200 0007', 't_code' => 'TCH-007', 'acad_dept' => 'AD-HUM', 'spec_en' => 'History & Geography', 'spec_ar' => 'التاريخ والجغرافيا', 'exp' => 8, 'subjects' => ['SOC']],
+            ['emp' => 'Teach-0008', 'user' => 'teacher.art', 'fn_en' => 'Laila', 'ln_en' => 'Tarek', 'fn_ar' => 'ليلى', 'ln_ar' => 'طارق', 'gender' => 'female', 'branch' => $eastBranch, 'dept' => 'DEPT-EAST', 'pos' => 'POS-TEACHER', 'type' => StaffType::Teacher, 'title_en' => 'Art & Design Teacher', 'title_ar' => 'معلمة التربية الفنية', 'hire' => '2023-09-01', 'status' => StaffStatus::Active, 'nid' => '29508300102244', 'phone' => '+20 100 200 0008', 't_code' => 'TCH-008', 'acad_dept' => 'AD-TECH', 'spec_en' => 'Fine Arts & Visual Design', 'spec_ar' => 'الفنون الجميلة والتصميم البصري', 'exp' => 4, 'subjects' => ['ART', 'SCI']],
         ];
 
         $staffByEmp = [];
@@ -125,10 +125,13 @@ final class DemoStaffSeeder extends Seeder
                 ['employee_number' => $spec['emp']],
                 [
                     'user_id' => $user?->id,
+                    'first_name' => $spec['fn_en'],
+                    'last_name' => $spec['ln_en'],
                     'first_name_en' => $spec['fn_en'],
                     'last_name_en' => $spec['ln_en'],
                     'first_name_ar' => $spec['fn_ar'],
                     'last_name_ar' => $spec['ln_ar'],
+                    'staff_category_id' => $spec['type'] === StaffType::Teacher ? $staffCats['TEACHING']->id : ($spec['type'] === StaffType::Support ? $staffCats['OPERATIONS']->id : $staffCats['ADMIN']->id),
                     'gender' => $spec['gender'],
                     'date_of_birth' => '1988-05-15',
                     'nationality' => 'Egyptian',
@@ -176,9 +179,9 @@ final class DemoStaffSeeder extends Seeder
             );
 
             // Contract
-            $isExpiringSoon = $spec['emp'] === 'EMP-0011';
+            $isExpiringSoon = $spec['emp'] === 'Teach-0005';
             StaffContract::query()->updateOrCreate(
-                ['contract_number' => 'CNT-2026-'.substr($spec['emp'], -4)],
+                ['contract_number' => 'CNT-2026-'.strtoupper($spec['emp'])],
                 [
                     'staff_profile_id' => $staff->id,
                     'employment_record_id' => $empRecord->id,
@@ -223,7 +226,7 @@ final class DemoStaffSeeder extends Seeder
                     [
                         'allocated_days' => $days,
                         'carried_over_days' => $ltCode === 'ANNUAL' ? 3.0 : 0.0,
-                        'used_days' => $ltCode === 'ANNUAL' && $spec['emp'] === 'EMP-0007' ? 4.0 : 0.0,
+                        'used_days' => $ltCode === 'ANNUAL' && $spec['emp'] === 'Teach-0001' ? 4.0 : 0.0,
                     ],
                 );
             }
@@ -464,10 +467,10 @@ final class DemoStaffSeeder extends Seeder
         // 6. Leave Requests across statuses
         $hrUser = User::query()->where('username', 'hr.manager')->first();
         $leaveSpecs = [
-            ['emp' => 'EMP-0007', 'lt' => 'ANNUAL', 'start' => '2026-11-01', 'end' => '2026-11-04', 'days' => 4.0, 'status' => LeaveRequestStatus::Approved, 'reason' => 'Family travel during November week.', 'note' => 'Approved; substitute arranged.'],
-            ['emp' => 'EMP-0008', 'lt' => 'EMERGENCY', 'start' => '2026-12-27', 'end' => '2026-12-28', 'days' => 2.0, 'status' => LeaveRequestStatus::Submitted, 'reason' => 'Urgent personal family matter requiring two days off.', 'note' => null],
-            ['emp' => 'EMP-0013', 'lt' => 'SICK', 'start' => '2026-12-20', 'end' => '2026-12-24', 'days' => 5.0, 'status' => LeaveRequestStatus::Approved, 'reason' => 'Medical recovery with clinic certificate.', 'note' => 'Approved per medical report.'],
-            ['emp' => 'EMP-0011', 'lt' => 'ANNUAL', 'start' => '2027-01-11', 'end' => '2027-01-14', 'days' => 4.0, 'status' => LeaveRequestStatus::Rejected, 'reason' => 'Personal vacation request.', 'note' => 'Overlaps with Term 1 final examination week.'],
+            ['emp' => 'Teach-0001', 'lt' => 'ANNUAL', 'start' => '2026-11-01', 'end' => '2026-11-04', 'days' => 4.0, 'status' => LeaveRequestStatus::Approved, 'reason' => 'Family travel during November week.', 'note' => 'Approved; substitute arranged.'],
+            ['emp' => 'Teach-0002', 'lt' => 'EMERGENCY', 'start' => '2026-12-27', 'end' => '2026-12-28', 'days' => 2.0, 'status' => LeaveRequestStatus::Submitted, 'reason' => 'Urgent personal family matter requiring two days off.', 'note' => null],
+            ['emp' => 'Teach-0007', 'lt' => 'SICK', 'start' => '2026-12-20', 'end' => '2026-12-24', 'days' => 5.0, 'status' => LeaveRequestStatus::Approved, 'reason' => 'Medical recovery with clinic certificate.', 'note' => 'Approved per medical report.'],
+            ['emp' => 'Teach-0005', 'lt' => 'ANNUAL', 'start' => '2027-01-11', 'end' => '2027-01-14', 'days' => 4.0, 'status' => LeaveRequestStatus::Rejected, 'reason' => 'Personal vacation request.', 'note' => 'Overlaps with Term 1 final examination week.'],
         ];
 
         foreach ($leaveSpecs as $ls) {
@@ -516,7 +519,7 @@ final class DemoStaffSeeder extends Seeder
 
         // 7. Staff Activity Log entries
         if (StaffActivityLog::query()->count() === 0) {
-            foreach (['EMP-0001', 'EMP-0007', 'EMP-0008', 'EMP-0013'] as $empCode) {
+            foreach (['EMP-0001', 'Teach-0001', 'Teach-0002', 'Teach-0007'] as $empCode) {
                 StaffActivityLog::query()->create([
                     'staff_profile_id' => $staffByEmp[$empCode]->id,
                     'actor_user_id' => $admin?->id,

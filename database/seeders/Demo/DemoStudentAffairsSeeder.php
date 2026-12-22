@@ -6,9 +6,11 @@ namespace Database\Seeders\Demo;
 
 use App\Models\User;
 use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Models\SchoolDepartment;
 use App\Modules\Staff\Models\StaffProfile;
+use App\Modules\Staff\Models\TeacherProfile;
 use App\Modules\StudentAffairs\Enums\CaseStatus;
 use App\Modules\StudentAffairs\Enums\CertificateStatus;
 use App\Modules\StudentAffairs\Enums\DisciplinaryStatus;
@@ -22,6 +24,8 @@ use App\Modules\StudentAffairs\Models\DisciplinaryAction;
 use App\Modules\StudentAffairs\Models\DisciplinaryActionReview;
 use App\Modules\StudentAffairs\Models\DisciplinaryActionType;
 use App\Modules\StudentAffairs\Models\FollowUpAction;
+use App\Modules\StudentAffairs\Models\ParentDay;
+use App\Modules\StudentAffairs\Models\ParentDaySlot;
 use App\Modules\StudentAffairs\Models\ParentMeeting;
 use App\Modules\StudentAffairs\Models\ParentSummons;
 use App\Modules\StudentAffairs\Models\StudentAffairsCase;
@@ -206,6 +210,7 @@ final class DemoStudentAffairsSeeder extends Seeder
             ['incident_number' => 'INC-2026-0001'],
             [
                 'incident_category_id' => $incidentCats['DISRUPTIVE_BEHAVIOR']->id,
+                'incident_type_text' => 'Repeated Classroom Interruption',
                 'incident_date' => now()->subDays(8)->toDateString(),
                 'incident_time' => '10:55:00',
                 'location' => 'Room 201 (Prep Wing)',
@@ -228,6 +233,7 @@ final class DemoStudentAffairsSeeder extends Seeder
             ['incident_number' => 'INC-2026-0002'],
             [
                 'incident_category_id' => $incidentCats['STUDENT_CONFLICT']->id,
+                'incident_type_text' => 'Recess Verbal Argument',
                 'incident_date' => now()->subDays(15)->toDateString(),
                 'incident_time' => '10:30:00',
                 'location' => 'Main Courtyard',
@@ -568,6 +574,45 @@ final class DemoStudentAffairsSeeder extends Seeder
                     'created_by' => $affairsUser?->id,
                 ],
             );
+        }
+
+        // 12. Parent Day + Bookable Teacher Slots
+        $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
+        $mainBranchId = Branch::query()->where('code', 'MAIN')->value('id');
+        if ($currentYearId !== null) {
+            $pDay = ParentDay::query()->updateOrCreate(
+                ['title_en' => 'Monthly Parent Day — December', 'academic_year_id' => $currentYearId],
+                [
+                    'branch_id' => $mainBranchId,
+                    'title_ar' => 'يوم أولياء الأمور الشهري — ديسمبر',
+                    'event_date' => now()->addDays(6)->toDateString(),
+                    'start_time' => '09:00:00',
+                    'end_time' => '12:00:00',
+                    'slot_duration_minutes' => 15,
+                    'location' => 'Main Campus Classrooms',
+                    'description' => 'Meet subject and homeroom teachers to follow up on Term 1 academic progress.',
+                    'status' => 'published',
+                    'notified_at' => now()->subDays(2),
+                    'created_by' => $affairsUser?->id,
+                ],
+            );
+
+            if (ParentDaySlot::query()->where('parent_day_id', $pDay->id)->count() === 0) {
+                $teachers = TeacherProfile::query()->limit(4)->get();
+                foreach ($teachers as $tIdx => $teacher) {
+                    foreach ([['09:00:00', '09:15:00'], ['09:15:00', '09:30:00'], ['09:30:00', '09:45:00']] as $wIdx => $w) {
+                        ParentDaySlot::query()->create([
+                            'parent_day_id' => $pDay->id,
+                            'teacher_profile_id' => $teacher->id,
+                            'student_id' => ($tIdx === 0 && $wIdx === 0) ? $youssef->id : null,
+                            'guardian_id' => ($tIdx === 0 && $wIdx === 0) ? $guardianHassan->id : null,
+                            'start_time' => $w[0],
+                            'end_time' => $w[1],
+                            'status' => ($tIdx === 0 && $wIdx === 0) ? 'booked' : 'available',
+                        ]);
+                    }
+                }
+            }
         }
     }
 }

@@ -40,6 +40,7 @@ final class StaffClassificationController extends Controller
             'name_en' => ['required', 'string', 'max:150'],
             'name_ar' => ['required', 'string', 'max:150'],
             'code' => ['required', 'string', 'max:64', 'unique:staff_categories,code'],
+            'staff_type' => ['nullable', Rule::in(['teacher', 'administrative', 'support', 'other'])],
             'description' => ['nullable', 'string', 'max:1000'],
             'display_order' => ['nullable', 'integer', 'min:0', 'max:999'],
         ]);
@@ -47,6 +48,7 @@ final class StaffClassificationController extends Controller
         StaffCategory::query()->create([
             ...$validated,
             'code' => strtoupper(trim($validated['code'])),
+            'staff_type' => $validated['staff_type'] ?? 'administrative',
             'display_order' => $validated['display_order'] ?? 0,
             'status' => 'active',
         ]);
@@ -60,6 +62,7 @@ final class StaffClassificationController extends Controller
             'name_en' => ['required', 'string', 'max:150'],
             'name_ar' => ['required', 'string', 'max:150'],
             'code' => ['required', 'string', 'max:64', Rule::unique('staff_categories', 'code')->ignore($category->id)],
+            'staff_type' => ['nullable', Rule::in(['teacher', 'administrative', 'support', 'other'])],
             'description' => ['nullable', 'string', 'max:1000'],
             'display_order' => ['nullable', 'integer', 'min:0', 'max:999'],
             'status' => ['required', Rule::in(['active', 'archived'])],
@@ -68,6 +71,7 @@ final class StaffClassificationController extends Controller
         $category->update([
             ...$validated,
             'code' => strtoupper(trim($validated['code'])),
+            'staff_type' => $validated['staff_type'] ?? $category->staff_type ?? 'administrative',
         ]);
 
         return back()->with('success', __('Staff category updated successfully.'));

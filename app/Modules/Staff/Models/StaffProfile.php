@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * @property int $id
  * @property string $employee_number
  * @property int|null $user_id
+ * @property string|null $first_name
+ * @property string|null $last_name
  * @property string|null $first_name_en
  * @property string|null $last_name_en
  * @property string|null $first_name_ar
@@ -42,8 +44,9 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $photo_path
  * @property int $branch_id
  * @property int|null $school_department_id
- * @property string $job_title_en
- * @property string $job_title_ar
+ * @property int|null $staff_category_id
+ * @property string|null $job_title_en
+ * @property string|null $job_title_ar
  * @property StaffType $staff_type
  * @property Carbon $hire_date
  * @property StaffStatus $status
@@ -60,6 +63,8 @@ class StaffProfile extends Model
     protected $fillable = [
         'employee_number',
         'user_id',
+        'first_name',
+        'last_name',
         'first_name_en',
         'last_name_en',
         'first_name_ar',
@@ -79,6 +84,7 @@ class StaffProfile extends Model
         'photo_path',
         'branch_id',
         'school_department_id',
+        'staff_category_id',
         'job_title_en',
         'job_title_ar',
         'staff_type',
@@ -106,6 +112,11 @@ class StaffProfile extends Model
 
     public function fullName(string $locale = 'en'): string
     {
+        $single = trim(($this->first_name ?? '').' '.($this->last_name ?? ''));
+        if ($single !== '') {
+            return $single;
+        }
+
         $en = trim(($this->first_name_en ?? '').' '.($this->last_name_en ?? ''));
         $ar = trim(($this->first_name_ar ?? '').' '.($this->last_name_ar ?? ''));
 
@@ -212,6 +223,12 @@ class StaffProfile extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(SchoolDepartment::class, 'school_department_id');
+    }
+
+    /** @return BelongsTo<StaffCategory, $this> */
+    public function staffCategory(): BelongsTo
+    {
+        return $this->belongsTo(StaffCategory::class, 'staff_category_id');
     }
 
     /** @return HasOne<TeacherProfile, $this> */

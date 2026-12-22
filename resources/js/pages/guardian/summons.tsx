@@ -1,5 +1,5 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { CalendarClock, CheckCircle2 } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { CalendarClock, CheckCircle2, UserPlus } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
@@ -69,7 +69,18 @@ export default function GuardianSummonsPage({ summons, rescheduleAllowed }: Prop
     return (
         <>
             <Head title={t('guardian.summons.title')} />
-            <PageHeader title={t('guardian.summons.title')} description={t('guardian.summons.description')} />
+            <PageHeader
+                title={t('guardian.summons.title')}
+                description={t('guardian.summons.description')}
+                actions={
+                    <Button asChild size="sm">
+                        <Link href="/apply">
+                            <UserPlus className="me-1.5 h-4 w-4" />
+                            {locale === 'ar' ? 'التقديم لشقيق / ابن جديد' : 'Apply for Another Child (Sibling)'}
+                        </Link>
+                    </Button>
+                }
+            />
 
             <p className="mb-4 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
                 {t('guardian.summons.acknowledge_disclaimer')}

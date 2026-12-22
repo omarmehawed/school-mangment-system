@@ -56,7 +56,7 @@ type Props = {
     teachers: Array<{ id: number; staff_profile?: { first_name_en: string | null; last_name_en: string | null; first_name_ar: string | null; last_name_ar: string | null } | null }>;
     classrooms: Array<{ id: number; name: string; code: string }>;
     schoolProfile: { name_en: string; name_ar: string; code: string } | null;
-    branding: { primary_logo_path: string | null } | null;
+    branding: { main_logo_path: string | null } | null;
 };
 
 export default function TimetableViewsPage({
@@ -186,9 +186,9 @@ export default function TimetableViewsPage({
                         {/* Printable School Branding & Version Metadata Header */}
                         <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3">
                             <div className="flex items-center gap-3">
-                                {branding?.primary_logo_path && (
+                                {branding?.main_logo_path && (
                                     <img
-                                        src={`/storage/${branding.primary_logo_path}`}
+                                        src={`/storage/${branding.main_logo_path}`}
                                         alt={schoolProfile ? (locale === 'ar' ? schoolProfile.name_ar : schoolProfile.name_en) : ''}
                                         className="h-12 w-12 object-contain"
                                     />

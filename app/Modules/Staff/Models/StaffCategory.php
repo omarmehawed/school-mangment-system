@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name_ar
  * @property string $name_en
  * @property string $code
+ * @property string $staff_type
  * @property string|null $description
  * @property int $display_order
  * @property string $status
@@ -23,6 +24,7 @@ class StaffCategory extends Model
         'name_ar',
         'name_en',
         'code',
+        'staff_type',
         'description',
         'display_order',
         'status',

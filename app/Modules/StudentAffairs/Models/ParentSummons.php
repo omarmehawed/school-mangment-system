@@ -120,6 +120,18 @@ class ParentSummons extends Model
         return $this->belongsTo(User::class, 'issued_by');
     }
 
+    /** @return BelongsTo<BehavioralIncident, $this> */
+    public function incident(): BelongsTo
+    {
+        return $this->belongsTo(BehavioralIncident::class, 'behavioral_incident_id');
+    }
+
+    /** @return HasMany<ParentMeeting, $this> */
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(ParentMeeting::class, 'related_summons_id');
+    }
+
     /** @return HasMany<SummonsStatusHistory, $this> */
     public function statusHistories(): HasMany
     {

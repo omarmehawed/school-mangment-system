@@ -40,6 +40,9 @@ class Guardian extends Model
     /** @var list<string> */
     protected $fillable = [
         'user_id',
+        'first_name',
+        'last_name',
+        'full_four_part_name',
         'first_name_ar',
         'middle_name_ar',
         'last_name_ar',
@@ -49,14 +52,25 @@ class Guardian extends Model
         'profile_photo_path',
         'date_of_birth',
         'national_id',
+        'nationality',
+        'religion',
+        'marital_status',
+        'educational_qualification',
         'primary_phone',
         'secondary_phone',
+        'whatsapp_number',
+        'landline_number',
         'email',
         'occupation',
+        'job_title',
         'workplace',
+        'company_name',
+        'company_address',
         'address',
         'city',
         'country',
+        'same_address_as_student',
+        'is_deceased',
         'preferred_locale',
         'notes',
     ];
@@ -72,11 +86,21 @@ class Guardian extends Model
         return [
             'date_of_birth' => 'date',
             'national_id' => 'encrypted',
+            'same_address_as_student' => 'boolean',
+            'is_deceased' => 'boolean',
         ];
     }
 
     public function fullName(string $locale = 'en'): string
     {
+        if (trim((string) ($this->full_four_part_name ?? '')) !== '') {
+            return trim((string) $this->full_four_part_name);
+        }
+        $single = trim(implode(' ', array_filter([$this->first_name, $this->last_name])));
+        if ($single !== '') {
+            return $single;
+        }
+
         $en = trim(implode(' ', array_filter([$this->first_name_en, $this->middle_name_en, $this->last_name_en])));
         $ar = trim(implode(' ', array_filter([$this->first_name_ar, $this->middle_name_ar, $this->last_name_ar])));
 

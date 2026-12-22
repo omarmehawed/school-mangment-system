@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Academic\Models;
 
 use App\Modules\Academic\Enums\RecordStatus;
+use App\Modules\SchoolSetup\Models\EducationalSystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -26,7 +27,7 @@ class GradeLevel extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'educational_stage_id', 'name_ar', 'name_en', 'code', 'description',
+        'educational_stage_id', 'educational_system_id', 'name_ar', 'name_en', 'code', 'description',
         'display_order', 'min_age', 'max_age', 'default_capacity', 'status',
     ];
 
@@ -46,6 +47,12 @@ class GradeLevel extends Model
     public function stage(): BelongsTo
     {
         return $this->belongsTo(EducationalStage::class, 'educational_stage_id');
+    }
+
+    /** @return BelongsTo<EducationalSystem, $this> */
+    public function educationalSystem(): BelongsTo
+    {
+        return $this->belongsTo(EducationalSystem::class);
     }
 
     /** @return HasMany<BranchGradeLevel, $this> */

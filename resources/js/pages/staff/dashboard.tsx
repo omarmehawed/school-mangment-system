@@ -13,6 +13,8 @@ import { useLocale } from '@/lib/i18n';
 type RecentEmployee = {
     id: number;
     employee_number: string;
+    first_name: string | null;
+    last_name: string | null;
     first_name_en: string | null;
     last_name_en: string | null;
     first_name_ar: string | null;
@@ -52,6 +54,10 @@ export default function StaffDashboard({ metrics, recentEmployees }: Props) {
     ]);
 
     const employeeName = (emp: RecentEmployee): string => {
+        const single = `${emp.first_name ?? ''} ${emp.last_name ?? ''}`.trim();
+        if (single) {
+            return single;
+        }
         const ar = `${emp.first_name_ar ?? ''} ${emp.last_name_ar ?? ''}`.trim();
         const en = `${emp.first_name_en ?? ''} ${emp.last_name_en ?? ''}`.trim();
         return locale === 'ar' ? ar || en : en || ar;

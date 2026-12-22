@@ -8,10 +8,14 @@ import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
 type Option = { id: number; name_en: string; name_ar: string };
+type DepartmentOption = Option & { code: string; is_academic_affairs: boolean };
+type JobTitleOption = Option & { code: string; staff_type: string };
 
 type StaffModel = {
     id: number;
     employee_number: string;
+    first_name: string | null;
+    last_name: string | null;
     first_name_en: string | null;
     last_name_en: string | null;
     first_name_ar: string | null;
@@ -21,36 +25,44 @@ type StaffModel = {
     address: string | null;
     branch_id: number;
     school_department_id: number | null;
-    job_title_en: string;
-    job_title_ar: string;
+    staff_category_id: number | null;
     staff_type: string;
     hire_date: string;
+    teacher_profile?: { academic_department_id: number | null } | null;
 };
 
 type Props = {
     staff: StaffModel;
     branches: Option[];
-    departments: Option[];
-    staffTypes: string[];
+    departments: DepartmentOption[];
+    academicDepartments: Option[];
+    jobTitles: JobTitleOption[];
 };
 
-export default function StaffEdit({ staff, branches, departments, staffTypes }: Props) {
-    const { t, localized, enumLabel } = useLocale();
+export default function StaffEdit({ staff, branches, departments, academicDepartments, jobTitles }: Props) {
+    const { t, locale, localized } = useLocale();
     const { data, setData, put, processing, errors } = useForm({
-        first_name_en: staff.first_name_en ?? '',
-        last_name_en: staff.last_name_en ?? '',
-        first_name_ar: staff.first_name_ar ?? '',
-        last_name_ar: staff.last_name_ar ?? '',
+        first_name: staff.first_name ?? staff.first_name_en ?? staff.first_name_ar ?? '',
+        last_name: staff.last_name ?? staff.last_name_en ?? staff.last_name_ar ?? '',
         phone: staff.phone ?? '',
         personal_email: staff.personal_email ?? '',
         address: staff.address ?? '',
         branch_id: String(staff.branch_id),
         school_department_id: staff.school_department_id ? String(staff.school_department_id) : '',
-        job_title_en: staff.job_title_en,
-        job_title_ar: staff.job_title_ar,
-        staff_type: staff.staff_type,
+        academic_department_id: staff.teacher_profile?.academic_department_id
+            ? String(staff.teacher_profile.academic_department_id)
+            : '',
+        staff_category_id: staff.staff_category_id
+            ? String(staff.staff_category_id)
+            : String(jobTitles.find((j) => j.staff_type === staff.staff_type)?.id ?? ''),
         hire_date: String(staff.hire_date).slice(0, 10),
     });
+
+    const selectedDepartment = departments.find((d) => String(d.id) === data.school_department_id);
+    const showAcademicDepartment = Boolean(
+        selectedDepartment &&
+            (selectedDepartment.is_academic_affairs || selectedDepartment.name_en.toLowerCase().includes('academic')),
+    );
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -69,51 +81,42 @@ export default function StaffEdit({ staff, branches, departments, staffTypes }: 
             <PageHeader title={t('staff.edit.title')} description={t('staff.edit.description')} />
 
             <form onSubmit={submit} className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-                <div className="grid gap-4 md:grid-cols-2">
-                    <FormField label={t('staff.fields.first_name_ar')} error={errors.first_name_ar}>
-                        <Input dir="rtl" value={data.first_name_ar} onChange={(e) => setData('first_name_ar', e.target.value)} />
+                <div className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2">
+                    <FormField label={locale === 'ar' ? 'الاسم الأول' : 'First Name'} required error={errors.first_name}>
+                        <Input value={data.first_name} onChange={(e) => setData('first_name', e.target.value)} required />
                     </FormField>
-                    <FormField label={t('staff.fields.last_name_ar')} error={errors.last_name_ar}>
-                        <Input dir="rtl" value={data.last_name_ar} onChange={(e) => setData('last_name_ar', e.target.value)} />
+                    <FormField label={locale === 'ar' ? 'اسم العائلة' : 'Last Name'} required error={errors.last_name}>
+                        <Input value={data.last_name} onChange={(e) => setData('last_name', e.target.value)} required />
                     </FormField>
-                    <FormField label={t('staff.fields.first_name_en')} error={errors.first_name_en}>
-                        <Input value={data.first_name_en} onChange={(e) => setData('first_name_en', e.target.value)} />
-                    </FormField>
-                    <FormField label={t('staff.fields.last_name_en')} error={errors.last_name_en}>
-                        <Input value={data.last_name_en} onChange={(e) => setData('last_name_en', e.target.value)} />
-                    </FormField>
-                    <FormField label={t('staff.fields.job_title_en')} required error={errors.job_title_en}>
-                        <Input value={data.job_title_en} onChange={(e) => setData('job_title_en', e.target.value)} required />
-                    </FormField>
-                    <FormField label={t('staff.fields.job_title_ar')} required error={errors.job_title_ar}>
-                        <Input dir="rtl" value={data.job_title_ar} onChange={(e) => setData('job_title_ar', e.target.value)} required />
-                    </FormField>
-                    <FormField label={t('staff.fields.staff_type')} required>
+                    <FormField label={locale === 'ar' ? 'المسمى الوظيفي' : 'Job Title'} required error={errors.staff_category_id}>
                         <select
-                            value={data.staff_type}
-                            onChange={(e) => setData('staff_type', e.target.value)}
+                            value={data.staff_category_id}
+                            onChange={(e) => setData('staff_category_id', e.target.value)}
                             className="h-9 rounded-md border bg-background px-3 text-sm"
+                            required
                         >
-                            {staffTypes.map((st) => (
-                                <option key={st} value={st}>
-                                    {enumLabel('staff_type', st)}
+                            {jobTitles.map((jt) => (
+                                <option key={jt.id} value={jt.id}>
+                                    {localized(jt)}
                                 </option>
                             ))}
                         </select>
                     </FormField>
-                    <FormField label={t('academic.offerings.branch')} required>
-                        <select
-                            value={data.branch_id}
-                            onChange={(e) => setData('branch_id', e.target.value)}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                        >
-                            {branches.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                    {localized(b)}
-                                </option>
-                            ))}
-                        </select>
-                    </FormField>
+                    {branches.length > 1 && (
+                        <FormField label={t('academic.offerings.branch')} required>
+                            <select
+                                value={data.branch_id}
+                                onChange={(e) => setData('branch_id', e.target.value)}
+                                className="h-9 rounded-md border bg-background px-3 text-sm"
+                            >
+                                {branches.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                        {localized(b)}
+                                    </option>
+                                ))}
+                            </select>
+                        </FormField>
+                    )}
                     <FormField label={t('navigation.departments')}>
                         <select
                             value={data.school_department_id}
@@ -128,6 +131,22 @@ export default function StaffEdit({ staff, branches, departments, staffTypes }: 
                             ))}
                         </select>
                     </FormField>
+                    {showAcademicDepartment && (
+                        <FormField label={locale === 'ar' ? 'القسم الأكاديمي (المادة)' : 'Academic Department (Subject)'}>
+                            <select
+                                value={data.academic_department_id}
+                                onChange={(e) => setData('academic_department_id', e.target.value)}
+                                className="h-9 rounded-md border bg-background px-3 text-sm"
+                            >
+                                <option value="">{t('common.none')}</option>
+                                {academicDepartments.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                        {localized(d)}
+                                    </option>
+                                ))}
+                            </select>
+                        </FormField>
+                    )}
                     <FormField label={t('staff.fields.hire_date')} required>
                         <Input type="date" value={data.hire_date} onChange={(e) => setData('hire_date', e.target.value)} required />
                     </FormField>

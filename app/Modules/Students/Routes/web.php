@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use App\Modules\Students\Http\Controllers\AdmissionApplicationController;
 use App\Modules\Students\Http\Controllers\AdmissionPeriodController;
+use App\Modules\Students\Http\Controllers\AdmissionSettingsController;
+use App\Modules\Students\Http\Controllers\ClassDistributionController;
 use App\Modules\Students\Http\Controllers\GuardianController;
+use App\Modules\Students\Http\Controllers\PublicAdmissionController;
 use App\Modules\Students\Http\Controllers\StudentClassCardController;
 use App\Modules\Students\Http\Controllers\StudentController;
 use App\Modules\Students\Http\Controllers\StudentDashboardController;
@@ -47,10 +50,38 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
         ->middleware('permission:admission_periods.manage')
         ->name('admission-periods.requirements.store');
 
-    // 08.10–08.11 & 08.14 Admission Applications, Review & Registration
+    // 08.10–08.11 & 08.14 Admission Applications, Review, Settings & Registration
+    Route::get('/applications/settings', [AdmissionSettingsController::class, 'index'])
+        ->middleware('permission:admission_applications.view')
+        ->name('applications.settings');
+    Route::put('/applications/settings', [AdmissionSettingsController::class, 'updateSettings'])
+        ->middleware('permission:admission_applications.review')
+        ->name('applications.settings.update');
+    Route::post('/applications/settings/systems', [AdmissionSettingsController::class, 'storeEducationalSystem'])
+        ->middleware('permission:admission_applications.review')
+        ->name('applications.settings.systems.store');
+    Route::delete('/applications/settings/systems/{educationalSystem}', [AdmissionSettingsController::class, 'destroyEducationalSystem'])
+        ->middleware('permission:admission_applications.review')
+        ->name('applications.settings.systems.destroy');
+    Route::put('/applications/settings/open-grades', [AdmissionSettingsController::class, 'updateOpenGrades'])
+        ->middleware('permission:admission_applications.review')
+        ->name('applications.settings.open-grades.update');
+
     Route::get('/applications', [AdmissionApplicationController::class, 'index'])
         ->middleware('permission:admission_applications.view')
         ->name('applications.index');
+    Route::get('/applications/{application}', [AdmissionApplicationController::class, 'show'])
+        ->middleware('permission:admission_applications.view')
+        ->name('applications.show');
+    Route::post('/applications/{application}/accept', [AdmissionApplicationController::class, 'accept'])
+        ->middleware('permission:admission_applications.accept')
+        ->name('applications.accept');
+    Route::get('/applications/{application}/photo', [AdmissionApplicationController::class, 'photo'])
+        ->middleware('permission:admission_applications.view')
+        ->name('applications.photo');
+    Route::get('/application-documents/{document}/download', [AdmissionApplicationController::class, 'downloadDocument'])
+        ->middleware('permission:admission_applications.view')
+        ->name('applications.documents.download');
     Route::post('/applications', [AdmissionApplicationController::class, 'store'])
         ->middleware('permission:admission_applications.create')
         ->name('applications.store');
@@ -66,6 +97,20 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
     Route::patch('/applications/{application}/promote-waitlist', [AdmissionApplicationController::class, 'promoteFromWaitlist'])
         ->middleware('permission:admission_applications.accept')
         ->name('applications.promote-waitlist');
+
+    // Class Distribution & Excel Export
+    Route::get('/class-distribution', [ClassDistributionController::class, 'index'])
+        ->middleware('permission:student_enrollments.view')
+        ->name('class-distribution.index');
+    Route::post('/class-distribution/classes', [ClassDistributionController::class, 'createClasses'])
+        ->middleware('permission:student_class_placements.assign')
+        ->name('class-distribution.classes.store');
+    Route::post('/class-distribution/assign', [ClassDistributionController::class, 'assignStudents'])
+        ->middleware('permission:student_class_placements.assign')
+        ->name('class-distribution.assign');
+    Route::get('/class-distribution/export', [ClassDistributionController::class, 'exportExcel'])
+        ->middleware('permission:student_enrollments.view')
+        ->name('class-distribution.export');
 
     // 08.07 Student Class Cards (بطاقة الفصل) & Signed QR Verification
     Route::get('/cards/verify/{enrollment}', [StudentClassCardController::class, 'verify'])
@@ -174,4 +219,16 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
     Route::post('/{student}/documents', [StudentDocumentController::class, 'store'])
         ->middleware('permission:student_documents.upload')
         ->name('documents.store');
+});
+
+// Public & Internal Multi-Step Admission Application Form (no login required for public link)
+Route::middleware(['web'])->prefix('apply')->name('admissions.apply.')->group(function (): void {
+    Route::post('/draft', [PublicAdmissionController::class, 'saveDraft'])->name('draft');
+    Route::post('/check-duplicate', [PublicAdmissionController::class, 'checkDuplicate'])->name('check-duplicate');
+    Route::post('/resume', [PublicAdmissionController::class, 'resume'])->name('resume');
+    Route::post('/sibling-lookup', [PublicAdmissionController::class, 'lookupSibling'])->name('sibling-lookup');
+    Route::post('/{application}/documents', [PublicAdmissionController::class, 'uploadDocument'])->name('documents');
+    Route::post('/{application}/submit', [PublicAdmissionController::class, 'submit'])->name('submit');
+    Route::get('/{application}/pdf', [PublicAdmissionController::class, 'pdf'])->name('pdf');
+    Route::get('/{academicYearCode?}', [PublicAdmissionController::class, 'show'])->name('show');
 });

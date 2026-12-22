@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $description_ar
  * @property int|null $head_user_id
  * @property string $status
+ * @property bool $is_academic_affairs
  */
 class SchoolDepartment extends Model
 {
@@ -35,7 +36,16 @@ class SchoolDepartment extends Model
         'description_ar',
         'head_user_id',
         'status',
+        'is_academic_affairs',
     ];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'is_academic_affairs' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<Branch, $this>

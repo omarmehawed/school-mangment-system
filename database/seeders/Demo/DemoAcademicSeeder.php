@@ -26,6 +26,8 @@ use App\Modules\Academic\Models\TeachingPlan;
 use App\Modules\Academic\Models\TeachingPlanItem;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\EducationalSystem;
+use App\Modules\Students\Models\AcademicYearOpenGrade;
 use Illuminate\Database\Seeder;
 
 final class DemoAcademicSeeder extends Seeder
@@ -74,8 +76,20 @@ final class DemoAcademicSeeder extends Seeder
             );
         }
 
-        // 3. Branch Grade Level Availability
+        // 3. Branch Grade Level Availability & Open Admission Grades
+        $langSystem = EducationalSystem::query()->where('code', 'LANGUAGES')->first();
         foreach ($grades as $code => $grade) {
+            if ($langSystem !== null && $grade->educational_system_id === null) {
+                $grade->update(['educational_system_id' => $langSystem->id]);
+            }
+            AcademicYearOpenGrade::query()->updateOrCreate(
+                ['academic_year_id' => $currentYear->id, 'grade_level_id' => $grade->id],
+                [
+                    'educational_system_id' => $langSystem?->id,
+                    'is_open_for_admission' => $code !== 'G10', // G10 closed to showcase selective open grades
+                    'capacity' => $grade->default_capacity * 2,
+                ],
+            );
             BranchGradeLevel::query()->updateOrCreate(
                 ['branch_id' => $mainBranch->id, 'grade_level_id' => $grade->id],
                 ['is_available' => true],

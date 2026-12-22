@@ -37,6 +37,7 @@ class BehavioralIncident extends Model
     protected $fillable = [
         'incident_number',
         'incident_category_id',
+        'incident_type_text',
         'incident_date',
         'incident_time',
         'location',
@@ -85,5 +86,11 @@ class BehavioralIncident extends Model
     public function disciplinaryActions(): HasMany
     {
         return $this->hasMany(DisciplinaryAction::class);
+    }
+
+    /** @return HasMany<ParentSummons, $this> */
+    public function summons(): HasMany
+    {
+        return $this->hasMany(ParentSummons::class, 'behavioral_incident_id');
     }
 }

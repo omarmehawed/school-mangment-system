@@ -56,6 +56,9 @@ class Student extends Model
     protected $fillable = [
         'student_number',
         'user_id',
+        'first_name',
+        'last_name',
+        'father_full_name',
         'first_name_ar',
         'middle_name_ar',
         'last_name_ar',
@@ -67,6 +70,9 @@ class Student extends Model
         'gender',
         'nationality',
         'religion',
+        'blood_type',
+        'second_language',
+        'enrollment_type',
         'preferred_locale',
         'place_of_birth',
         'identification_type',
@@ -76,6 +82,12 @@ class Student extends Model
         'address',
         'secondary_address',
         'city',
+        'area',
+        'street_name',
+        'building_number',
+        'floor_number',
+        'apartment_number',
+        'nearest_landmark',
         'state_or_governorate',
         'country',
         'postal_code',
@@ -86,6 +98,11 @@ class Student extends Model
         'medical_allergies',
         'has_chronic_conditions',
         'medical_emergency_notes',
+        'requires_special_support',
+        'special_support_summary',
+        'wants_bus_service',
+        'bus_pickup_point',
+        'heard_about_school',
         'created_by',
         'updated_by',
     ];
@@ -106,6 +123,8 @@ class Student extends Model
             'identification_number' => 'encrypted',
             'medical_allergies' => 'encrypted',
             'has_chronic_conditions' => 'boolean',
+            'requires_special_support' => 'boolean',
+            'wants_bus_service' => 'boolean',
             'medical_emergency_notes' => 'encrypted',
             'status' => StudentStatus::class,
         ];
@@ -113,6 +132,14 @@ class Student extends Model
 
     public function fullName(string $locale = 'en'): string
     {
+        if (trim((string) ($this->first_name ?? '')) !== '') {
+            if (trim((string) ($this->father_full_name ?? '')) !== '') {
+                return trim($this->first_name.' '.$this->father_full_name);
+            }
+
+            return trim(implode(' ', array_filter([$this->first_name, $this->last_name])));
+        }
+
         $en = trim(implode(' ', array_filter([$this->first_name_en, $this->middle_name_en, $this->last_name_en])));
         $ar = trim(implode(' ', array_filter([$this->first_name_ar, $this->middle_name_ar, $this->last_name_ar])));
 

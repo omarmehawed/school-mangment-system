@@ -11,6 +11,7 @@ use App\Modules\Auth\Services\AuthenticationLogService;
 use App\Modules\Auth\Services\RoleGovernanceService;
 use App\Modules\Auth\Services\SessionManagementService;
 use App\Modules\Staff\Enums\StaffStatus;
+use App\Modules\Staff\Enums\StaffType;
 use App\Modules\Staff\Models\StaffProfile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,13 +26,25 @@ final class StaffLifecycleService
         private readonly RoleGovernanceService $roleGovernance,
     ) {}
 
-    public function generateEmployeeNumber(): string
+    public function generateEmployeeNumber(StaffType|string $staffType = StaffType::Administrative): string
     {
-        $maxId = (int) StaffProfile::withTrashed()->max('id');
-        $seq = $maxId + 1;
+        $isTeacher = ($staffType instanceof StaffType ? $staffType : StaffType::tryFrom($staffType)) === StaffType::Teacher;
+        $prefix = $isTeacher ? 'Teach-' : 'EMP-';
 
+        $existing = StaffProfile::withTrashed()
+            ->where('employee_number', 'like', $prefix.'%')
+            ->pluck('employee_number');
+
+        $maxSeq = 0;
+        foreach ($existing as $code) {
+            if (preg_match('/^'.preg_quote($prefix, '/').'(\d+)$/', (string) $code, $m) === 1) {
+                $maxSeq = max($maxSeq, (int) $m[1]);
+            }
+        }
+
+        $seq = $maxSeq + 1;
         do {
-            $candidate = sprintf('EMP-%04d', $seq);
+            $candidate = sprintf('%s%04d', $prefix, $seq);
             $seq++;
         } while (StaffProfile::withTrashed()->where('employee_number', $candidate)->exists());
 

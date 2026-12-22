@@ -83,7 +83,7 @@ final class TimetableViewController extends Controller
             : collect();
 
         $schoolProfile = SchoolProfile::query()->first(['name_en', 'name_ar', 'code']);
-        $branding = SchoolBranding::query()->first(['primary_logo_path', 'primary_color']);
+        $branding = SchoolBranding::query()->first(['main_logo_path', 'primary_color']);
 
         return Inertia::render('timetable/views', [
             'versions' => $versions,

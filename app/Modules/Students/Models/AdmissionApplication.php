@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\EducationalSystem;
 use App\Modules\Students\Enums\AdmissionApplicationStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,15 +36,24 @@ class AdmissionApplication extends Model
     protected $fillable = [
         'application_number',
         'student_id',
+        'linked_sibling_student_id',
         'admission_period_id',
         'academic_year_id',
         'branch_id',
+        'educational_system_id',
         'requested_grade_level_id',
         'application_date',
         'application_source',
+        'contact_phone',
+        'contact_email',
         'status',
         'waitlist_position',
+        'documents_pending',
+        'applicant_photo_path',
+        'accepted_terms_version',
+        'consents_accepted_at',
         'notes',
+        'form_payload',
         'created_by',
         'submitted_at',
     ];
@@ -55,6 +65,9 @@ class AdmissionApplication extends Model
             'application_date' => 'date',
             'status' => AdmissionApplicationStatus::class,
             'submitted_at' => 'datetime',
+            'consents_accepted_at' => 'datetime',
+            'documents_pending' => 'boolean',
+            'form_payload' => 'array',
         ];
     }
 
@@ -62,6 +75,24 @@ class AdmissionApplication extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    /** @return BelongsTo<Student, $this> */
+    public function linkedSibling(): BelongsTo
+    {
+        return $this->belongsTo(Student::class, 'linked_sibling_student_id');
+    }
+
+    /** @return BelongsTo<EducationalSystem, $this> */
+    public function educationalSystem(): BelongsTo
+    {
+        return $this->belongsTo(EducationalSystem::class);
+    }
+
+    /** @return HasMany<AdmissionApplicationDocument, $this> */
+    public function applicationDocuments(): HasMany
+    {
+        return $this->hasMany(AdmissionApplicationDocument::class);
     }
 
     /** @return BelongsTo<AdmissionPeriod, $this> */

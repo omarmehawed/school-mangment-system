@@ -14,6 +14,7 @@ use App\Modules\SchoolSetup\Models\AcademicTerm;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\AttendancePolicy;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\EducationalSystem;
 use App\Modules\SchoolSetup\Models\GradingComponent;
 use App\Modules\SchoolSetup\Models\GradingPolicy;
 use App\Modules\SchoolSetup\Models\GradingScale;
@@ -25,6 +26,7 @@ use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use App\Modules\SchoolSetup\Models\SchoolSchedule;
 use App\Modules\SchoolSetup\Services\SchoolSetupService;
 use App\Modules\SchoolSetup\Support\ModuleRegistry;
+use App\Modules\Students\Models\AdmissionFormSetting;
 use Illuminate\Database\Seeder;
 
 final class DemoSchoolSetupSeeder extends Seeder
@@ -141,10 +143,31 @@ final class DemoSchoolSetupSeeder extends Seeder
                     'name_ar' => $dept['name_ar'],
                     'description_en' => $dept['description_en'],
                     'description_ar' => $dept['description_ar'],
+                    'is_academic_affairs' => $dept['code'] === 'DEPT-ACAD',
                     'status' => 'active',
                 ],
             );
         }
+
+        // Educational Systems (Arabic, Languages, British/IG)
+        foreach ([
+            ['code' => 'ARABIC', 'name_en' => 'National Arabic Section', 'name_ar' => 'القسم الوطني (عربي)', 'order' => 1],
+            ['code' => 'LANGUAGES', 'name_en' => 'Languages Section', 'name_ar' => 'قسم اللغات', 'order' => 2],
+            ['code' => 'BRITISH', 'name_en' => 'British / IG Section', 'name_ar' => 'القسم البريطاني (IG)', 'order' => 3],
+        ] as $sys) {
+            EducationalSystem::query()->updateOrCreate(
+                ['code' => $sys['code']],
+                [
+                    'school_profile_id' => $school->id,
+                    'name_en' => $sys['name_en'],
+                    'name_ar' => $sys['name_ar'],
+                    'display_order' => $sys['order'],
+                    'status' => 'active',
+                ],
+            );
+        }
+
+        AdmissionFormSetting::singleton();
 
         // Academic Years & Terms
         $prevYear = AcademicYear::query()->updateOrCreate(
