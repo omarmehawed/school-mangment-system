@@ -1,9 +1,11 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Sparkles } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,16 +35,29 @@ type Props = {
 
 export default function AssistedGenerationPage({ draftVersions, generationReport }: Props) {
     const { locale, t, formatNumber } = useLocale();
+    const page = usePage();
     const runDialog = useResourceDialog<unknown>();
 
+    const initialVersionId = (() => {
+        const queryIdx = page.url.indexOf('?');
+        if (queryIdx !== -1) {
+            const fromUrl = new URLSearchParams(page.url.slice(queryIdx + 1)).get('version_id');
+            if (fromUrl && draftVersions.some((v) => String(v.id) === fromUrl)) {
+                return fromUrl;
+            }
+        }
+        return String(draftVersions[0]?.id ?? '');
+    })();
+
     const form = useForm({
-        timetable_version_id: String(draftVersions[0]?.id ?? ''),
+        timetable_version_id: initialVersionId,
         clear_existing: true,
     });
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('tt.generator.title'), href: '/timetable/generator' },
+        { title: t('navigation.tt_group_builder'), href: '/timetable/versions' },
+        { title: t('tt.tabs.generator'), href: '/timetable/generator' },
     ]);
 
     const submitRun = (e: FormEvent) => {
@@ -53,6 +68,7 @@ export default function AssistedGenerationPage({ draftVersions, generationReport
     return (
         <>
             <Head title={t('tt.generator.title')} />
+            <TimetableSectionTabs section="builder" versionId={form.data.timetable_version_id} />
             <PageHeader
                 title={t('tt.generator.title')}
                 description={t('tt.generator.description')}
@@ -63,6 +79,7 @@ export default function AssistedGenerationPage({ draftVersions, generationReport
                     </Button>
                 }
             />
+            <TimetableSubNav group="builder" />
 
             {generationReport ? (
                 <Card>

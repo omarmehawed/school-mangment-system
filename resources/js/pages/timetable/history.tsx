@@ -1,6 +1,8 @@
 import { Head } from '@inertiajs/react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
@@ -24,13 +26,16 @@ export default function TimetableChangeHistoryPage({ logs }: Props) {
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('tt.history.title'), href: '/timetable/history' },
+        { title: t('navigation.tt_group_exceptions'), href: '/timetable/exceptions' },
+        { title: t('tt.tabs.history'), href: '/timetable/history' },
     ]);
 
     return (
         <>
             <Head title={t('tt.history.title')} />
+            <TimetableSectionTabs section="exceptions" />
             <PageHeader title={t('tt.history.title')} description={t('tt.history.description')} />
+            <TimetableSubNav group="exceptions" />
 
             <Card>
                 <CardHeader>

@@ -35,6 +35,12 @@ final class TimetableDashboardController extends Controller
         return Inertia::render('timetable/dashboard', [
             'stats' => $this->queries->dashboardStats($actor),
             'recentActivity' => $recentActivity,
+        ]);
+    }
+
+    public function settings(): Response
+    {
+        return Inertia::render('timetable/settings', [
             'settings' => TimetableSetting::current(),
         ]);
     }

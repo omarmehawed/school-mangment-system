@@ -143,20 +143,177 @@ final class ClassRequirementController extends Controller
 
         $requirements = ClassSubjectRequirement::query()
             ->where('status', 'active')
-            ->with(['schoolClass:id,name_en,name_ar,code,branch_id,academic_year_id', 'subjectOffering.subject:id,name_en,name_ar'])
+            ->with(['schoolClass:id,name_en,name_ar,code,branch_id,academic_year_id,grade_level_id', 'subjectOffering.subject:id,name_en,name_ar'])
             ->orderByDesc('id')
             ->limit(250)
             ->get();
 
+        $settings = TimetableSetting::current();
+        $activeAssignments = TeachingAssignment::query()
+            ->where('is_active', true)
+            ->where('status', 'active')
+            ->with(['teacherProfile.staffProfile:id,first_name_en,last_name_en,first_name_ar,last_name_ar'])
+            ->get();
+
+        $workloadMap = [];
+        foreach ($workloadRules as $wr) {
+            $workloadMap[$wr->teacher_profile_id] = $wr->max_periods_per_week;
+        }
+
+        $assignedPeriodsByTeacher = [];
+        foreach ($activeAssignments as $ta) {
+            $assignedPeriodsByTeacher[$ta->teacher_profile_id] = ($assignedPeriodsByTeacher[$ta->teacher_profile_id] ?? 0) + (int) ($ta->weekly_periods ?? 0);
+        }
+
+        $teacherLoads = $teachers->map(static function (TeacherProfile $tp) use ($assignedPeriodsByTeacher, $workloadMap, $settings): array {
+            return [
+                'teacher_profile_id' => $tp->id,
+                'assigned_weekly_periods' => $assignedPeriodsByTeacher[$tp->id] ?? 0,
+                'max_weekly_periods' => $workloadMap[$tp->id] ?? $settings->max_periods_per_week_default,
+            ];
+        })->values()->all();
+
+        $matrixClasses = SchoolClass::query()
+            ->with(['branch:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar'])
+            ->orderBy('grade_level_id')
+            ->orderBy('name_en')
+            ->limit(150)
+            ->get(['id', 'name_en', 'name_ar', 'code', 'branch_id', 'academic_year_id', 'grade_level_id']);
+
+        $matrixOfferings = SubjectOffering::query()
+            ->with(['subject:id,name_en,name_ar,code,academic_department_id'])
+            ->orderBy('display_order')
+            ->limit(300)
+            ->get(['id', 'academic_year_id', 'branch_id', 'grade_level_id', 'subject_id']);
+
+        $matrixCells = [];
+        foreach ($requirements as $req) {
+            $cellAssignments = $activeAssignments->where('class_subject_requirement_id', $req->id)->values();
+            $primary = $cellAssignments->first();
+            $matrixCells[] = [
+                'requirement_id' => $req->id,
+                'school_class_id' => $req->school_class_id,
+                'subject_offering_id' => $req->subject_offering_id,
+                'subject_id' => $req->subjectOffering !== null ? $req->subjectOffering->subject_id : null,
+                'weekly_periods_required' => $req->weekly_periods_required,
+                'assignment_id' => $primary !== null ? $primary->id : null,
+                'teacher_profile_id' => $primary !== null ? $primary->teacher_profile_id : null,
+                'assignment_role' => $primary !== null ? $primary->assignment_role->value : 'primary',
+                'teachers_count' => $cellAssignments->count(),
+            ];
+        }
+
         return Inertia::render('timetable/assignments', [
             'assignments' => $assignments,
             'teachers' => $teachers,
+            'teacherLoads' => $teacherLoads,
             'workloadRules' => $workloadRules,
             'requirements' => $requirements,
+            'matrixClasses' => $matrixClasses,
+            'matrixOfferings' => $matrixOfferings,
+            'matrixCells' => $matrixCells,
             'academicYears' => AcademicYear::query()->orderByDesc('is_current')->get(['id', 'name_en', 'name_ar']),
             'assignmentRoles' => TeachingAssignmentRole::values(),
-            'settings' => TimetableSetting::current(),
+            'settings' => $settings,
         ]);
+    }
+
+    /**
+     * Unified Matrix Cell Upsert: atomically creates/updates ClassSubjectRequirement (weekly periods)
+     * and its Primary/Co-Teacher TeachingAssignment for a (school_class_id, subject_offering_id) pair.
+     */
+    public function upsertMatrixCell(Request $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $validated = $request->validate([
+            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
+            'subject_offering_id' => ['required', 'integer', 'exists:subject_offerings,id'],
+            'weekly_periods_required' => ['required', 'integer', 'min:1', 'max:20'],
+            'teacher_profile_id' => ['nullable', 'integer', 'exists:teacher_profiles,id'],
+            'assignment_role' => ['nullable', Rule::in(TeachingAssignmentRole::values())],
+        ]);
+
+        $schoolClass = SchoolClass::query()->findOrFail((int) $validated['school_class_id']);
+        $offering = SubjectOffering::query()->findOrFail((int) $validated['subject_offering_id']);
+
+        if ($schoolClass->academic_year_id !== $offering->academic_year_id
+            || $schoolClass->branch_id !== $offering->branch_id
+            || $schoolClass->grade_level_id !== $offering->grade_level_id) {
+            return back()->withErrors([
+                'subject_offering_id' => __('Subject offering must match the academic class year, branch, and grade level.'),
+            ]);
+        }
+
+        $requirement = ClassSubjectRequirement::query()->updateOrCreate(
+            [
+                'school_class_id' => $schoolClass->id,
+                'subject_offering_id' => $offering->id,
+            ],
+            [
+                'weekly_periods_required' => (int) $validated['weekly_periods_required'],
+                'requires_physical_classroom' => true,
+                'delivery_mode' => DeliveryMode::InPerson,
+                'status' => 'active',
+            ],
+        );
+
+        if (isset($validated['teacher_profile_id'])) {
+            $teacher = TeacherProfile::query()->with(['staffProfile', 'teachableSubjects', 'subjectSpecializations'])->findOrFail((int) $validated['teacher_profile_id']);
+            $staff = $teacher->staffProfile;
+            if ($staff === null || $staff->status !== StaffStatus::Active) {
+                return back()->withErrors(['teacher_profile_id' => __('Selected teacher does not have an active employment status.')]);
+            }
+
+            $hasBranch = $staff->branch_id === $schoolClass->branch_id
+                || EmployeeBranchAssignment::query()
+                    ->where('staff_profile_id', $staff->id)
+                    ->where('branch_id', $schoolClass->branch_id)
+                    ->where('status', 'active')
+                    ->exists();
+
+            if (! $hasBranch) {
+                return back()->withErrors(['teacher_profile_id' => __('Selected teacher is not assigned to the class branch.')]);
+            }
+
+            $role = isset($validated['assignment_role'])
+                ? TeachingAssignmentRole::from($validated['assignment_role'])
+                : TeachingAssignmentRole::Primary;
+
+            // Replace existing active primary assignment for this cell if changing teacher
+            TeachingAssignment::query()
+                ->where('class_subject_requirement_id', $requirement->id)
+                ->where('assignment_role', $role->value)
+                ->where('teacher_profile_id', '!=', $teacher->id)
+                ->where('is_active', true)
+                ->update([
+                    'is_active' => false,
+                    'status' => 'ended',
+                    'effective_to' => now()->toDateString(),
+                ]);
+
+            TeachingAssignment::query()->updateOrCreate(
+                [
+                    'class_subject_requirement_id' => $requirement->id,
+                    'teacher_profile_id' => $teacher->id,
+                    'is_active' => true,
+                ],
+                [
+                    'school_class_id' => $schoolClass->id,
+                    'subject_id' => $offering->subject_id,
+                    'academic_year_id' => $schoolClass->academic_year_id,
+                    'weekly_periods' => $requirement->weekly_periods_required,
+                    'is_co_teacher' => $role === TeachingAssignmentRole::CoTeacher,
+                    'assignment_role' => $role,
+                    'status' => 'active',
+                    'effective_from' => now()->toDateString(),
+                    'assigned_by' => $actor->id,
+                ],
+            );
+        }
+
+        return back()->with('success', __('Teacher-class assignment matrix updated successfully.'));
     }
 
     public function storeAssignment(Request $request): RedirectResponse

@@ -3,6 +3,8 @@ import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -84,7 +86,7 @@ export default function TimetableViewsPage({
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('tt.views.title'), href: '/timetable/views' },
+        { title: t('tt.tabs.views'), href: '/timetable/views' },
     ]);
 
     const dayLabel = (day: number): string => t(`tt.days.${day}` as TranslationKey);
@@ -110,6 +112,7 @@ export default function TimetableViewsPage({
         <>
             <Head title={t('tt.views.title')} />
             <div className="no-print">
+                <TimetableSectionTabs section="timetables" />
                 <PageHeader
                     title={t('tt.views.title')}
                     description={t('tt.views.print_note')}
@@ -120,6 +123,7 @@ export default function TimetableViewsPage({
                         </Button>
                     }
                 />
+                <TimetableSubNav group="views" />
 
                 <div className="mb-4 flex flex-wrap items-center gap-2">
                     {(['class', 'teacher', 'classroom', 'branch', 'daily'] as const).map((mode) => (

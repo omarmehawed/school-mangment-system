@@ -6,6 +6,8 @@ import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,7 +60,8 @@ export default function TemporaryExceptionsPage({ exceptions, publishedVersions,
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('tt.exceptions.title'), href: '/timetable/exceptions' },
+        { title: t('navigation.tt_group_exceptions'), href: '/timetable/exceptions' },
+        { title: t('tt.tabs.exceptions'), href: '/timetable/exceptions' },
     ]);
 
     const submit = (e: FormEvent) => {
@@ -74,6 +77,7 @@ export default function TemporaryExceptionsPage({ exceptions, publishedVersions,
     return (
         <>
             <Head title={t('tt.exceptions.title')} />
+            <TimetableSectionTabs section="exceptions" />
             <PageHeader
                 title={t('tt.exceptions.title')}
                 actions={
@@ -83,6 +87,7 @@ export default function TemporaryExceptionsPage({ exceptions, publishedVersions,
                     </Button>
                 }
             />
+            <TimetableSubNav group="exceptions" />
 
             <Card>
                 <CardHeader>

@@ -17,6 +17,9 @@ Route::middleware(['web', 'auth'])->prefix('timetable')->name('timetable.')->gro
     Route::get('/dashboard', [TimetableDashboardController::class, 'index'])
         ->middleware('permission:timetables.view')
         ->name('dashboard');
+    Route::get('/settings', [TimetableDashboardController::class, 'settings'])
+        ->middleware('permission:timetable_settings.manage')
+        ->name('settings.index');
     Route::put('/settings', [TimetableDashboardController::class, 'updateSettings'])
         ->middleware('permission:timetable_settings.manage')
         ->name('settings.update');
@@ -59,6 +62,9 @@ Route::middleware(['web', 'auth'])->prefix('timetable')->name('timetable.')->gro
     Route::post('/assignments', [ClassRequirementController::class, 'storeAssignment'])
         ->middleware('permission:teaching_assignments.manage')
         ->name('assignments.store');
+    Route::post('/assignments/matrix-cell', [ClassRequirementController::class, 'upsertMatrixCell'])
+        ->middleware('permission:teaching_assignments.manage')
+        ->name('assignments.matrix-cell');
     Route::patch('/assignments/{assignment}/archive', [ClassRequirementController::class, 'archiveAssignment'])
         ->middleware('permission:teaching_assignments.archive')
         ->name('assignments.archive');
@@ -92,10 +98,13 @@ Route::middleware(['web', 'auth'])->prefix('timetable')->name('timetable.')->gro
         ->middleware('permission:timetables.delete_draft')
         ->name('versions.destroy');
 
-    // 6. Manual Timetable Builder
+    // 6. Manual Timetable Builder & Real-Time Slot Availability
     Route::get('/builder', [TimetableBuilderController::class, 'index'])
         ->middleware('permission:timetables.view')
         ->name('builder.index');
+    Route::get('/versions/{version}/slot-availability', [TimetableBuilderController::class, 'slotAvailability'])
+        ->middleware('permission:timetables.view')
+        ->name('builder.slot-availability');
     Route::post('/versions/{version}/entries', [TimetableBuilderController::class, 'storeEntry'])
         ->middleware('permission:timetables.update')
         ->name('entries.store');

@@ -18,7 +18,7 @@ import {
     SidebarMenuSubItem,
     SidebarSeparator,
 } from '@/components/ui/sidebar';
-import type { NavigationGroupId } from '@/config/navigation';
+import type { NavigationGroupId, NavigationItemConfig } from '@/config/navigation';
 import { getVisibleNavigationGroups } from '@/config/navigation';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useLocale } from '@/lib/i18n';
@@ -35,10 +35,25 @@ export function AppSidebar() {
     const pinnedGroups = groups.filter((g) => !g.collapsible);
     const collapsibleGroups = groups.filter((g) => g.collapsible);
 
+    const isItemActive = (item: NavigationItemConfig): boolean => {
+        if (isCurrentUrl(item.href)) {
+            return true;
+        }
+        if (item.activePaths && item.activePaths.length > 0) {
+            return item.activePaths.some((path) => isCurrentUrl(path) || isCurrentOrParentUrl(path));
+        }
+        return false;
+    };
+
     // Determine which category contains the currently active route
     const activeGroupId = useMemo<NavigationGroupId | null>(() => {
         for (const group of collapsibleGroups) {
-            const hasActive = group.items.some((item) => isCurrentUrl(item.href) || isCurrentOrParentUrl(item.href));
+            const hasActive = group.items.some(
+                (item) =>
+                    isCurrentUrl(item.href) ||
+                    isCurrentOrParentUrl(item.href) ||
+                    Boolean(item.activePaths?.some((path) => isCurrentUrl(path) || isCurrentOrParentUrl(path))),
+            );
             if (hasActive) {
                 return group.id;
             }
@@ -155,7 +170,7 @@ export function AppSidebar() {
                                                 {group.items.map((item) => {
                                                     const ItemIcon = item.icon;
                                                     const itemLabel = t(item.labelKey);
-                                                    const active = isCurrentUrl(item.href);
+                                                    const active = isItemActive(item);
 
                                                     return (
                                                         <SidebarMenuSubItem key={item.id}>

@@ -18,6 +18,7 @@ use App\Modules\Timetable\Models\TimetableEntryTeacher;
 use App\Modules\Timetable\Models\TimetableVersion;
 use App\Modules\Timetable\Services\TimetableConflictDetector;
 use App\Modules\Timetable\Services\TimetableValidationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +101,24 @@ final class TimetableBuilderController extends Controller
             ? Classroom::query()->where('branch_id', $selectedVersion->branch_id)->where('status', RecordStatus::Active)->orderBy('name')->get(['id', 'name', 'code', 'room_type', 'capacity'])
             : collect();
 
+        $scheduledByReq = [];
+        foreach ($entries as $entry) {
+            $scheduledByReq[$entry->class_subject_requirement_id] = ($scheduledByReq[$entry->class_subject_requirement_id] ?? 0) + 1;
+        }
+
+        $requirementProgress = $requirements->map(static function (ClassSubjectRequirement $req) use ($scheduledByReq): array {
+            $scheduled = $scheduledByReq[$req->id] ?? 0;
+
+            return [
+                'requirement_id' => $req->id,
+                'subject_name_en' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_en : '',
+                'subject_name_ar' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_ar : '',
+                'required' => $req->weekly_periods_required,
+                'scheduled' => $scheduled,
+                'remaining' => max(0, $req->weekly_periods_required - $scheduled),
+            ];
+        })->values()->all();
+
         return Inertia::render('timetable/builder', [
             'versions' => $versions,
             'selectedVersion' => $selectedVersion,
@@ -109,9 +128,121 @@ final class TimetableBuilderController extends Controller
             'periods' => $periods,
             'entries' => $entries,
             'requirements' => $requirements,
+            'requirementProgress' => $requirementProgress,
             'assignments' => $assignments,
             'classrooms' => $classrooms,
             'validationSummary' => $selectedVersion !== null ? $this->validator->validateVersion($selectedVersion) : null,
+        ]);
+    }
+
+    /**
+     * Real-time slot availability check for the Interactive Builder.
+     * Evaluates each class subject requirement's assigned teachers and branch classrooms
+     * against TimetableConflictDetector for a specific (day_of_week, period_id) cell.
+     */
+    public function slotAvailability(Request $request, TimetableVersion $version): JsonResponse
+    {
+        $validated = $request->validate([
+            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
+            'day_of_week' => ['required', 'integer', 'min:0', 'max:6'],
+            'timetable_template_period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
+        ]);
+
+        $classId = (int) $validated['school_class_id'];
+        $dayOfWeek = (int) $validated['day_of_week'];
+        $periodId = (int) $validated['timetable_template_period_id'];
+
+        $scheduledCounts = TimetableEntry::query()
+            ->where('timetable_version_id', $version->id)
+            ->where('school_class_id', $classId)
+            ->selectRaw('class_subject_requirement_id, COUNT(*) as cnt')
+            ->groupBy('class_subject_requirement_id')
+            ->pluck('cnt', 'class_subject_requirement_id')
+            ->all();
+
+        $requirements = ClassSubjectRequirement::query()
+            ->where('school_class_id', $classId)
+            ->where('status', 'active')
+            ->with([
+                'subjectOffering.subject:id,name_en,name_ar,code',
+                'teachingAssignments' => static fn ($q) => $q->where('is_active', true)->where('status', 'active')->with('teacherProfile.staffProfile:id,first_name_en,last_name_en,first_name_ar,last_name_ar'),
+            ])
+            ->get();
+
+        $classrooms = Classroom::query()
+            ->where('branch_id', $version->branch_id)
+            ->where('status', RecordStatus::Active)
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'room_type', 'capacity']);
+
+        $requirementRows = [];
+        foreach ($requirements as $req) {
+            $scheduled = (int) ($scheduledCounts[$req->id] ?? 0);
+            $teacherRows = [];
+
+            foreach ($req->teachingAssignments as $ta) {
+                $eval = $this->detector->evaluateEntry(
+                    $version,
+                    $classId,
+                    $req->id,
+                    $periodId,
+                    $dayOfWeek,
+                    null,
+                    [$ta->id],
+                );
+
+                // Ignore classroom_required here since we evaluate classroom separately below
+                $teacherHard = array_values(array_filter(
+                    $eval['hard'],
+                    static fn (array $issue): bool => $issue['code'] !== 'classroom_required',
+                ));
+
+                $staff = $ta->teacherProfile !== null ? $ta->teacherProfile->staffProfile : null;
+                $teacherRows[] = [
+                    'teaching_assignment_id' => $ta->id,
+                    'teacher_profile_id' => $ta->teacher_profile_id,
+                    'name_en' => $staff !== null ? trim(($staff->first_name_en ?? '').' '.($staff->last_name_en ?? '')) : '',
+                    'name_ar' => $staff !== null ? trim(($staff->first_name_ar ?? '').' '.($staff->last_name_ar ?? '')) : '',
+                    'available' => $teacherHard === [],
+                    'conflict_message' => $teacherHard !== [] ? $teacherHard[0]['message'] : null,
+                ];
+            }
+
+            $requirementRows[] = [
+                'requirement_id' => $req->id,
+                'subject_name_en' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_en : '',
+                'subject_name_ar' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_ar : '',
+                'required_periods' => $req->weekly_periods_required,
+                'scheduled_periods' => $scheduled,
+                'remaining_periods' => max(0, $req->weekly_periods_required - $scheduled),
+                'requires_physical_classroom' => $req->requires_physical_classroom,
+                'teachers' => $teacherRows,
+            ];
+        }
+
+        // Evaluate classroom availability for this (day, period) across overlapping versions
+        $overlappingIds = $this->detector->overlappingVersionIds($version);
+        $bookedRoomIds = TimetableEntry::query()
+            ->whereIn('timetable_version_id', $overlappingIds)
+            ->where('day_of_week', $dayOfWeek)
+            ->where('timetable_template_period_id', $periodId)
+            ->whereNotNull('classroom_id')
+            ->pluck('classroom_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $roomRows = $classrooms->map(static fn (Classroom $room): array => [
+            'id' => $room->id,
+            'name' => $room->name,
+            'code' => $room->code,
+            'room_type' => $room->room_type->value,
+            'capacity' => $room->capacity,
+            'available' => ! in_array($room->id, $bookedRoomIds, true),
+        ])->values()->all();
+
+        return response()->json([
+            'requirements' => $requirementRows,
+            'classrooms' => $roomRows,
         ]);
     }
 

@@ -6,6 +6,8 @@ import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -55,7 +57,8 @@ export default function ClassSubjectRequirementsPage({ requirements, classes, of
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('navigation.tt_requirements'), href: '/timetable/requirements' },
+        { title: t('navigation.tt_group_setup'), href: '/timetable/templates' },
+        { title: t('tt.tabs.requirements'), href: '/timetable/requirements' },
     ]);
 
     const submit = (e: FormEvent) => {
@@ -68,6 +71,7 @@ export default function ClassSubjectRequirementsPage({ requirements, classes, of
     return (
         <>
             <Head title={t('navigation.tt_requirements')} />
+            <TimetableSectionTabs section="setup" />
             <PageHeader
                 title={t('navigation.tt_requirements')}
                 actions={
@@ -77,6 +81,7 @@ export default function ClassSubjectRequirementsPage({ requirements, classes, of
                     </Button>
                 }
             />
+            <TimetableSubNav group="assignments" />
 
             <Card>
                 <CardHeader>

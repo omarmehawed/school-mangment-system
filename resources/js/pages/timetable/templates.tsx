@@ -7,6 +7,8 @@ import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -77,7 +79,8 @@ export default function TimetableTemplatesPage({ templates, branches, periodType
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('navigation.tt_templates'), href: '/timetable/templates' },
+        { title: t('navigation.tt_group_setup'), href: '/timetable/templates' },
+        { title: t('tt.tabs.templates'), href: '/timetable/templates' },
     ]);
 
     const submitTemplate = (e: FormEvent) => {
@@ -104,6 +107,7 @@ export default function TimetableTemplatesPage({ templates, branches, periodType
     return (
         <>
             <Head title={t('navigation.tt_templates')} />
+            <TimetableSectionTabs section="setup" />
             <PageHeader
                 title={t('navigation.tt_templates')}
                 actions={
@@ -113,6 +117,7 @@ export default function TimetableTemplatesPage({ templates, branches, periodType
                     </Button>
                 }
             />
+            <TimetableSubNav group="templates" />
 
             <div className="space-y-4">
                 {templates.length === 0 ? (

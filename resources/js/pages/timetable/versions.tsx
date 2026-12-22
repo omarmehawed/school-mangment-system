@@ -1,11 +1,13 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Copy, Plus, Rocket, ShieldCheck } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Calendar, CheckCircle2, Copy, Plus, Rocket, ShieldCheck, Sparkles } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
+import { TimetableSubNav } from '@/components/timetable/timetable-sub-nav';
+import { TimetableSectionTabs } from '@/components/timetable/timetable-section-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -74,7 +76,8 @@ export default function TimetableVersionsPage({ versions, selectedVersionId, val
 
     useBreadcrumbs([
         { title: t('tt.section'), href: '/timetable/dashboard' },
-        { title: t('navigation.tt_versions'), href: '/timetable/versions' },
+        { title: t('navigation.tt_group_builder'), href: '/timetable/versions' },
+        { title: t('tt.tabs.versions'), href: '/timetable/versions' },
     ]);
 
     const submitCreate = (e: FormEvent) => {
@@ -97,6 +100,7 @@ export default function TimetableVersionsPage({ versions, selectedVersionId, val
     return (
         <>
             <Head title={t('navigation.tt_versions')} />
+            <TimetableSectionTabs section="builder" versionId={selectedVersionId} />
             <PageHeader
                 title={t('navigation.tt_versions')}
                 actions={
@@ -106,6 +110,7 @@ export default function TimetableVersionsPage({ versions, selectedVersionId, val
                     </Button>
                 }
             />
+            <TimetableSubNav group="builder" />
 
             <div className="space-y-3">
                 {versions.length === 0 ? (
@@ -138,6 +143,20 @@ export default function TimetableVersionsPage({ versions, selectedVersionId, val
                                         </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
+                                        <Button size="sm" variant="outline" asChild>
+                                            <Link href={`/timetable/builder?version_id=${v.id}`}>
+                                                <Calendar className="me-1.5 h-3.5 w-3.5" />
+                                                {t('tt.versions.open_in_builder')}
+                                            </Link>
+                                        </Button>
+                                        {editable && (
+                                            <Button size="sm" variant="outline" asChild>
+                                                <Link href={`/timetable/generator?version_id=${v.id}`}>
+                                                    <Sparkles className="me-1.5 h-3.5 w-3.5" />
+                                                    {t('tt.versions.auto_generate')}
+                                                </Link>
+                                            </Button>
+                                        )}
                                         <Button
                                             type="button"
                                             size="sm"

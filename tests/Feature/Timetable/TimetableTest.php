@@ -430,12 +430,62 @@ test('assisted generator, versioning, supersession, immutability, temporary exce
     expect($v2->fresh()?->status)->toBe(TimetableVersionStatus::Published)
         ->and($v1->fresh()?->status)->toBe(TimetableVersionStatus::Superseded);
 
-    // All 10 consolidated Inertia pages render 200 OK for authorized user
-    foreach (['/timetable/dashboard', '/timetable/templates', '/timetable/requirements', '/timetable/assignments', '/timetable/versions', '/timetable/builder', '/timetable/generator', '/timetable/views', '/timetable/history', '/timetable/exceptions'] as $url) {
+    // All 11 Timetable Inertia pages (including dedicated /timetable/settings) render 200 OK for authorized user
+    foreach (['/timetable/dashboard', '/timetable/settings', '/timetable/templates', '/timetable/requirements', '/timetable/assignments', '/timetable/versions', '/timetable/builder', '/timetable/generator', '/timetable/views', '/timetable/history', '/timetable/exceptions'] as $url) {
         $this->actingAs($ctx['admin'])->get($url)->assertOk();
     }
 
     // Unauthorized user gets 403
     $noPermUser = User::factory()->create(['username' => 'no_tt_perm', 'status' => AccountStatus::Active]);
     $this->actingAs($noPermUser)->get('/timetable/dashboard')->assertForbidden();
+    $this->actingAs($noPermUser)->get('/timetable/settings')->assertForbidden();
+});
+
+test('unified assignment matrix upsert and real-time slot-availability endpoint work end-to-end', function (): void {
+    $ctx = timetableTestBootstrap();
+
+    // Upsert matrix cell creates both ClassSubjectRequirement and TeachingAssignment in one call
+    $this->actingAs($ctx['admin'])
+        ->post('/timetable/assignments/matrix-cell', [
+            'school_class_id' => $ctx['classA']->id,
+            'subject_offering_id' => $ctx['offeringA']->id,
+            'weekly_periods_required' => 3,
+            'teacher_profile_id' => $ctx['teacher']->id,
+            'assignment_role' => TeachingAssignmentRole::Primary->value,
+        ])
+        ->assertSessionHasNoErrors();
+
+    $req = ClassSubjectRequirement::query()->where('school_class_id', $ctx['classA']->id)->firstOrFail();
+    $ta = TeachingAssignment::query()->where('class_subject_requirement_id', $req->id)->firstOrFail();
+    expect($req->weekly_periods_required)->toBe(3)
+        ->and($ta->teacher_profile_id)->toBe($ctx['teacher']->id);
+
+    // Build template, period, and draft version to test real-time slot-availability
+    $tpl = TimetableTemplate::query()->create(['branch_id' => $ctx['branchA']->id, 'name_en' => 'Main', 'name_ar' => 'رئيسي', 'code' => 'SLOT1', 'status' => 'active']);
+    $p1 = TimetableTemplatePeriod::query()->create(['timetable_template_id' => $tpl->id, 'period_name_en' => 'P1', 'period_name_ar' => 'ح1', 'period_number' => 1, 'start_time' => '08:00:00', 'end_time' => '08:45:00', 'period_type' => PeriodType::Teaching, 'display_order' => 1, 'status' => 'active']);
+    $v1 = TimetableVersion::query()->create(['name' => 'Draft Slot', 'code' => 'SLOT-V1', 'academic_year_id' => $ctx['year']->id, 'branch_id' => $ctx['branchA']->id, 'timetable_template_id' => $tpl->id, 'version_number' => 1, 'effective_from' => '2026-09-01', 'effective_to' => '2027-06-30', 'status' => TimetableVersionStatus::Draft]);
+
+    // Before scheduling: 3 remaining periods, teacher & room available
+    $this->actingAs($ctx['admin'])
+        ->getJson("/timetable/versions/{$v1->id}/slot-availability?school_class_id={$ctx['classA']->id}&day_of_week=0&timetable_template_period_id={$p1->id}")
+        ->assertOk()
+        ->assertJsonPath('requirements.0.remaining_periods', 3)
+        ->assertJsonPath('requirements.0.teachers.0.available', true)
+        ->assertJsonPath('classrooms.0.available', true);
+
+    // Schedule P1 on Sunday -> remaining drops to 2 and slot shows conflict/busy
+    $this->actingAs($ctx['admin'])->post("/timetable/versions/{$v1->id}/entries", [
+        'school_class_id' => $ctx['classA']->id,
+        'class_subject_requirement_id' => $req->id,
+        'timetable_template_period_id' => $p1->id,
+        'day_of_week' => 0,
+        'classroom_id' => $ctx['roomA']->id,
+        'teaching_assignment_ids' => [$ta->id],
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($ctx['admin'])
+        ->getJson("/timetable/versions/{$v1->id}/slot-availability?school_class_id={$ctx['classA']->id}&day_of_week=0&timetable_template_period_id={$p1->id}")
+        ->assertOk()
+        ->assertJsonPath('requirements.0.remaining_periods', 2)
+        ->assertJsonPath('requirements.0.teachers.0.available', false);
 });

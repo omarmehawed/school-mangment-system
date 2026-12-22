@@ -42,6 +42,11 @@ export type NavigationGroupId =
     | 'reports'
     | 'settings';
 
+export type NavigationTabTarget = {
+    href: string;
+    permission?: string;
+};
+
 export type NavigationItemConfig = {
     id: string;
     labelKey: TranslationKey;
@@ -50,6 +55,10 @@ export type NavigationItemConfig = {
     group: NavigationGroupId;
     order: number;
     permission?: string;
+    /** Optional ordered child tab targets; resolves href to the first permitted tab and hides item if none are permitted. */
+    permissionTabs?: NavigationTabTarget[];
+    /** Additional URL prefixes/paths that should highlight this sidebar item as active. */
+    activePaths?: string[];
     children?: NavigationItemConfig[];
     disabled?: boolean;
 };
@@ -242,96 +251,61 @@ export const navigationItems: NavigationItemConfig[] = [
         permission: 'classrooms.view',
     },
 
-    // Timetable & Scheduling
+    // Timetables (consolidated from 10 links into 4 workflow-driven route-backed tab groups)
     {
-        id: 'tt-dashboard',
-        labelKey: 'navigation.tt_dashboard',
+        id: 'tt-timetables',
+        labelKey: 'navigation.tt_group_timetables',
         href: '/timetable/dashboard',
         icon: LayoutGrid,
         group: 'timetable',
         order: 1,
-        permission: 'timetables.view',
+        permissionTabs: [
+            { href: '/timetable/dashboard', permission: 'timetables.view' },
+            { href: '/timetable/views', permission: 'timetables.view' },
+        ],
+        activePaths: ['/timetable/dashboard', '/timetable/views'],
     },
     {
-        id: 'tt-templates',
-        labelKey: 'navigation.tt_templates',
-        href: '/timetable/templates',
-        icon: Clock,
-        group: 'timetable',
-        order: 2,
-        permission: 'timetable_templates.view',
-    },
-    {
-        id: 'tt-requirements',
-        labelKey: 'navigation.tt_requirements',
-        href: '/timetable/requirements',
-        icon: ListChecks,
-        group: 'timetable',
-        order: 3,
-        permission: 'class_subject_requirements.view',
-    },
-    {
-        id: 'tt-assignments',
-        labelKey: 'navigation.tt_assignments',
-        href: '/timetable/assignments',
-        icon: UserCheck,
-        group: 'timetable',
-        order: 4,
-        permission: 'teaching_assignments.view',
-    },
-    {
-        id: 'tt-versions',
-        labelKey: 'navigation.tt_versions',
+        id: 'tt-builder-versions',
+        labelKey: 'navigation.tt_group_builder',
         href: '/timetable/versions',
         icon: GitBranch,
         group: 'timetable',
-        order: 5,
-        permission: 'timetables.view',
+        order: 2,
+        permissionTabs: [
+            { href: '/timetable/versions', permission: 'timetables.view' },
+            { href: '/timetable/builder', permission: 'timetables.view' },
+            { href: '/timetable/generator', permission: 'timetables.generate' },
+        ],
+        activePaths: ['/timetable/versions', '/timetable/builder', '/timetable/generator'],
     },
     {
-        id: 'tt-builder',
-        labelKey: 'navigation.tt_builder',
-        href: '/timetable/builder',
-        icon: Calendar,
-        group: 'timetable',
-        order: 6,
-        permission: 'timetables.view',
-    },
-    {
-        id: 'tt-generator',
-        labelKey: 'navigation.tt_generator',
-        href: '/timetable/generator',
-        icon: Sparkles,
-        group: 'timetable',
-        order: 7,
-        permission: 'timetables.generate',
-    },
-    {
-        id: 'tt-views',
-        labelKey: 'navigation.tt_views',
-        href: '/timetable/views',
-        icon: BookOpen,
-        group: 'timetable',
-        order: 8,
-        permission: 'timetables.view',
-    },
-    {
-        id: 'tt-history',
-        labelKey: 'navigation.tt_history',
-        href: '/timetable/history',
+        id: 'tt-exceptions-history',
+        labelKey: 'navigation.tt_group_exceptions',
+        href: '/timetable/exceptions',
         icon: History,
         group: 'timetable',
-        order: 9,
-        permission: 'timetable_changes.view',
+        order: 3,
+        permissionTabs: [
+            { href: '/timetable/exceptions', permission: 'timetable_changes.view' },
+            { href: '/timetable/history', permission: 'timetable_changes.view' },
+        ],
+        activePaths: ['/timetable/exceptions', '/timetable/history'],
     },
     {
-        id: 'tt-exceptions',
-        labelKey: 'navigation.tt_exceptions',
-        href: '/timetable/exceptions',
+        id: 'tt-setup',
+        labelKey: 'navigation.tt_group_setup',
+        href: '/timetable/templates',
         icon: Sliders,
         group: 'timetable',
-        order: 10,
-        permission: 'timetable_changes.view',
+        order: 4,
+        permissionTabs: [
+            { href: '/timetable/templates', permission: 'timetable_templates.view' },
+            { href: '/timetable/requirements', permission: 'class_subject_requirements.view' },
+            { href: '/timetable/assignments', permission: 'teaching_assignments.view' },
+            { href: '/timetable/settings', permission: 'timetable_settings.manage' },
+        ],
+        activePaths: ['/timetable/templates', '/timetable/requirements', '/timetable/assignments', '/timetable/settings'],
     },
 
     // School Setup & Settings
@@ -445,13 +419,33 @@ export const navigationItems: NavigationItemConfig[] = [
 ];
 
 export function getVisibleNavigationGroups(permissions: string[]): NavigationGroupConfig[] {
-    const canSee = (item: NavigationItemConfig): boolean =>
-        !item.permission || permissions.includes(item.permission);
+    const resolveItem = (item: NavigationItemConfig): NavigationItemConfig | null => {
+        if (item.permissionTabs && item.permissionTabs.length > 0) {
+            const firstPermitted = item.permissionTabs.find(
+                (tab) => !tab.permission || permissions.includes(tab.permission),
+            );
+            if (!firstPermitted) {
+                return null;
+            }
+            return {
+                ...item,
+                href: firstPermitted.href,
+            };
+        }
+
+        if (item.permission && !permissions.includes(item.permission)) {
+            return null;
+        }
+
+        return item;
+    };
 
     return GROUP_ORDER.map((group) => ({
         ...group,
         items: navigationItems
-            .filter((item) => item.group === group.id && canSee(item))
+            .filter((item) => item.group === group.id)
+            .map(resolveItem)
+            .filter((item): item is NavigationItemConfig => item !== null)
             .sort((a, b) => a.order - b.order),
     })).filter((group) => group.items.length > 0);
 }
