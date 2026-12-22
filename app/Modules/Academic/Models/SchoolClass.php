@@ -8,8 +8,10 @@ use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Models\EducationalSystem;
+use App\Modules\Students\Models\StudentEnrollment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Academic Class / Section (student group — NOT a physical classroom).
@@ -72,5 +74,11 @@ class SchoolClass extends Model
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
+    }
+
+    /** @return HasMany<StudentEnrollment, $this> */
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class, 'school_class_id');
     }
 }

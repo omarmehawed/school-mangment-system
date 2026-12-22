@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\SchoolSetup\Enums\AcademicYearStatus;
 use App\Modules\SchoolSetup\Models\AcademicTerm;
 use App\Modules\SchoolSetup\Models\AcademicYear;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Modules\SchoolSetup\Services\SchoolSetupService;
 use App\Shared\Exceptions\BusinessRuleViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -21,16 +22,55 @@ class AcademicYearController extends Controller
 {
     public function __construct(
         private readonly SchoolSetupService $setupService,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $school = $this->setupService->getOrInitializeSchool();
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+        $currentOnly = $request->query('current_only');
+
+        $years = $school->academicYears()
+            ->with('terms')
+            ->withCount('terms')
+            ->when($search !== '', static function ($q) use ($search): void {
+                $q->where(static function ($sub) use ($search): void {
+                    $sub->where('name_en', 'like', "%{$search}%")
+                        ->orWhere('name_ar', 'like', "%{$search}%")
+                        ->orWhere('code', 'like', "%{$search}%");
+                });
+            })
+            ->when($status !== '', static fn ($q) => $q->where('status', $status))
+            ->when($currentOnly === 'yes', static fn ($q) => $q->where('is_current', true))
+            ->orderByDesc('start_date')
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('school-setup/academic-years', [
-            'academicYears' => $school->academicYears()->with('terms')->orderByDesc('start_date')->get(),
+            'academicYears' => $years,
             'statuses' => AcademicYearStatus::values(),
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+                'current_only' => (string) ($currentOnly ?? ''),
+            ],
         ]);
+    }
+
+    public function viewContext(AcademicYear $academicYear): RedirectResponse
+    {
+        $this->yearContext->setSelectedYear($academicYear);
+
+        return redirect()->route('academic.dashboard')->with('success', __('Viewing academic year: :year', ['year' => $academicYear->name_en]));
+    }
+
+    public function resetContext(): RedirectResponse
+    {
+        $this->yearContext->resetToCurrent();
+
+        return back()->with('success', __('Returned to the current academic year.'));
     }
 
     public function store(Request $request): RedirectResponse

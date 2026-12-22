@@ -10,6 +10,7 @@ use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Enums\MovementType;
 use App\Modules\Students\Models\Student;
@@ -26,13 +27,16 @@ final class StudentEnrollmentController extends Controller
 {
     public function __construct(
         private readonly EnrollmentService $enrollments,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
     public function index(Request $request): Response
     {
         /** @var User $actor */
         $actor = $request->user();
-        $yearId = $request->query('academic_year_id');
+        $yearId = $request->has('academic_year_id')
+            ? $request->query('academic_year_id')
+            : ($this->yearContext->selectedYearId() !== null ? (string) $this->yearContext->selectedYearId() : null);
         $branchId = $request->query('branch_id');
         $classId = $request->query('school_class_id');
 

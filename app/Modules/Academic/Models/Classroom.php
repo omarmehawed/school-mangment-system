@@ -9,6 +9,7 @@ use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\SchoolSetup\Models\Branch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Physical Classroom / Facility (independent from Academic Classes).
@@ -49,5 +50,11 @@ class Classroom extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** @return HasMany<SchoolClass, $this> */
+    public function schoolClasses(): HasMany
+    {
+        return $this->hasMany(SchoolClass::class, 'classroom_id');
     }
 }

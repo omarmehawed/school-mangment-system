@@ -29,7 +29,7 @@ class Subject extends Model
     protected $fillable = [
         'name_ar', 'name_en', 'code', 'description',
         'subject_category_id', 'academic_department_id',
-        'subject_type', 'display_color', 'display_order', 'status',
+        'subject_type', 'delivery_nature', 'display_color', 'display_order', 'status',
     ];
 
     /** @return array<string, string> */
@@ -58,5 +58,11 @@ class Subject extends Model
     public function offerings(): HasMany
     {
         return $this->hasMany(SubjectOffering::class);
+    }
+
+    /** @return HasMany<Curriculum, $this> */
+    public function curricula(): HasMany
+    {
+        return $this->hasMany(Curriculum::class);
     }
 }

@@ -50,6 +50,8 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('school-setup')->name('sc
     Route::post('/academic-years', [AcademicYearController::class, 'store'])->middleware('permission:academic_years.create')->name('academic-years.store');
     Route::put('/academic-years/{academicYear}', [AcademicYearController::class, 'update'])->middleware('permission:academic_years.update')->name('academic-years.update');
     Route::post('/academic-years/{academicYear}/current', [AcademicYearController::class, 'setCurrent'])->middleware('permission:academic_years.activate')->name('academic-years.current');
+    Route::post('/academic-years/{academicYear}/view', [AcademicYearController::class, 'viewContext'])->middleware('permission:academic_years.view')->name('academic-years.view');
+    Route::post('/academic-years/reset-context', [AcademicYearController::class, 'resetContext'])->name('academic-years.reset-context');
     Route::post('/academic-years/{academicYear}/terms', [AcademicYearController::class, 'storeTerm'])->middleware('permission:academic_terms.create')->name('academic-terms.store');
     Route::put('/academic-terms/{term}', [AcademicYearController::class, 'updateTerm'])->middleware('permission:academic_terms.update')->name('academic-terms.update');
 

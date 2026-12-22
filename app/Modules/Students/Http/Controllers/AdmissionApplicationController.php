@@ -10,6 +10,7 @@ use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Models\EducationalSystem;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Modules\Students\Enums\AdmissionApplicationStatus;
 use App\Modules\Students\Models\AdmissionApplication;
 use App\Modules\Students\Models\AdmissionApplicationDocument;
@@ -31,6 +32,7 @@ final class AdmissionApplicationController extends Controller
         private readonly AdmissionService $admissions,
         private readonly EnrollmentService $enrollments,
         private readonly AdmissionWorkflowService $workflow,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
     public function index(Request $request): Response
@@ -39,8 +41,12 @@ final class AdmissionApplicationController extends Controller
         $actor = $request->user();
         $academicYears = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('start_date')->get(['id', 'code', 'name_en', 'name_ar', 'is_current', 'status']);
         $currentYear = $academicYears->firstWhere('is_current', true) ?? $academicYears->first();
+        $contextYearId = $this->yearContext->selectedYearId();
+        $defaultYear = $contextYearId !== null
+            ? ($academicYears->firstWhere('id', $contextYearId) ?? $currentYear)
+            : $currentYear;
 
-        $yearId = $request->query('academic_year_id', $currentYear ? (string) $currentYear->id : '');
+        $yearId = $request->query('academic_year_id', $defaultYear ? (string) $defaultYear->id : '');
         $status = $request->query('status');
         $gradeId = $request->query('grade_level_id');
         $systemId = $request->query('educational_system_id');

@@ -67,6 +67,12 @@ final class RoleCatalog
             ]),
             self::role('Department Head', 'رئيس القسم', 'Leads teachers and subject coordination within a department.', 'قيادة المعلمين وتنسيق المواد داخل القسم.', AuthorizationScope::BranchScoped, [
                 'core.dashboard.view', 'subjects.view', 'teachers.view', 'staff.view',
+                'academic_departments.view', 'academic_department_heads.view',
+                'academic_department_members.view', 'academic_department_members.manage',
+                'academic_department_responsibilities.view', 'academic_department_responsibilities.create',
+                'academic_department_responsibilities.update', 'academic_department_responsibilities.assign',
+                'academic_department_responsibilities.complete',
+                'academic_department_reports.view', 'academic_department_reports.export',
                 'teaching_assignments.view', 'teaching_assignments.create', 'teaching_assignments.update',
                 'leave_requests.view', 'leave_requests.approve', 'staff_self_service.access', 'leave_requests.create_own',
                 'lms.lessons.view', 'homework.view', 'examinations.view', 'grades.view', 'reports.view',

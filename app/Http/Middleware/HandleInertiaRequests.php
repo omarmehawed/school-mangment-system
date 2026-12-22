@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Modules\SchoolSetup\Models\SchoolProfile;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Enums\Locale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -75,6 +76,7 @@ class HandleInertiaRequests extends Middleware
             'locale' => $locale->value,
             'direction' => $locale->direction(),
             'school' => $schoolContext,
+            'academicYearContext' => app(AcademicYearContext::class)->toInertiaProp(),
             'auth' => [
                 'user' => $user,
                 'roles' => $user !== null ? $user->getRoleNames()->values()->all() : [],

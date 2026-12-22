@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Modules\SchoolSetup\Models\AcademicTerm;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Modules\Timetable\Enums\TimetableVersionStatus;
 use App\Modules\Timetable\Models\TimetableChangeLog;
 use App\Modules\Timetable\Models\TimetableTemplate;
@@ -25,15 +26,18 @@ final class TimetableVersionController extends Controller
     public function __construct(
         private readonly TimetableValidationService $validator,
         private readonly TimetablePublishingService $publisher,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
     public function index(Request $request): Response
     {
         /** @var User $actor */
         $actor = $request->user();
+        $selectedYearId = $this->yearContext->selectedYearId();
 
         $versions = TimetableVersion::query()
             ->visibleTo($actor)
+            ->when($selectedYearId !== null, static fn ($q) => $q->where('academic_year_id', $selectedYearId))
             ->with(['branch:id,name_en,name_ar', 'academicYear:id,name_en,name_ar', 'academicTerm:id,name_en,name_ar', 'template:id,name_en,name_ar,code'])
             ->withCount('entries')
             ->orderByDesc('id')

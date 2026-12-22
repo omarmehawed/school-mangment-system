@@ -13,6 +13,7 @@ use App\Modules\Academic\Models\SubjectOffering;
 use App\Modules\Academic\Services\AcademicIntegrityService;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Exceptions\BusinessRuleViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,11 +25,14 @@ class SubjectOfferingController extends Controller
 {
     public function __construct(
         private readonly AcademicIntegrityService $integrity,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
     public function index(Request $request): Response
     {
-        $yearId = $request->integer('academic_year_id');
+        $yearId = $request->has('academic_year_id')
+            ? $request->integer('academic_year_id')
+            : ($this->yearContext->selectedYearId() ?? 0);
         $branchId = $request->integer('branch_id');
         $gradeId = $request->integer('grade_level_id');
 

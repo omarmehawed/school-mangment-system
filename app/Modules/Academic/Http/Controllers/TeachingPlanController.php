@@ -9,6 +9,7 @@ use App\Modules\Academic\Models\CurriculumUnit;
 use App\Modules\Academic\Models\CurriculumVersion;
 use App\Modules\Academic\Models\SubjectOffering;
 use App\Modules\Academic\Models\TeachingPlan;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Exceptions\BusinessRuleViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +18,17 @@ use Inertia\Response;
 
 class TeachingPlanController extends Controller
 {
+    public function __construct(
+        private readonly AcademicYearContext $yearContext,
+    ) {}
+
     public function index(): Response
     {
+        $selectedYearId = $this->yearContext->selectedYearId();
+
         return Inertia::render('academic/teaching-plans', [
             'plans' => TeachingPlan::query()
+                ->when($selectedYearId !== null, fn ($q) => $q->where('academic_year_id', $selectedYearId))
                 ->with([
                     'academicYear:id,name_en,name_ar',
                     'branch:id,name_en,name_ar',
@@ -31,7 +39,10 @@ class TeachingPlanController extends Controller
                 ])
                 ->latest('id')
                 ->get(),
-            'offerings' => SubjectOffering::query()->with(['academicYear:id,name_en', 'branch:id,name_en', 'gradeLevel:id,name_en', 'subject:id,name_en,name_ar'])->get(),
+            'offerings' => SubjectOffering::query()
+                ->when($selectedYearId !== null, fn ($q) => $q->where('academic_year_id', $selectedYearId))
+                ->with(['academicYear:id,name_en', 'branch:id,name_en', 'gradeLevel:id,name_en', 'subject:id,name_en,name_ar'])
+                ->get(),
             'versions' => CurriculumVersion::query()->with(['curriculum:id,name_en,name_ar,grade_level_id,subject_id', 'units:id,curriculum_version_id,name_en,name_ar,code'])->get(),
         ]);
     }
