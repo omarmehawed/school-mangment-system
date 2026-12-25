@@ -7,6 +7,7 @@ import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import ParentLayout from '@/layouts/parent/layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import StudentLayout from '@/layouts/student/layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -20,6 +21,9 @@ void createInertiaApp({
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
+            case name.startsWith('examinations/online/'):
+            case name.startsWith('portals/student/'):
+                return [AppLayout, StudentLayout];
             case name.startsWith('admin/'):
             case name.startsWith('school-setup/'):
             case name.startsWith('academic/'):
@@ -27,8 +31,15 @@ void createInertiaApp({
             case name.startsWith('students/'):
             case name.startsWith('student-affairs/'):
             case name.startsWith('timetable/'):
+            case name.startsWith('attendance/'):
+            case name.startsWith('learning/'):
+            case name.startsWith('examinations/'):
+            case name.startsWith('results/'):
+            case name.startsWith('teacher/'):
+            case name.startsWith('finance/'):
                 return [AppLayout, AdministrationLayout];
             case name.startsWith('guardian/'):
+            case name.startsWith('portals/parent/'):
                 return [AppLayout, ParentLayout];
             default:
                 return AppLayout;

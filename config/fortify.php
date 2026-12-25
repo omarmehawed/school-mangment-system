@@ -163,7 +163,7 @@ return [
     'features' => array_values(array_filter([
         env('FORTIFY_REGISTRATION_ENABLED', false) ? Features::registration() : null,
         Features::resetPasswords(),
-        Features::emailVerification(),
+        // Features::emailVerification(),
         Features::twoFactorAuthentication([
             'confirm' => true,
             'confirmPassword' => true,

@@ -44,6 +44,8 @@ Very large or multi-step forms may remain dedicated pages ONLY when entered from
 | `resources/js/pages/admin/users/create.tsx`, `edit.tsx` | 24-role multi-select grid, branch scoping, security credentials, and preserved Phase 03 feature test routes. |
 | `resources/js/pages/staff/create.tsx`, `edit.tsx` | 15+ grouped personal, organizational, and encrypted National ID fields across 3 sections. |
 | `resources/js/pages/school-setup/wizard.tsx` | 13-step initial installation setup wizard. |
+| `resources/js/pages/learning/lesson-editor.tsx` | Rich TipTap lesson authoring studio with student preview mode and resource attachment (Phase 12A §2.C exception, entered from Space `PageHeader`). |
+| `resources/js/pages/learning/homework-editor.tsx` | Rich TipTap homework authoring page with multi-class selection, shared question attachment, and resource linking (Phase 12A §2.C exception; 15-second Quick Homework stays a `<FormDialog>`). |
 
 Any new `create.tsx` or `edit.tsx` page added outside this table will fail the automated guard test (`tests/Unit/Frontend/CrudInteractionGuardTest.php`).
 

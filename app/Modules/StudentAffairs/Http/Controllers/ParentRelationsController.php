@@ -10,11 +10,13 @@ use App\Modules\Staff\Models\StaffProfile;
 use App\Modules\StudentAffairs\Enums\SummonsStatus;
 use App\Modules\StudentAffairs\Models\ParentMeeting;
 use App\Modules\StudentAffairs\Models\ParentSummons;
+use App\Modules\StudentAffairs\Notifications\ParentSummonsNotification;
 use App\Modules\StudentAffairs\Services\ParentSummonsWorkflowService;
 use App\Modules\StudentAffairs\Services\StudentAffairsService;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentGuardian;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -119,6 +121,21 @@ final class ParentRelationsController extends Controller
                 ];
             }
             $summons->guardians()->attach($attach);
+
+            // Dispatch in-app database notification to linked guardians with user accounts
+            $guardianUserIds = Guardian::query()
+                ->whereIn('id', $eligibleGuardianIds)
+                ->whereNotNull('user_id')
+                ->pluck('user_id')
+                ->unique()
+                ->values();
+
+            if ($guardianUserIds->isNotEmpty()) {
+                $users = User::query()->whereIn('id', $guardianUserIds)->get();
+                foreach ($users as $guardianUser) {
+                    $guardianUser->notify(new ParentSummonsNotification($summons));
+                }
+            }
         });
 
         return back()->with('success', __('Parent summons scheduled successfully.'));
@@ -215,5 +232,33 @@ final class ParentRelationsController extends Controller
         ]);
 
         return back()->with('success', __('Parent meeting closed and minutes saved.'));
+    }
+
+    public function summonsPdf(ParentSummons $summons): \Illuminate\Http\Response
+    {
+        $summons->load(['student']);
+
+        return app(ChromiumPdfService::class)->downloadView(
+            'pdf.parent-summons',
+            [
+                'title' => app()->getLocale() === 'ar' ? 'خطاب استدعاء ولي أمر' : 'Parent Summons Letter',
+                'summons' => $summons,
+            ],
+            "summons-{$summons->summons_number}.pdf",
+        );
+    }
+
+    public function meetingMinutesPdf(ParentMeeting $meeting): \Illuminate\Http\Response
+    {
+        $meeting->load(['student', 'guardian']);
+
+        return app(ChromiumPdfService::class)->downloadView(
+            'pdf.meeting-minutes',
+            [
+                'title' => app()->getLocale() === 'ar' ? 'محضر اجتماع ولي أمر' : 'Parent Meeting Minutes',
+                'meeting' => $meeting,
+            ],
+            "meeting-minutes-{$meeting->id}.pdf",
+        );
     }
 }

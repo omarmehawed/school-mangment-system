@@ -89,4 +89,17 @@ class AuthenticationTest extends TestCase
 
         $response->assertTooManyRequests();
     }
+
+    public function test_unverified_user_can_access_dashboard_directly_without_email_verification(): void
+    {
+        $user = User::factory()->unverified()->create([
+            'must_change_password' => false,
+        ]);
+
+        $this->assertNull($user->email_verified_at);
+
+        $response = $this->actingAs($user)->get(route('dashboard'));
+
+        $response->assertOk();
+    }
 }

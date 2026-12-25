@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $min_age
  * @property int|null $max_age
  * @property RecordStatus $status
+ * @property bool $student_portal_enabled
  */
 class EducationalStage extends Model
 {
@@ -25,6 +26,7 @@ class EducationalStage extends Model
     protected $fillable = [
         'name_ar', 'name_en', 'code', 'description',
         'display_order', 'min_age', 'max_age', 'status',
+        'student_portal_enabled',
     ];
 
     /** @return array<string, string> */
@@ -35,6 +37,7 @@ class EducationalStage extends Model
             'min_age' => 'integer',
             'max_age' => 'integer',
             'status' => RecordStatus::class,
+            'student_portal_enabled' => 'boolean',
         ];
     }
 

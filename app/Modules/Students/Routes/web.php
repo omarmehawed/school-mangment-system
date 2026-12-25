@@ -119,9 +119,24 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
     Route::get('/cards/enrollment/{enrollment}', [StudentClassCardController::class, 'show'])
         ->middleware('permission:student_cards.view')
         ->name('cards.show');
+    Route::get('/cards/enrollment/{enrollment}/pdf', [StudentClassCardController::class, 'pdfSingle'])
+        ->middleware('permission:student_cards.view')
+        ->name('cards.show.pdf');
     Route::get('/cards/class/{schoolClass}', [StudentClassCardController::class, 'batchByClass'])
         ->middleware('permission:student_cards.print')
         ->name('cards.batch');
+    Route::get('/cards/class/{schoolClass}/pdf', [StudentClassCardController::class, 'pdfBatchByClass'])
+        ->middleware('permission:student_cards.print')
+        ->name('cards.batch.pdf');
+    Route::post('/cards/class/{schoolClass}/queue-pdf', [StudentClassCardController::class, 'queueBatchByClass'])
+        ->middleware('permission:student_cards.print')
+        ->name('cards.batch.queue');
+    Route::get('/cards/batch-jobs', [StudentClassCardController::class, 'batchJobsIndex'])
+        ->middleware('permission:student_cards.print')
+        ->name('cards.batch-jobs.index');
+    Route::get('/cards/batch-jobs/{batchPdfJob}/download', [StudentClassCardController::class, 'downloadBatchJob'])
+        ->middleware('permission:student_cards.print')
+        ->name('cards.batch-jobs.download');
 
     // 08.09 Excel/CSV Import Wizard (Template -> Preview -> Confirm) & Export
     Route::get('/import', [StudentImportExportController::class, 'index'])

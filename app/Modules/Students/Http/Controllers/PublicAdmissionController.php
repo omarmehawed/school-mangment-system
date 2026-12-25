@@ -18,6 +18,7 @@ use App\Modules\Students\Models\AdmissionFormSetting;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Services\AdmissionWorkflowService;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -343,11 +344,15 @@ final class PublicAdmissionController extends Controller
         $school = $this->schoolSetup->getOrInitializeSchool()->load('branding');
         $settings = AdmissionFormSetting::singleton();
 
-        return response()->view('admissions.application-pdf', [
-            'application' => $application,
-            'school' => $school,
-            'settings' => $settings,
-            'payload' => $application->form_payload ?? [],
-        ]);
+        return app(ChromiumPdfService::class)->downloadView(
+            'admissions.application-pdf',
+            [
+                'application' => $application,
+                'school' => $school,
+                'settings' => $settings,
+                'payload' => $application->form_payload ?? [],
+            ],
+            "application-{$application->application_number}.pdf",
+        );
     }
 }

@@ -114,6 +114,9 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
     Route::patch('/summons/{summons}/status', [ParentRelationsController::class, 'updateSummonsStatus'])
         ->middleware('permission:parent_summons.manage')
         ->name('summons.status');
+    Route::get('/summons/{summons}/pdf', [ParentRelationsController::class, 'summonsPdf'])
+        ->middleware('permission:parent_summons.view')
+        ->name('summons.pdf');
 
     Route::get('/meetings', [ParentRelationsController::class, 'indexMeetings'])
         ->middleware('permission:parent_meetings.view')
@@ -124,6 +127,9 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
     Route::patch('/meetings/{meeting}/close', [ParentRelationsController::class, 'closeMeeting'])
         ->middleware('permission:parent_meetings.manage')
         ->name('meetings.close');
+    Route::get('/meetings/{meeting}/pdf', [ParentRelationsController::class, 'meetingMinutesPdf'])
+        ->middleware('permission:parent_meetings.view')
+        ->name('meetings.pdf');
 
     // 09.10–09.11 Student Requests
     Route::get('/requests', [StudentRequestController::class, 'index'])
@@ -149,6 +155,9 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
     Route::patch('/certificates/{certificate}/cancel', [StudentCertificateController::class, 'cancel'])
         ->middleware('permission:student_certificates.issue')
         ->name('certificates.cancel');
+    Route::get('/certificates/{certificate}/pdf', [StudentCertificateController::class, 'pdf'])
+        ->middleware('permission:student_certificates.view')
+        ->name('certificates.pdf');
 
     // 09.13–09.14 Transfer & Withdrawal Administration Cases
     Route::get('/transfer-cases', [TransferWithdrawalCaseController::class, 'indexTransfers'])

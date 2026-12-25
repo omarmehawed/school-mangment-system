@@ -24,6 +24,11 @@ use Illuminate\Support\Carbon;
  * @property int $decimal_precision
  * @property string $rounding_rule
  * @property string $status
+ * @property int $version
+ * @property int|null $parent_policy_id
+ * @property string $annual_aggregation_rule
+ * @property bool $class_rank_enabled
+ * @property bool $is_locked
  * @property Carbon|null $effective_from
  * @property Carbon|null $effective_to
  */
@@ -45,6 +50,11 @@ class GradingPolicy extends Model
         'decimal_precision',
         'rounding_rule',
         'status',
+        'version',
+        'parent_policy_id',
+        'annual_aggregation_rule',
+        'class_rank_enabled',
+        'is_locked',
         'effective_from',
         'effective_to',
     ];
@@ -60,6 +70,9 @@ class GradingPolicy extends Model
             'max_score' => 'decimal:2',
             'passing_score' => 'decimal:2',
             'decimal_precision' => 'integer',
+            'version' => 'integer',
+            'class_rank_enabled' => 'boolean',
+            'is_locked' => 'boolean',
             'effective_from' => 'date',
             'effective_to' => 'date',
         ];
@@ -71,6 +84,14 @@ class GradingPolicy extends Model
     public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);
+    }
+
+    /**
+     * @return BelongsTo<GradingPolicy, $this>
+     */
+    public function parentPolicy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_policy_id');
     }
 
     /**

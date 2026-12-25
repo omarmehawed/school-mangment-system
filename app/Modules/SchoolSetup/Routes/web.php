@@ -16,7 +16,7 @@ use App\Modules\SchoolSetup\Http\Controllers\SchoolScheduleController;
 use App\Modules\SchoolSetup\Http\Controllers\SetupWizardController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['web', 'auth', 'verified'])->prefix('school-setup')->name('school-setup.')->group(function (): void {
+Route::middleware(['web', 'auth'])->prefix('school-setup')->name('school-setup.')->group(function (): void {
     // School Profile
     Route::get('/profile', [SchoolProfileController::class, 'show'])->middleware('permission:school_profile.view')->name('profile');
     Route::put('/profile', [SchoolProfileController::class, 'update'])->middleware('permission:school_profile.update')->name('profile.update');

@@ -18,7 +18,7 @@ import {
     SidebarMenuSubItem,
     SidebarSeparator,
 } from '@/components/ui/sidebar';
-import type { NavigationGroupId, NavigationItemConfig } from '@/config/navigation';
+import type { NavigationGroupId } from '@/config/navigation';
 import { getVisibleNavigationGroups } from '@/config/navigation';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useLocale } from '@/lib/i18n';
@@ -29,31 +29,18 @@ export function AppSidebar() {
     const page = usePage<{ auth?: Auth }>();
     const permissions = page.props.auth?.permissions ?? [];
     const { isRtl, t, formatNumber } = useLocale();
+    const { props } = usePage<{ sidebarBadges?: Record<string, number> }>();
+    const sidebarBadges = props.sidebarBadges ?? {};
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
     const groups = useMemo(() => getVisibleNavigationGroups(permissions), [permissions]);
 
     const pinnedGroups = groups.filter((g) => !g.collapsible);
     const collapsibleGroups = groups.filter((g) => g.collapsible);
 
-    const isItemActive = (item: NavigationItemConfig): boolean => {
-        if (isCurrentUrl(item.href)) {
-            return true;
-        }
-        if (item.activePaths && item.activePaths.length > 0) {
-            return item.activePaths.some((path) => isCurrentUrl(path) || isCurrentOrParentUrl(path));
-        }
-        return false;
-    };
-
     // Determine which category contains the currently active route
     const activeGroupId = useMemo<NavigationGroupId | null>(() => {
         for (const group of collapsibleGroups) {
-            const hasActive = group.items.some(
-                (item) =>
-                    isCurrentUrl(item.href) ||
-                    isCurrentOrParentUrl(item.href) ||
-                    Boolean(item.activePaths?.some((path) => isCurrentUrl(path) || isCurrentOrParentUrl(path))),
-            );
+            const hasActive = group.items.some((item) => isCurrentUrl(item.href) || isCurrentOrParentUrl(item.href));
             if (hasActive) {
                 return group.id;
             }
@@ -170,7 +157,7 @@ export function AppSidebar() {
                                                 {group.items.map((item) => {
                                                     const ItemIcon = item.icon;
                                                     const itemLabel = t(item.labelKey);
-                                                    const active = isItemActive(item);
+                                                    const active = isCurrentUrl(item.href);
 
                                                     return (
                                                         <SidebarMenuSubItem key={item.id}>
@@ -182,6 +169,16 @@ export function AppSidebar() {
                                                                 <Link href={item.href} prefetch>
                                                                     <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />
                                                                     <span className="truncate">{itemLabel}</span>
+                                                                    {item.id === 'attendance-hub' && sidebarBadges.attendance ? (
+                                                                        <span className="ms-auto rounded-full bg-destructive px-1.5 py-0.5 text-[10px] leading-none font-semibold text-destructive-foreground">
+                                                                            {formatNumber(sidebarBadges.attendance)}
+                                                                        </span>
+                                                                    ) : null}
+                                                                    {item.id === 'learning-hub' && sidebarBadges.learning ? (
+                                                                        <span className="ms-auto rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white">
+                                                                            {formatNumber(sidebarBadges.learning)}
+                                                                        </span>
+                                                                    ) : null}
                                                                 </Link>
                                                             </SidebarMenuSubButton>
                                                         </SidebarMenuSubItem>

@@ -12,6 +12,7 @@ use App\Modules\StudentAffairs\Models\StudentCertificateType;
 use App\Modules\StudentAffairs\Services\StudentAffairsService;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentEnrollment;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -115,5 +116,19 @@ final class StudentCertificateController extends Controller
             'status' => $certificate->status->value,
             'issue_date' => $certificate->issue_date->toDateString(),
         ]);
+    }
+
+    public function pdf(StudentCertificate $certificate): \Illuminate\Http\Response
+    {
+        $certificate->load(['student']);
+
+        return app(ChromiumPdfService::class)->downloadView(
+            'pdf.certificate',
+            [
+                'title' => app()->getLocale() === 'ar' ? 'شهادة قيد / وثيقة طالب' : 'Student Certificate',
+                'certificate' => $certificate,
+            ],
+            "certificate-{$certificate->certificate_number}.pdf",
+        );
     }
 }

@@ -335,7 +335,7 @@ final class DemoStaffSeeder extends Seeder
             }
         }
 
-        // 3. Teaching Assignments (aligned with Academic classes & Timetable requirements)
+        // 3. Teaching Assignments (aligned with Academic classes)
         $assignmentsSpec = [
             // MAIN G4-A & G4-B
             ['teacher' => 'TCH-003', 'subject' => 'ARB', 'class' => 'G4-A', 'periods' => 4],
@@ -406,9 +406,7 @@ final class DemoStaffSeeder extends Seeder
                 [
                     'weekly_periods' => $a['periods'],
                     'is_co_teacher' => false,
-                    'assignment_role' => 'primary',
                     'is_active' => true,
-                    'status' => 'active',
                     'effective_from' => '2026-09-01',
                     'assigned_by' => $admin?->id,
                 ],

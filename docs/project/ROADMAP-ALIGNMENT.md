@@ -26,13 +26,13 @@
 | **12** | LMS (lessons, materials, Homework) | **PLANNED** | Depends on Phases 06, 07 & 08 |
 | **13** | Examinations | **PLANNED** | Depends on Phases 05, 06, 07 & 08 |
 | **14** | Grades, Results and Promotion (one-click academic year transition, repeating students) | **PLANNED** | Depends on Phases 05, 06, 08, 12 & 13 |
-| **15** | Student and Parent Portals | **PLANNED** | Playwright E2E/RTL suite scheduled **before Phase 15** |
+| **15** | Student and Parent Portals | **PLANNED** | Playwright E2E/RTL suite scheduled **before Phase 15**; financial widgets gated behind `finance` module toggle, `student_guardians.can_view_financial`, and `portal_access_blocked` |
 | **16** | Communication and Notifications | **PLANNED** | Email, in-app, optional SMS/WhatsApp adapters |
-| **17** | Finance and Installments *(Optional Module)* | **PLANNED** | Disabled by default; tuition, partial payments, installments |
+| **17** | Finance and Installments *(Optional Module — Decision 4)* | **PLANNED (ARCH APPROVED)** | Disabled by default; 100% DB-backed pricing, separated Pricing/Billing/Payments, internal ledger, Manual Cash + Bank Transfer + Fake Sandbox Gateway (`docs/finance/`) |
 | **17B** | **HR & Payroll** *(Optional Module — Decision 3)* | **PLANNED (OPTIONAL)** | Disabled by default; payroll, salaries, payslips, performance evaluations |
-| **18** | School Operations *(Optional Modules)* | **PLANNED** | Library, transport, clinic, activities, inventory |
+| **18** | School Operations *(Optional Modules)* | **PLANNED** | Library, transport, clinic, activities/trips, uniforms/inventory — zero local pricing/payment tables; consumes Phase 17 D13 `FinanceChargeContract` |
 | **19** | Reports and Analytics | **PLANNED** | Cross-module academic, attendance, operational, and financial reports |
-| **20** | Integrations, Security and Deployment | **PLANNED** | R2 production storage, Audit Log Explorer hardening, Ubuntu deployment |
+| **20** | Integrations, Security and Deployment | **PLANNED** | R2 production storage, **live `PaymentGatewayInterface` adapters** (Fawry/Paymob/Stripe), Audit Log Explorer hardening, Ubuntu deployment |
 
 ---
 
@@ -69,9 +69,34 @@
   - Leave requests and approvals
 - **Optional Module Registration Note (PLANNED for Phase 07/17B code):** Register `hr_payroll` in `app/Modules/SchoolSetup/Support/ModuleRegistry.php` with `type: 'optional'`, `default_enabled: false`, `dependencies: ['school_setup', 'staff']` (and optional integration with `attendance` and `finance`).
 
+### Decision 4 — Financial Architecture Baseline for Phase 17 (**APPROVED — Docs-Only Milestone, 2026-12-25**)
+- **Decision:** Approved the complete **Phase 17 Financial Architecture Decisions (D1–D17)** prior to implementing Phases 14, 15, 17, 18, and 20 so all cross-phase boundaries remain clean and zero code or migration rework is introduced later.
+- **Authoritative Specification Suite (`docs/finance/`):**
+  - [FINANCE-AUDIT.md](../finance/FINANCE-AUDIT.md) — Audit of existing hook points (`ModuleRegistry`, `StudentGuardian`, `StudentRequestType`, `SchoolLocalizationSetting`, `ChromiumPdfService`, `XlsxExporter`).
+  - [FINANCIAL-ARCHITECTURE-DECISIONS.md](../finance/FINANCIAL-ARCHITECTURE-DECISIONS.md) — Decisions **D1–D17** (DB-backed pricing, Pricing/Billing/Payments separation, versioned price lists, frozen snapshots, installments, discounts/waivers, internal 9-status payment ledger, signed webhook/reconciliation invariants, `PaymentGatewayInterface`, append-only refunds/adjustments, branded PDFs, D13 `FinanceChargeContract`, D14 optional-module behavior, `DECIMAL(12,2)` single currency, operational reporting boundary, and RBAC/segregation of duties).
+  - [FINANCE-ERD-PROPOSAL.md](../finance/FINANCE-ERD-PROPOSAL.md) — Planned Phase 17 ERD (not yet migrated).
+  - [PAYMENT-FLOW-SPEC.md](../finance/PAYMENT-FLOW-SPEC.md) — 6 end-to-end payment/webhook/refund sequence specifications.
+  - [INTEGRATION-CONTRACT.md](../finance/INTEGRATION-CONTRACT.md) — D13 `FinanceChargeContract` + domain events + 6 worked module examples.
+  - [PHASE-17-BREAKDOWN.md](../finance/PHASE-17-BREAKDOWN.md) — 20-subphase roadmap (`17.01`–`17.20`), 10-scenario Fake Sandbox Gateway test suite, and cross-phase impacts.
+  - [OPEN-QUESTIONS.md](../finance/OPEN-QUESTIONS.md) — School-owner policy checklist (`OQ-01`–`OQ-09`).
+- **Cross-Phase Guardrails Locked:**
+  - **Phase 15 (Portals):** Financial widgets strictly behind `finance` module toggle, enforcing `student_guardians.can_view_financial` and `portal_access_blocked`.
+  - **Phase 17 (Finance):** Ships **Manual Cash**, **Bank Transfer**, and **Fake Sandbox Gateway** adapters only; zero live third-party gateway integrations.
+  - **Phase 18 (Operations):** Zero local pricing or payment tables; consumes D13 `FinanceChargeContract` + domain events.
+  - **Phase 20 (Integrations):** Implements live `PaymentGatewayInterface` adapters (Fawry, Paymob, Stripe, etc.) with zero changes to Phase 17 pricing, billing, or ledger core.
+
 ---
 
 ## 3. Tracked Technical Backlog Items
+
+### 0. Phase 11 & Phase 12 Deferred Items (Recorded 2026-12-23)
+- **Teacher / Staff Attendance**: Explicitly deferred out of Phase 11; only `TeacherAbsenceQueryContract` extension point (`ApprovedLeaveTeacherAbsenceQuery`) exists.
+- **Student Movement Tracking**: Explicitly deferred out of Phase 11.
+- **Gate View "Leaving Today" (Addendum v2 §1.5 P2)**: Deferred; approved early departures for today are directly actionable inside the unified Needs Action inbox.
+- **Student 360 Visual Tab Polish (Addendum v2 §3 P2)**: Deferred until Stage 12A adds the Learning tab alongside the Attendance tab.
+- **Extra 6 Attendance Reports (Grade Level, Branch, Supervision Sessions, etc. — Addendum v2 §1.7 P2)**: Deferred; 6 core P1 reports (Daily, Monthly, Student History, Late & Repeated Absence, Excuses & Early Departures, Corrections Audit) are shipped with 15-row pagination and CSV/PDF export.
+- **Question Bank Management UI (tags, difficulty, matching, fill-in-the-blank)**: Deferred to **Phase 13** (Examinations); shared `questions` & `question_options` model is created in Stage 12A.
+- **QR Gate Scanning**: Deferred to future operations enhancement.
 
 ### 1. Audit Log Explorer UI (Currently Missing)
 - **Current State:** `authentication_logs` table, `AuthenticationLog` model, and `AuthenticationLogService` actively record login, logout, failed login, password change, user lifecycle, and role/permission events. However, there is no dedicated global Audit Log Explorer page for administrators.

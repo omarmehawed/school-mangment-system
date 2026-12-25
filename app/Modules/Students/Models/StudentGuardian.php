@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -19,6 +20,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $effective_from
  * @property Carbon|null $effective_to
  * @property string|null $notes
+ * @property bool $portal_access_blocked
+ * @property int|null $portal_blocked_by
+ * @property Carbon|null $portal_blocked_at
+ * @property string|null $portal_block_reason
  */
 class StudentGuardian extends Model
 {
@@ -38,6 +43,10 @@ class StudentGuardian extends Model
         'effective_from',
         'effective_to',
         'notes',
+        'portal_access_blocked',
+        'portal_blocked_by',
+        'portal_blocked_at',
+        'portal_block_reason',
     ];
 
     /** @return array<string, string> */
@@ -54,6 +63,8 @@ class StudentGuardian extends Model
             'lives_with_student' => 'boolean',
             'effective_from' => 'date',
             'effective_to' => 'date',
+            'portal_access_blocked' => 'boolean',
+            'portal_blocked_at' => 'datetime',
         ];
     }
 
@@ -67,5 +78,11 @@ class StudentGuardian extends Model
     public function guardian(): BelongsTo
     {
         return $this->belongsTo(Guardian::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function portalBlockedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'portal_blocked_by');
     }
 }

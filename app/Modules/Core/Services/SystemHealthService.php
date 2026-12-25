@@ -7,6 +7,7 @@ namespace App\Modules\Core\Services;
 use App\Modules\Core\Contracts\HealthChecker;
 use App\Modules\Core\Support\HealthCheckResult;
 use App\Shared\Support\StoragePaths;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,7 @@ final class SystemHealthService implements HealthChecker
             $this->checkPrivateStorage(),
             $this->checkMailConfiguration(),
             $this->checkHorizonConfiguration(),
+            $this->checkPdfRendering(),
         ];
     }
 
@@ -242,5 +244,37 @@ final class SystemHealthService implements HealthChecker
             details: $configured ? sprintf('use=%s', (string) Config::get('horizon.use', 'default')) : 'Horizon defaults missing',
             critical: false,
         );
+    }
+
+    private function checkPdfRendering(): HealthCheckResult
+    {
+        try {
+            $service = app(ChromiumPdfService::class);
+            $binary = $service->resolveChromiumBinary();
+            $pdf = $service->renderHtmlToPdf('<!doctype html><html><body><p>PDF health probe</p></body></html>');
+
+            if (! str_starts_with($pdf, '%PDF-') || strlen($pdf) < 500) {
+                return new HealthCheckResult(
+                    component: 'PDF Renderer (Chromium)',
+                    status: HealthCheckResult::STATUS_FAIL,
+                    details: 'Chromium produced invalid or empty PDF output',
+                    critical: true,
+                );
+            }
+
+            return new HealthCheckResult(
+                component: 'PDF Renderer (Chromium)',
+                status: HealthCheckResult::STATUS_PASS,
+                details: sprintf('binary=%s (%d bytes)', basename($binary), strlen($pdf)),
+                critical: true,
+            );
+        } catch (Throwable $e) {
+            return new HealthCheckResult(
+                component: 'PDF Renderer (Chromium)',
+                status: HealthCheckResult::STATUS_FAIL,
+                details: $e->getMessage(),
+                critical: true,
+            );
+        }
     }
 }

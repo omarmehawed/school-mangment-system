@@ -13,22 +13,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id
  * @property int $timetable_entry_id
- * @property int $teaching_assignment_id
  * @property int $teacher_profile_id
- * @property TeachingAssignmentRole $assignment_role
+ * @property int|null $teaching_assignment_id
+ * @property TeachingAssignmentRole $role
  */
 class TimetableEntryTeacher extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'timetable_entry_id', 'teaching_assignment_id', 'teacher_profile_id', 'assignment_role',
+        'timetable_entry_id',
+        'teacher_profile_id',
+        'teaching_assignment_id',
+        'role',
     ];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
-            'assignment_role' => TeachingAssignmentRole::class,
+            'role' => TeachingAssignmentRole::class,
         ];
     }
 
@@ -38,15 +41,15 @@ class TimetableEntryTeacher extends Model
         return $this->belongsTo(TimetableEntry::class, 'timetable_entry_id');
     }
 
-    /** @return BelongsTo<TeachingAssignment, $this> */
-    public function teachingAssignment(): BelongsTo
-    {
-        return $this->belongsTo(TeachingAssignment::class);
-    }
-
     /** @return BelongsTo<TeacherProfile, $this> */
     public function teacherProfile(): BelongsTo
     {
         return $this->belongsTo(TeacherProfile::class);
+    }
+
+    /** @return BelongsTo<TeachingAssignment, $this> */
+    public function teachingAssignment(): BelongsTo
+    {
+        return $this->belongsTo(TeachingAssignment::class);
     }
 }

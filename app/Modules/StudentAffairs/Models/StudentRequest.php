@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\StudentAffairs\Models;
 
+use App\Modules\Portals\Models\StudentRequestReply;
 use App\Modules\Staff\Models\StaffProfile;
 use App\Modules\StudentAffairs\Enums\RequestStatus;
 use App\Modules\Students\Models\Student;
@@ -88,5 +89,11 @@ class StudentRequest extends Model
     public function statusHistories(): HasMany
     {
         return $this->hasMany(StudentRequestStatusHistory::class)->orderByDesc('changed_at');
+    }
+
+    /** @return HasMany<StudentRequestReply, $this> */
+    public function replies(): HasMany
+    {
+        return $this->hasMany(StudentRequestReply::class)->orderBy('created_at');
     }
 }

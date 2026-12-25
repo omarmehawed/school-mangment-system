@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Modules\Attendance\Services\SidebarBadgeService;
 use App\Modules\SchoolSetup\Models\SchoolProfile;
 use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Enums\Locale;
@@ -88,6 +89,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'sidebarBadges' => app(SidebarBadgeService::class)->forUser($user),
         ];
     }
 }

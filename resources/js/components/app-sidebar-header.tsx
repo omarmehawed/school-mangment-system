@@ -3,6 +3,7 @@ import { Calendar, Lock, RotateCcw } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { NotificationDropdown } from '@/components/feedback/notification-dropdown';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { GlobalSearchTrigger } from '@/components/shared/global-search-modal';
 import { ThemeToggle } from '@/components/shared/theme-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ export function AppSidebarHeader({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                    <GlobalSearchTrigger />
                     {yearCtx?.selected && !yearCtx.is_viewing_different && (
                         <Badge variant="outline" className="hidden gap-1.5 font-normal sm:inline-flex">
                             <Calendar className="h-3.5 w-3.5 text-muted-foreground" />

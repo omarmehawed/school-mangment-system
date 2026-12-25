@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $name_en
  * @property string $name_ar
  * @property string $weight
+ * @property string|null $min_score_threshold
+ * @property bool $is_required
  * @property int $sort_order
  */
 class GradingComponent extends Model
@@ -25,6 +27,8 @@ class GradingComponent extends Model
         'name_en',
         'name_ar',
         'weight',
+        'min_score_threshold',
+        'is_required',
         'sort_order',
     ];
 
@@ -35,6 +39,8 @@ class GradingComponent extends Model
     {
         return [
             'weight' => 'decimal:2',
+            'min_score_threshold' => 'decimal:2',
+            'is_required' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

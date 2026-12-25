@@ -12,6 +12,7 @@ use App\Modules\StudentAffairs\Models\ParentMeeting;
 use App\Modules\StudentAffairs\Models\ParentSummons;
 use App\Modules\StudentAffairs\Models\StudentRequest;
 use App\Modules\Students\Models\Student;
+use App\Support\Exports\XlsxExporter;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -74,9 +75,9 @@ final class StudentAffairsReportController extends Controller
             foreach ($rows as $s) {
                 $student = $s->student;
                 fputcsv($out, [
-                    $s->summons_number,
-                    $student !== null ? $student->student_number : '',
-                    $student !== null ? $student->fullName('en') : '',
+                    XlsxExporter::neutralizeFormula((string) $s->summons_number),
+                    XlsxExporter::neutralizeFormula((string) ($student !== null ? $student->student_number : '')),
+                    XlsxExporter::neutralizeFormula((string) ($student !== null ? $student->fullName('en') : '')),
                     $s->scheduled_date->toDateString(),
                     $s->summons_status->value,
                     $s->no_show_count,

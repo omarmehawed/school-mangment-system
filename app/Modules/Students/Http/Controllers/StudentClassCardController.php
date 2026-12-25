@@ -5,17 +5,24 @@ declare(strict_types=1);
 namespace App\Modules\Students\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\GenerateBatchClassCardsPdfJob;
+use App\Models\BatchPdfJob;
 use App\Modules\Academic\Models\SchoolClass;
 use App\Modules\SchoolSetup\Models\SchoolProfile;
 use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentEnrollment;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class StudentClassCardController extends Controller
 {
@@ -50,6 +57,97 @@ final class StudentClassCardController extends Controller
             'batchTitle' => $schoolClass->name_en.' / '.$schoolClass->name_ar,
             'school' => $this->schoolBrandingPayload(),
         ]);
+    }
+
+    public function pdfSingle(StudentEnrollment $enrollment): HttpResponse
+    {
+        /** @var Student $student */
+        $student = $enrollment->student()->firstOrFail();
+        $this->authorize('view', $student);
+        $enrollment->load(['student', 'gradeLevel', 'schoolClass', 'academicYear']);
+
+        return app(ChromiumPdfService::class)->downloadView(
+            'pdf.student-class-cards',
+            [
+                'title' => app()->getLocale() === 'ar' ? 'بطاقة الفصل الدراسي للطالب' : 'Student Class Card',
+                'enrollments' => collect([$enrollment]),
+            ],
+            "class-card-{$enrollment->enrollment_number}.pdf",
+        );
+    }
+
+    public function pdfBatchByClass(SchoolClass $schoolClass): HttpResponse
+    {
+        $enrollments = StudentEnrollment::query()
+            ->where('school_class_id', $schoolClass->id)
+            ->where('enrollment_status', EnrollmentStatus::Active->value)
+            ->with(['student', 'gradeLevel', 'schoolClass', 'academicYear'])
+            ->orderBy('enrollment_number')
+            ->get();
+
+        return app(ChromiumPdfService::class)->downloadView(
+            'pdf.student-class-cards',
+            [
+                'title' => (app()->getLocale() === 'ar' ? 'بطاقات الفصل: ' : 'Class Cards: ').(app()->getLocale() === 'ar' ? $schoolClass->name_ar : $schoolClass->name_en),
+                'enrollments' => $enrollments,
+            ],
+            "class-cards-{$schoolClass->code}.pdf",
+        );
+    }
+
+    public function queueBatchByClass(Request $request, SchoolClass $schoolClass): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $locale = app()->getLocale();
+        $batchJob = BatchPdfJob::query()->create([
+            'user_id' => $user->id,
+            'job_type' => 'class_cards',
+            'status' => 'pending',
+            'title' => ($locale === 'ar' ? 'بطاقات الفصل: ' : 'Class Cards: ')
+                .($locale === 'ar' ? $schoolClass->name_ar : $schoolClass->name_en),
+            'target_id' => $schoolClass->id,
+            'locale' => $locale,
+        ]);
+
+        GenerateBatchClassCardsPdfJob::dispatch($batchJob->id);
+
+        return redirect()->route('students.cards.batch-jobs.index')
+            ->with('success', __('Batch PDF generation queued.'));
+    }
+
+    public function batchJobsIndex(Request $request): Response
+    {
+        $user = $request->user();
+        $jobs = BatchPdfJob::query()
+            ->when($user !== null && ! $user->hasRole('School Administrator'), static fn ($q) => $q->where('user_id', $user->id))
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        return Inertia::render('students/batch-pdfs', [
+            'jobs' => $jobs,
+        ]);
+    }
+
+    public function downloadBatchJob(Request $request, BatchPdfJob $batchPdfJob): StreamedResponse
+    {
+        $user = $request->user();
+        if ($user === null || ($batchPdfJob->user_id !== $user->id && ! $user->hasRole('School Administrator'))) {
+            abort(403);
+        }
+
+        if ($batchPdfJob->status !== 'completed' || $batchPdfJob->disk_path === null || ! Storage::disk($batchPdfJob->disk)->exists($batchPdfJob->disk_path)) {
+            abort(404);
+        }
+
+        return Storage::disk($batchPdfJob->disk)->download(
+            $batchPdfJob->disk_path,
+            $batchPdfJob->filename ?? "batch-{$batchPdfJob->id}.pdf",
+        );
     }
 
     /**

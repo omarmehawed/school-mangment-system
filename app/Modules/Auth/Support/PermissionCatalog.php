@@ -7,6 +7,25 @@ namespace App\Modules\Auth\Support;
 final class PermissionCatalog
 {
     /**
+     * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
+     */
+    public const int CURRENT_VERSION = 17;
+
+    /**
+     * SHA-256 hash of sorted permission names for CURRENT_VERSION.
+     * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
+     */
+    public const string CURRENT_VERSION_HASH = '6404d672fd73e4d984453f4391aeb3a54343679c2234851e6730a57e63f39949';
+
+    public static function catalogHash(): string
+    {
+        $names = self::names();
+        sort($names);
+
+        return hash('sha256', implode("\n", $names));
+    }
+
+    /**
      * Centralized permission registry covering core and planned future modules.
      * Uses approved project terminology: subjects (not courses), homework (not assignments),
      * floor_supervision, parent_summons, student_class_cards.
@@ -243,41 +262,54 @@ final class PermissionCatalog
             self::item('teachers.update', 'teachers', 'Update Teachers', 'تعديل بيانات المعلمين'),
             self::item('teachers.assign', 'teachers', 'Assign Teacher Subjects', 'إسناد المواد للمعلمين'),
 
-            // Timetable & Classroom Scheduling (Phase 10)
-            self::item('timetable.view', 'timetable', 'View Timetable', 'عرض الجدول الدراسي'),
-            self::item('timetable.manage', 'timetable', 'Manage Timetable', 'إدارة الجدول الدراسي'),
-            self::item('timetable.publish', 'timetable', 'Publish Timetable', 'نشر الجدول الدراسي'),
-            self::item('timetable_templates.view', 'timetable', 'View Timetable Templates', 'عرض قوالب الجداول الدراسية'),
-            self::item('timetable_templates.create', 'timetable', 'Create Timetable Templates', 'إنشاء قوالب الجداول الدراسية'),
-            self::item('timetable_templates.update', 'timetable', 'Update Timetable Templates', 'تعديل قوالب الجداول الدراسية'),
-            self::item('timetable_templates.archive', 'timetable', 'Archive Timetable Templates', 'أرشفة قوالب الجداول الدراسية'),
-            self::item('timetable_periods.view', 'timetable', 'View Timetable Periods', 'عرض حصص وفسح الجدول'),
-            self::item('timetable_periods.manage', 'timetable', 'Manage Timetable Periods', 'إدارة حصص وفسح الجدول'),
-            self::item('class_subject_requirements.view', 'timetable', 'View Class Subject Requirements', 'عرض متطلبات المواد للفصول'),
-            self::item('class_subject_requirements.manage', 'timetable', 'Manage Class Subject Requirements', 'إدارة متطلبات المواد للفصول'),
-            self::item('teaching_assignments.manage', 'timetable', 'Manage Teaching Assignments & Workload', 'إدارة إسناد المعلمين والنصاب التدريسي'),
-            self::item('teaching_assignments.archive', 'timetable', 'Archive Teaching Assignments', 'أرشفة إسناد المعلمين'),
-            self::item('timetables.view', 'timetable', 'View Timetables & Versions', 'عرض الجداول والإصدارات'),
-            self::item('timetables.create', 'timetable', 'Create Draft Timetables', 'إنشاء مسودات الجداول'),
-            self::item('timetables.update', 'timetable', 'Edit Draft Timetables', 'تعديل مسودات الجداول'),
-            self::item('timetables.delete_draft', 'timetable', 'Delete Draft Timetables', 'حذف مسودات الجداول'),
-            self::item('timetables.validate', 'timetable', 'Validate Timetables', 'فحص تعارضات الجداول'),
-            self::item('timetables.generate', 'timetable', 'Generate Draft Timetables', 'الإنشاء المساعد للجداول'),
-            self::item('timetables.approve', 'timetable', 'Approve Timetables', 'اعتماد الجداول الدراسية'),
-            self::item('timetables.publish', 'timetable', 'Publish Timetables', 'نشر الجداول الدراسية'),
-            self::item('timetables.archive', 'timetable', 'Archive Timetables', 'أرشفة الجداول الدراسية'),
-            self::item('timetable_changes.view', 'timetable', 'View Timetable Change History & Exceptions', 'عرض سجل تعديلات واستثناءات الجدول'),
-            self::item('timetable_changes.manage', 'timetable', 'Manage Timetable Exceptions', 'إدارة الاستثناءات المؤقتة للجدول'),
-            self::item('timetable_changes.approve', 'timetable', 'Approve Timetable Exceptions', 'اعتماد الاستثناءات المؤقتة للجدول'),
-            self::item('timetable_reports.view', 'timetable', 'View Printable Timetable Reports', 'عرض تقارير وطباعة الجداول'),
-            self::item('timetable_reports.export', 'timetable', 'Export Timetable Reports', 'تصدير تقارير الجداول'),
+            // Timetable Management
+            self::item('timetable.view', 'timetable', 'View Personal / Class Timetable', 'عرض الجدول الدراسي الشخصي / الفصل'),
+            self::item('timetable_templates.view', 'timetable', 'View Basic Timings & Templates', 'عرض التوقيتات الأساسية والقوالب'),
+            self::item('timetable_templates.create', 'timetable', 'Create Timing Templates', 'إنشاء قوالب التوقيتات'),
+            self::item('timetable_templates.update', 'timetable', 'Update Timing Templates', 'تعديل قوالب التوقيتات'),
+            self::item('timetable_periods.manage', 'timetable', 'Manage Bell Periods & Breaks', 'إدارة الحصص والفسح'),
+            self::item('class_subject_requirements.manage', 'timetable', 'Manage Class Subject Loads', 'إدارة متطلبات المواد للفصول'),
+            self::item('teaching_assignments.manage', 'timetable', 'Manage Department Teacher Allocations', 'إدارة إسناد المعلمين والنصاب'),
+            self::item('timetables.view', 'timetable', 'View Timetable Management Workspace', 'عرض مساحة إدارة الجداول الدراسية'),
+            self::item('timetables.create', 'timetable', 'Create & Clone Timetable Versions', 'إنشاء ونسخ إصدارات الجداول'),
+            self::item('timetables.update', 'timetable', 'Edit Draft Timetable Entries', 'تعديل حصص مسودة الجدول'),
+            self::item('timetables.delete_draft', 'timetable', 'Delete Draft Timetable Versions', 'حذف مسودات الجداول'),
+            self::item('timetables.validate', 'timetable', 'Validate Timetable Completeness & Conflicts', 'فحص اكتمال وتعارضات الجدول'),
+            self::item('timetables.generate', 'timetable', 'Run Assisted Draft Generator', 'تشغيل الإنشاء المساعد للجدول'),
+            self::item('timetables.approve', 'timetable', 'Approve Timetable Versions', 'اعتماد إصدارات الجداول'),
+            self::item('timetables.publish', 'timetable', 'Publish Complete Timetables', 'نشر الجداول الدراسية المكتملة'),
+            self::item('timetables.override_department', 'timetable', 'Supervisory Override Across Departments', 'صلاحية الإشراف والتعديل عبر جميع الأقسام'),
+            self::item('timetable_changes.view', 'timetable', 'View Timetable Change History & Requests', 'عرض سجل التعديلات وطلبات التغيير'),
+            self::item('timetable_changes.manage', 'timetable', 'Manage Temporary Schedule Exceptions', 'إدارة الاستثناءات المؤقتة للجدول'),
+            self::item('timetable_changes.approve', 'timetable', 'Approve Temporary Schedule Exceptions', 'اعتماد الاستثناءات المؤقتة للجدول'),
             self::item('timetable_settings.manage', 'timetable', 'Manage Timetable Policy Settings', 'إدارة سياسات الجدول الدراسي'),
 
-            // Attendance
+            // Attendance & Floor Supervision (Phase 11 + Addendum v2)
             self::item('attendance.view', 'attendance', 'View Attendance', 'عرض الحضور والغياب'),
             self::item('attendance.record', 'attendance', 'Record Attendance', 'تسجيل الحضور والغياب'),
             self::item('attendance.submit', 'attendance', 'Submit Attendance', 'اعتماد رفع الحضور'),
             self::item('attendance.approve', 'attendance', 'Approve Attendance', 'الموافقة على الحضور'),
+            self::item('attendance.lock', 'attendance', 'Lock Attendance Sessions', 'إغلاق جلسات الحضور'),
+            self::item('attendance.reopen', 'attendance', 'Reopen Locked Attendance Sessions', 'إعادة فتح جلسات الحضور المغلقة'),
+            self::item('attendance.override_calendar', 'attendance', 'Override Non-Working Day / Holiday Lock', 'تجاوز حظر أيام الإجازات والعطلات'),
+            self::item('attendance.day_close', 'attendance', 'Close Attendance Day for Branch', 'إغلاق يوم الحضور للفرع'),
+            self::item('attendance.followups.manage', 'attendance', 'Manage Attendance Follow-Up Tasks', 'إدارة مهام متابعة الغياب'),
+            self::item('attendance.corrections.request', 'attendance', 'Request Attendance Correction', 'طلب تصحيح حضور'),
+            self::item('attendance.corrections.approve', 'attendance', 'Approve Attendance Corrections', 'اعتماد تصحيحات الحضور'),
+            self::item('attendance.excuses.submit_for_student', 'attendance', 'Submit Excuse for Student', 'تقديم عذر غياب لطالب'),
+            self::item('attendance.excuses.review', 'attendance', 'Review Attendance Excuses', 'مراجعة أعذار الغياب'),
+            self::item('attendance.early_departure.request', 'attendance', 'Request Early Departure', 'طلب استئذان مبكر'),
+            self::item('attendance.early_departure.approve', 'attendance', 'Approve Early Departure', 'اعتماد الاستئذان المبكر'),
+            self::item('attendance.early_departure.record_exit', 'attendance', 'Record Student Physical Exit', 'تسجيل خروج الطالب الفعلي'),
+            self::item('attendance.early_departure.override_pickup', 'attendance', 'Override Unauthorized Pickup with Reason', 'تجاوز التحقق من المفوض بالاستلام مع سبب'),
+            self::item('attendance.pickups.manage', 'attendance', 'Manage Authorized Pickups', 'إدارة المفوضين باستلام الطالب'),
+            self::item('attendance.reports.view', 'attendance', 'View Attendance Reports', 'عرض تقارير الحضور'),
+            self::item('attendance.reports.export', 'attendance', 'Export Attendance Reports', 'تصدير تقارير الحضور'),
+            self::item('floor_supervisors.supervise', 'attendance', 'Start & Hand Over Floor Supervision', 'بدء وتسليم إشراف الفصل'),
+            self::item('floor_supervisors.handover', 'attendance', 'Hand Over Attendance Register', 'تسليم كشف الحضور'),
+            self::item('attendance.handovers.receive', 'attendance', 'Receive / Return Attendance Handovers', 'استلام وإرجاع كشوف الحضور'),
+            self::item('guardian_attendance.access', 'attendance', 'Guardian Attendance Portal Access', 'دخول ولي الأمر لمتابعة الحضور'),
+            self::item('global_search.use', 'core', 'Use Header Global Search', 'استخدام البحث السريع العام'),
 
             // Floor Supervision
             self::item('floor_supervision.view', 'floor_supervision', 'View Floor Supervision', 'عرض إشراف الأدوار'),
@@ -290,25 +322,99 @@ final class PermissionCatalog
             self::item('lms.lessons.publish', 'lms', 'Publish Lessons', 'نشر الدروس'),
 
             // Homework
-            self::item('homework.view', 'homework', 'View Homework', 'عرض الواجبات المنزلية'),
-            self::item('homework.create', 'homework', 'Create Homework', 'إنشاء الواجبات المنزلية'),
-            self::item('homework.publish', 'homework', 'Publish Homework', 'نشر الواجبات المنزلية'),
-            self::item('homework.submit', 'homework', 'Submit Homework', 'تسليم الواجبات المنزلية'),
-            self::item('homework.grade', 'homework', 'Grade Homework', 'تصحيح الواجبات المنزلية'),
+            // Homework & Learning Management (Phase 12A)
+            self::item('homework.view', 'learning', 'View Homework', 'عرض الواجبات المنزلية'),
+            self::item('homework.create', 'learning', 'Create Homework', 'إنشاء الواجبات المنزلية'),
+            self::item('homework.update', 'learning', 'Update Homework', 'تعديل الواجبات المنزلية'),
+            self::item('homework.publish', 'learning', 'Publish Homework', 'نشر الواجبات المنزلية'),
+            self::item('homework.close', 'learning', 'Close Homework', 'إغلاق الواجبات المنزلية'),
+            self::item('homework.archive', 'learning', 'Archive Homework', 'أرشفة الواجبات المنزلية'),
+            self::item('homework.submit', 'learning', 'Submit Homework', 'تسليم الواجبات المنزلية'),
+            self::item('homework.grade', 'learning', 'Grade Homework', 'تصحيح الواجبات المنزلية'),
+            self::item('homework.assign_multiple_classes', 'learning', 'Assign Homework to Multiple Classes', 'إسناد الواجب لعدة فصول'),
+            self::item('homework.mark_completion', 'learning', 'Mark Book Homework Completion', 'رصد إنجاز واجبات الكتاب'),
+            self::item('homework_submissions.view', 'learning', 'View Homework Submissions', 'عرض تسليمات الواجبات'),
+            self::item('homework_submissions.review', 'learning', 'Review Homework Submissions', 'مراجعة تسليمات الواجبات'),
+            self::item('homework_submissions.grade', 'learning', 'Grade Homework Submissions', 'تصحيح تسليمات الواجبات'),
+            self::item('homework_submissions.return', 'learning', 'Return Homework Submissions', 'إعادة تسليمات الواجبات للتعديل'),
+            self::item('homework_submissions.release', 'learning', 'Release Homework Grades', 'إعلان درجات وملاحظات الواجبات'),
+            self::item('homework_submissions.export', 'learning', 'Export Homework Submissions', 'تصدير تسليمات الواجبات'),
+            self::item('learning_spaces.view', 'learning', 'View Learning Spaces', 'عرض مساحات التعلم'),
+            self::item('learning_spaces.manage', 'learning', 'Manage Learning Spaces', 'إدارة مساحات التعلم'),
+            self::item('learning_spaces.sync', 'learning', 'Sync Learning Spaces', 'مزامنة مساحات التعلم'),
+            self::item('learning_spaces.copy_content', 'learning', 'Copy Learning Content', 'نسخ المحتوى التعليمي'),
+            self::item('learning_content.author', 'learning', 'Author Shared Learning Content', 'تأليف المحتوى التعليمي المشترك'),
+            self::item('learning_content.author_all', 'learning', 'Author All Learning Content', 'تأليف جميع المحتوى التعليمي'),
+            self::item('learning_content.copy_year', 'learning', 'Copy Content to New Academic Year', 'نسخ المحتوى لعام دراسي جديد'),
+            self::item('learning_units.manage', 'learning', 'Manage Learning Units', 'إدارة الوحدات التعليمية'),
+            self::item('learning_lessons.view', 'learning', 'View Learning Lessons', 'عرض الدروس'),
+            self::item('learning_lessons.manage', 'learning', 'Manage Learning Lessons', 'إدارة الدروس'),
+            self::item('learning_lessons.publish', 'learning', 'Publish Learning Lessons', 'نشر الدروس للفصول'),
+            self::item('learning_resources.view', 'learning', 'View Learning Resources', 'عرض مكتبة الموارد'),
+            self::item('learning_resources.upload', 'learning', 'Upload Learning Resources', 'رفع الموارد التعليمية'),
+            self::item('learning_resources.manage', 'learning', 'Manage Learning Resources', 'إدارة الموارد التعليمية'),
+            self::item('learning_resources.download', 'learning', 'Download Learning Resources', 'تنزيل الموارد التعليمية'),
+            self::item('questions.view', 'learning', 'View Shared Questions', 'عرض الأسئلة المشتركة'),
+            self::item('questions.manage', 'learning', 'Manage Shared Questions', 'إدارة الأسئلة المشتركة'),
+            self::item('learning_progress.view', 'learning', 'View Learning Progress', 'عرض التقدم التعليمي'),
+            self::item('learning_progress.view_class', 'learning', 'View Class Learning Progress', 'عرض تقدم الفصل التعليمي'),
+            self::item('learning_progress.view_student', 'learning', 'View Student Learning Progress', 'عرض تقدم الطالب التعليمي'),
+            self::item('learning_reports.view', 'learning', 'View Learning Reports', 'عرض تقارير التعلم'),
+            self::item('learning_reports.export', 'learning', 'Export Learning Reports', 'تصدير تقارير التعلم'),
+            self::item('learning_student.access', 'learning', 'Access Student Learning Portal', 'الوصول لبوابة التعلم للطالب'),
+            self::item('guardian_learning.access', 'learning', 'Access Guardian Learning View', 'عرض التعلم لولي الأمر'),
 
-            // Examinations
+            // Examinations (Phase 13)
             self::item('examinations.view', 'examinations', 'View Examinations', 'عرض الامتحانات'),
             self::item('examinations.create', 'examinations', 'Create Examinations', 'إنشاء الامتحانات'),
-            self::item('examinations.publish', 'examinations', 'Publish Examinations', 'نشر الامتحانات'),
             self::item('examinations.manage', 'examinations', 'Manage Examinations', 'إدارة الامتحانات'),
+            self::item('examinations.bank.view', 'examinations', 'View Exam Question Bank', 'عرض بنك أسئلة الامتحانات'),
+            self::item('examinations.bank.manage', 'examinations', 'Manage Exam Question Bank', 'إدارة بنك أسئلة الامتحانات'),
+            self::item('examinations.papers.manage', 'examinations', 'Manage Exam Papers', 'إدارة أوراق الامتحانات'),
+            self::item('examinations.papers.approve', 'examinations', 'Approve Exam Papers', 'اعتماد أوراق الامتحانات'),
+            self::item('examinations.committees.manage', 'examinations', 'Manage Exam Committees & Seating', 'إدارة لجان الامتحانات وتوزيع المقاعد'),
+            self::item('examinations.invigilate', 'examinations', 'Invigilate Examinations', 'المراقبة في الامتحانات'),
+            self::item('examinations.grading.grade', 'examinations', 'Grade Examinations', 'تصحيح الامتحانات'),
+            self::item('examinations.grading.moderate', 'examinations', 'Moderate Examination Grades', 'مراجعة واعتماد درجات الامتحانات'),
+            self::item('examinations.publish', 'examinations', 'Publish Examinations & Results', 'نشر الامتحانات والنتائج'),
+            self::item('examinations.incidents.manage', 'examinations', 'Manage Examination Incidents', 'إدارة مخالفات وحوادث الامتحانات'),
+            self::item('examinations.reports.view', 'examinations', 'View Examination Reports', 'عرض تقارير الامتحانات'),
+            self::item('examinations.reports.export', 'examinations', 'Export Examination Reports', 'تصدير تقارير الامتحانات'),
+            self::item('examinations.online.take', 'examinations', 'Take Online Examinations', 'أداء الامتحانات الإلكترونية'),
+            self::item('examinations.online.monitor', 'examinations', 'Monitor Online Examinations', 'مراقبة الامتحانات الإلكترونية'),
+            self::item('examinations.accommodations.manage', 'examinations', 'Manage Exam Accommodations', 'إدارة التسهيلات والوقت الإضافي للامتحانات'),
 
-            // Grades & Results
+            // Grades & Results (Stage 14)
             self::item('grades.view', 'grades', 'View Grades', 'عرض الدرجات'),
             self::item('grades.record', 'grades', 'Record Grades', 'رصد الدرجات'),
             self::item('grades.approve', 'grades', 'Approve Grades', 'اعتماد الدرجات'),
             self::item('results.view', 'results', 'View Results', 'عرض النتائج'),
+            self::item('results.scores.enter', 'results', 'Enter Assessment Scores', 'إدخال درجات التقييم'),
+            self::item('results.scores.approve', 'results', 'Approve Assessment Scores', 'اعتماد درجات التقييم'),
+            self::item('results.calculate', 'results', 'Calculate Results', 'احتساب النتائج'),
+            self::item('results.moderate', 'results', 'Moderate Results', 'مراجعة النتائج'),
             self::item('results.publish', 'results', 'Publish Results', 'نشر النتائج'),
             self::item('results.export', 'results', 'Export Results', 'تصدير النتائج'),
+            self::item('promotion.manage', 'results', 'Manage Student Promotion', 'إدارة ترقية الطلاب'),
+            self::item('promotion.override', 'results', 'Override Promotion Decisions', 'تجاوز قرارات الترقية'),
+            self::item('promotion.execute', 'results', 'Execute Student Promotion', 'تنفيذ ترقية الطلاب'),
+            self::item('report_cards.manage', 'results', 'Manage Report Card Templates', 'إدارة قوالب الشهادات'),
+            self::item('report_cards.issue', 'results', 'Issue Academic Documents & Report Cards', 'إصدار الشهادات والمستندات الأكاديمية'),
+            self::item('appeals.submit', 'results', 'Submit Grade Appeals', 'تقديم تظلمات الدرجات'),
+            self::item('appeals.review', 'results', 'Review Grade Appeals', 'مراجعة تظلمات الدرجات'),
+
+            // Student & Parent Portals (Stage 15)
+            self::item('portal.student.access', 'portals', 'Access Student Portal', 'الدخول إلى بوابة الطالب'),
+            self::item('portal.parent.access', 'portals', 'Access Parent Portal', 'الدخول إلى بوابة ولي الأمر'),
+            self::item('portal.requests.create', 'portals', 'Create Portal Requests', 'إنشاء طلبات عبر البوابة'),
+            self::item('portal.guardian_access.manage', 'portals', 'Manage Guardian Portal Access', 'إدارة صلاحية دخول ولي الأمر للبوابة'),
+
+            // Teacher Portal (Stage 17)
+            self::item('teacher_portal.access', 'teacher_portal', 'Access Teacher Portal', 'الدخول إلى بوابة المعلم'),
+            self::item('teacher_portal.notes.manage', 'teacher_portal', 'Manage Teacher Student Notes', 'إدارة ملاحظات المعلم للطلاب'),
+            self::item('teacher_portal.referrals.create', 'teacher_portal', 'Create Student Affairs Referrals', 'إنشاء إحالات لشؤون الطلاب'),
+            self::item('teacher_portal.requests.create', 'teacher_portal', 'Create Teacher Portal Requests', 'إنشاء طلبات عبر بوابة المعلم'),
+            self::item('teacher_portal.requests.review', 'teacher_portal', 'Review Teacher Portal Requests', 'مراجعة طلبات بوابة المعلم'),
 
             // Parent Summons
             self::item('parent_summons.view', 'parent_summons', 'View Parent Summons', 'عرض استدعاءات أولياء الأمور'),
@@ -321,6 +427,21 @@ final class PermissionCatalog
             self::item('finance.create_payment', 'finance', 'Record Payments', 'تسجيل المدفوعات'),
             self::item('finance.refund', 'finance', 'Process Refunds', 'تنفيذ الاسترداد المالي'),
             self::item('finance.export', 'finance', 'Export Financial Reports', 'تصدير التقارير المالية'),
+            self::item('finance.dashboard.view', 'finance', 'View Finance Dashboard', 'عرض لوحة الإدارة المالية'),
+            self::item('finance.catalog.manage', 'finance', 'Manage Fee Catalog & Structures', 'إدارة دليل وهياكل الرسوم'),
+            self::item('finance.charges.manage', 'finance', 'Manage Student Charges', 'إدارة المستحقات المالية للطلاب'),
+            self::item('finance.invoices.view', 'finance', 'View Financial Invoices', 'عرض الفواتير المالية'),
+            self::item('finance.invoices.manage', 'finance', 'Manage Financial Invoices', 'إدارة الفواتير المالية'),
+            self::item('finance.installments.manage', 'finance', 'Manage Installment Plans & Schedules', 'إدارة خطط وجداول الأقساط'),
+            self::item('finance.discounts.approve', 'finance', 'Approve Discounts & Waivers', 'اعتماد الخصومات والإعفاءات'),
+            self::item('finance.payments.record', 'finance', 'Record Student Payments', 'تسجيل مدفوعات الطلاب'),
+            self::item('finance.payments.verify', 'finance', 'Verify Recorded Payments', 'مراجعة وتوثيق المدفوعات'),
+            self::item('finance.refunds.request', 'finance', 'Request Payment Refunds', 'طلب استرداد المدفوعات'),
+            self::item('finance.refunds.approve', 'finance', 'Approve Payment Refunds', 'اعتماد استرداد المدفوعات'),
+            self::item('finance.reconciliation.view', 'finance', 'View Financial Reconciliation', 'عرض التسويات المالية'),
+            self::item('finance.reports.view', 'finance', 'View Financial Reports', 'عرض التقارير المالية'),
+            self::item('finance.reports.export', 'finance', 'Export Financial Reports', 'تصدير التقارير المالية'),
+            self::item('finance.settings.manage', 'finance', 'Manage Finance Settings', 'إدارة إعدادات الإدارة المالية'),
             self::item('installments.view', 'installments', 'View Installments', 'عرض الأقساط'),
             self::item('installments.create', 'installments', 'Create Installments', 'إنشاء خطط الأقساط'),
             self::item('installments.manage', 'installments', 'Manage Installments', 'إدارة الأقساط'),

@@ -265,6 +265,22 @@ export default function AcademicClassesPage({
     return (
         <>
             <Head title={t('academic.classes.title')} />
+            <div className="mb-4 inline-flex items-center gap-1 rounded-xl border bg-muted/40 p-1">
+                <Link
+                    href="/academic/classes"
+                    className="inline-flex items-center gap-2 rounded-lg bg-background px-3.5 py-1.5 text-sm font-medium text-foreground shadow-xs"
+                >
+                    <Users className="size-4" />
+                    {t('navigation.academic_classes')}
+                </Link>
+                <Link
+                    href="/academic/classrooms"
+                    className="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"
+                >
+                    <DoorOpen className="size-4" />
+                    {t('navigation.classrooms')}
+                </Link>
+            </div>
             <PageHeader
                 title={t('academic.classes.title')}
                 description={t('academic.classes.description')}

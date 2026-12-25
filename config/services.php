@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'pdf' => [
+        'chromium_binary' => env('PDF_CHROMIUM_BINARY', ''),
+    ],
+
 ];

@@ -32,10 +32,19 @@ class ClassSubjectRequirement extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'school_class_id', 'subject_offering_id', 'weekly_periods_required',
-        'max_periods_per_day', 'preferred_days', 'consecutive_periods_preferred',
-        'minimum_separation_days', 'required_classroom_type', 'required_facilities',
-        'requires_physical_classroom', 'delivery_mode', 'status', 'notes',
+        'school_class_id',
+        'subject_offering_id',
+        'weekly_periods_required',
+        'max_periods_per_day',
+        'preferred_days',
+        'consecutive_periods_preferred',
+        'minimum_separation_days',
+        'required_classroom_type',
+        'required_facilities',
+        'requires_physical_classroom',
+        'delivery_mode',
+        'status',
+        'notes',
     ];
 
     /** @return array<string, string> */

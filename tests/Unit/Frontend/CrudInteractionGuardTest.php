@@ -104,11 +104,15 @@ test('migrated resource list pages use FormDialog instead of inline forms', func
         'resources/js/pages/student-affairs/transfer-cases.tsx',
         'resources/js/pages/student-affairs/withdrawal-cases.tsx',
         'resources/js/pages/student-affairs/follow-ups.tsx',
-        'resources/js/pages/timetable/templates.tsx',
-        'resources/js/pages/timetable/requirements.tsx',
-        'resources/js/pages/timetable/assignments.tsx',
-        'resources/js/pages/timetable/versions.tsx',
-        'resources/js/pages/timetable/exceptions.tsx',
+        'resources/js/pages/timetable/basic-timings.tsx',
+        'resources/js/pages/timetable/class-planning.tsx',
+        'resources/js/pages/timetable/builder.tsx',
+        'resources/js/pages/timetable/publishing.tsx',
+        'resources/js/pages/timetable/history.tsx',
+        'resources/js/pages/attendance/index.tsx',
+        'resources/js/pages/guardian/attendance.tsx',
+        'resources/js/pages/learning/index.tsx',
+        'resources/js/pages/learning/space-show.tsx',
     ];
 
     $violations = [];

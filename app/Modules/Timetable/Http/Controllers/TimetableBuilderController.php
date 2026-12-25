@@ -5,387 +5,361 @@ declare(strict_types=1);
 namespace App\Modules\Timetable\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\Academic\Models\Classroom;
+use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
-use App\Modules\SchoolSetup\Models\SchoolSchedule;
+use App\Modules\Academic\Models\Subject;
 use App\Modules\Staff\Models\TeachingAssignment;
-use App\Modules\Timetable\Models\ClassSubjectRequirement;
+use App\Modules\Timetable\Enums\ChangeRequestStatus;
+use App\Modules\Timetable\Enums\ConflictSeverity;
+use App\Modules\Timetable\Enums\DeliveryMode;
+use App\Modules\Timetable\Enums\EntryType;
 use App\Modules\Timetable\Models\TimetableChangeLog;
+use App\Modules\Timetable\Models\TimetableChangeRequest;
 use App\Modules\Timetable\Models\TimetableEntry;
 use App\Modules\Timetable\Models\TimetableEntryTeacher;
+use App\Modules\Timetable\Models\TimetableTemplatePeriod;
 use App\Modules\Timetable\Models\TimetableVersion;
+use App\Modules\Timetable\Services\DepartmentOwnershipService;
 use App\Modules\Timetable\Services\TimetableConflictDetector;
-use App\Modules\Timetable\Services\TimetableValidationService;
+use App\Modules\Timetable\Services\TimetableGeneratorService;
+use App\Modules\Timetable\Services\TimetableQueryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 final class TimetableBuilderController extends Controller
 {
     public function __construct(
-        private readonly TimetableConflictDetector $detector,
-        private readonly TimetableValidationService $validator,
+        private readonly DepartmentOwnershipService $ownership,
+        private readonly TimetableConflictDetector $conflictDetector,
+        private readonly TimetableQueryService $queryService,
+        private readonly TimetableGeneratorService $generator,
     ) {}
 
     public function index(Request $request): Response
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        $user = $request->user();
+        $isSupervisory = $user ? $this->ownership->isSupervisoryAdmin($user) : false;
+        $managedDeptIds = $user ? $this->ownership->managedDepartmentIds($user) : [];
 
         $versions = TimetableVersion::query()
-            ->visibleTo($actor)
-            ->with(['branch:id,name_en,name_ar', 'academicYear:id,name_en,name_ar', 'template:id,name_en,name_ar,code'])
+            ->with(['branch:id,name_en,name_ar', 'academicYear:id,name_en,name_ar', 'academicTerm:id,name_en,name_ar', 'template:id,name_en,name_ar'])
             ->orderByDesc('id')
             ->get();
 
-        $firstVersion = $versions->first();
-        $selectedVersionId = $request->integer('version_id') ?: ($firstVersion !== null ? $firstVersion->id : 0);
-        $selectedVersion = $versions->firstWhere('id', $selectedVersionId);
+        $selectedVersionId = $request->integer('version_id') ?: ($versions->first()?->id ?? 0);
+        $version = $versions->firstWhere('id', $selectedVersionId);
 
-        $classes = $selectedVersion !== null
+        $gradeLevels = GradeLevel::query()
+            ->where('status', 'active')
+            ->orderBy('display_order')
+            ->get(['id', 'name_en', 'name_ar', 'code']);
+
+        $classes = $version
             ? SchoolClass::query()
-                ->where('branch_id', $selectedVersion->branch_id)
-                ->where('academic_year_id', $selectedVersion->academic_year_id)
+                ->with(['gradeLevel:id,name_en,name_ar,display_order', 'classroom:id,name,code'])
+                ->where('branch_id', $version->branch_id)
+                ->where('academic_year_id', $version->academic_year_id)
+                ->where('status', RecordStatus::Active->value)
+                ->orderBy('grade_level_id')
                 ->orderBy('name_en')
-                ->get(['id', 'name_en', 'name_ar', 'code', 'capacity'])
+                ->get()
             : collect();
 
-        $firstClass = $classes->first();
-        $selectedClassId = $request->integer('class_id') ?: ($firstClass !== null ? $firstClass->id : 0);
+        $selectedGradeId = $request->integer('grade_level_id') ?: ($classes->first()?->grade_level_id ?? null);
+        $gradeClasses = $selectedGradeId ? $classes->where('grade_level_id', $selectedGradeId)->values() : $classes;
+        $selectedClassId = $request->integer('school_class_id') ?: ($gradeClasses->first()?->id ?? ($classes->first()?->id ?? 0));
+        $selectedClass = $classes->firstWhere('id', $selectedClassId);
 
-        $periods = $selectedVersion !== null && $selectedVersion->template !== null
-            ? $selectedVersion->template->periods()->where('status', 'active')->get()
-            : collect();
-
-        $schedule = $selectedVersion !== null
-            ? (SchoolSchedule::query()->where('branch_id', $selectedVersion->branch_id)->first()
-                ?? SchoolSchedule::query()->whereNull('branch_id')->first())
+        $scheduleData = ($version && $selectedClass)
+            ? $this->queryService->forClass($version, $selectedClass->id)
             : null;
 
-        $entries = ($selectedVersion !== null && $selectedClassId > 0)
-            ? $selectedVersion->entries()
-                ->where('school_class_id', $selectedClassId)
-                ->with([
-                    'period',
-                    'requirement.subjectOffering.subject:id,name_en,name_ar,code',
-                    'classroom:id,name,code,room_type,capacity',
-                    'entryTeachers.teacherProfile.staffProfile:id,first_name_en,last_name_en,first_name_ar,last_name_ar',
-                ])
-                ->get()
-            : collect();
+        // Subjects & pre-allocated teachers for the selected class
+        $subjects = Subject::query()
+            ->with('academicDepartment:id,name_en,name_ar')
+            ->where('status', 'active')
+            ->orderBy('name_en')
+            ->get(['id', 'name_en', 'name_ar', 'code', 'academic_department_id', 'display_color']);
 
-        $requirements = $selectedClassId > 0
-            ? ClassSubjectRequirement::query()
-                ->where('school_class_id', $selectedClassId)
-                ->where('status', 'active')
-                ->with(['subjectOffering.subject:id,name_en,name_ar,code'])
-                ->get()
-            : collect();
-
-        $assignments = ($selectedVersion !== null && $selectedClassId > 0)
+        $classAssignments = ($version && $selectedClass)
             ? TeachingAssignment::query()
-                ->where('school_class_id', $selectedClassId)
-                ->where('academic_year_id', $selectedVersion->academic_year_id)
+                ->with(['teacherProfile.staffProfile', 'subject:id,name_en,name_ar,academic_department_id'])
+                ->where('school_class_id', $selectedClass->id)
+                ->where('academic_year_id', $version->academic_year_id)
                 ->where('is_active', true)
-                ->where('status', 'active')
-                ->with(['teacherProfile.staffProfile:id,first_name_en,last_name_en,first_name_ar,last_name_ar'])
                 ->get()
+                ->map(fn (TeachingAssignment $a): array => [
+                    'id' => $a->id,
+                    'teacher_profile_id' => $a->teacher_profile_id,
+                    'teacher_name_en' => $a->teacherProfile?->staffProfile?->full_name_en ?? '',
+                    'teacher_name_ar' => $a->teacherProfile?->staffProfile?->full_name_ar ?? '',
+                    'subject_id' => $a->subject_id,
+                    'role' => $a->assignment_role?->value ?? 'primary',
+                    'weekly_periods' => $a->weekly_periods,
+                ])
+                ->values()
             : collect();
 
-        $classrooms = $selectedVersion !== null
-            ? Classroom::query()->where('branch_id', $selectedVersion->branch_id)->where('status', RecordStatus::Active)->orderBy('name')->get(['id', 'name', 'code', 'room_type', 'capacity'])
+        $classrooms = $version
+            ? Classroom::query()
+                ->where('branch_id', $version->branch_id)
+                ->where('status', 'active')
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'room_type', 'capacity', 'building', 'floor'])
             : collect();
-
-        $scheduledByReq = [];
-        foreach ($entries as $entry) {
-            $scheduledByReq[$entry->class_subject_requirement_id] = ($scheduledByReq[$entry->class_subject_requirement_id] ?? 0) + 1;
-        }
-
-        $requirementProgress = $requirements->map(static function (ClassSubjectRequirement $req) use ($scheduledByReq): array {
-            $scheduled = $scheduledByReq[$req->id] ?? 0;
-
-            return [
-                'requirement_id' => $req->id,
-                'subject_name_en' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_en : '',
-                'subject_name_ar' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_ar : '',
-                'required' => $req->weekly_periods_required,
-                'scheduled' => $scheduled,
-                'remaining' => max(0, $req->weekly_periods_required - $scheduled),
-            ];
-        })->values()->all();
 
         return Inertia::render('timetable/builder', [
             'versions' => $versions,
-            'selectedVersion' => $selectedVersion,
-            'classes' => $classes,
-            'selectedClassId' => $selectedClassId > 0 ? $selectedClassId : null,
-            'workingDays' => $schedule !== null ? $schedule->working_days : [0, 1, 2, 3, 4],
-            'periods' => $periods,
-            'entries' => $entries,
-            'requirements' => $requirements,
-            'requirementProgress' => $requirementProgress,
-            'assignments' => $assignments,
+            'selectedVersion' => $version,
+            'gradeLevels' => $gradeLevels,
+            'classes' => $classes->values(),
+            'selectedGradeId' => $selectedGradeId,
+            'selectedClass' => $selectedClass,
+            'schedule' => $scheduleData,
+            'subjects' => $subjects,
+            'classAssignments' => $classAssignments,
             'classrooms' => $classrooms,
-            'validationSummary' => $selectedVersion !== null ? $this->validator->validateVersion($selectedVersion) : null,
+            'entryTypes' => array_map(static fn (EntryType $t): string => $t->value, EntryType::cases()),
+            'deliveryModes' => array_map(static fn (DeliveryMode $m): string => $m->value, DeliveryMode::cases()),
+            'ownership' => [
+                'is_supervisory' => $isSupervisory,
+                'managed_department_ids' => $managedDeptIds,
+            ],
         ]);
     }
 
-    /**
-     * Real-time slot availability check for the Interactive Builder.
-     * Evaluates each class subject requirement's assigned teachers and branch classrooms
-     * against TimetableConflictDetector for a specific (day_of_week, period_id) cell.
-     */
-    public function slotAvailability(Request $request, TimetableVersion $version): JsonResponse
+    public function availableClassrooms(Request $request, TimetableVersion $version): JsonResponse
     {
         $validated = $request->validate([
-            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
             'day_of_week' => ['required', 'integer', 'min:0', 'max:6'],
-            'timetable_template_period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
+            'period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
+            'ignore_entry_id' => ['nullable', 'integer'],
         ]);
 
-        $classId = (int) $validated['school_class_id'];
-        $dayOfWeek = (int) $validated['day_of_week'];
-        $periodId = (int) $validated['timetable_template_period_id'];
-
-        $scheduledCounts = TimetableEntry::query()
-            ->where('timetable_version_id', $version->id)
-            ->where('school_class_id', $classId)
-            ->selectRaw('class_subject_requirement_id, COUNT(*) as cnt')
-            ->groupBy('class_subject_requirement_id')
-            ->pluck('cnt', 'class_subject_requirement_id')
-            ->all();
-
-        $requirements = ClassSubjectRequirement::query()
-            ->where('school_class_id', $classId)
-            ->where('status', 'active')
-            ->with([
-                'subjectOffering.subject:id,name_en,name_ar,code',
-                'teachingAssignments' => static fn ($q) => $q->where('is_active', true)->where('status', 'active')->with('teacherProfile.staffProfile:id,first_name_en,last_name_en,first_name_ar,last_name_ar'),
-            ])
-            ->get();
-
-        $classrooms = Classroom::query()
-            ->where('branch_id', $version->branch_id)
-            ->where('status', RecordStatus::Active)
-            ->orderBy('name')
-            ->get(['id', 'name', 'code', 'room_type', 'capacity']);
-
-        $requirementRows = [];
-        foreach ($requirements as $req) {
-            $scheduled = (int) ($scheduledCounts[$req->id] ?? 0);
-            $teacherRows = [];
-
-            foreach ($req->teachingAssignments as $ta) {
-                $eval = $this->detector->evaluateEntry(
-                    $version,
-                    $classId,
-                    $req->id,
-                    $periodId,
-                    $dayOfWeek,
-                    null,
-                    [$ta->id],
-                );
-
-                // Ignore classroom_required here since we evaluate classroom separately below
-                $teacherHard = array_values(array_filter(
-                    $eval['hard'],
-                    static fn (array $issue): bool => $issue['code'] !== 'classroom_required',
-                ));
-
-                $staff = $ta->teacherProfile !== null ? $ta->teacherProfile->staffProfile : null;
-                $teacherRows[] = [
-                    'teaching_assignment_id' => $ta->id,
-                    'teacher_profile_id' => $ta->teacher_profile_id,
-                    'name_en' => $staff !== null ? trim(($staff->first_name_en ?? '').' '.($staff->last_name_en ?? '')) : '',
-                    'name_ar' => $staff !== null ? trim(($staff->first_name_ar ?? '').' '.($staff->last_name_ar ?? '')) : '',
-                    'available' => $teacherHard === [],
-                    'conflict_message' => $teacherHard !== [] ? $teacherHard[0]['message'] : null,
-                ];
-            }
-
-            $requirementRows[] = [
-                'requirement_id' => $req->id,
-                'subject_name_en' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_en : '',
-                'subject_name_ar' => ($req->subjectOffering !== null && $req->subjectOffering->subject !== null) ? $req->subjectOffering->subject->name_ar : '',
-                'required_periods' => $req->weekly_periods_required,
-                'scheduled_periods' => $scheduled,
-                'remaining_periods' => max(0, $req->weekly_periods_required - $scheduled),
-                'requires_physical_classroom' => $req->requires_physical_classroom,
-                'teachers' => $teacherRows,
-            ];
-        }
-
-        // Evaluate classroom availability for this (day, period) across overlapping versions
-        $overlappingIds = $this->detector->overlappingVersionIds($version);
-        $bookedRoomIds = TimetableEntry::query()
-            ->whereIn('timetable_version_id', $overlappingIds)
-            ->where('day_of_week', $dayOfWeek)
-            ->where('timetable_template_period_id', $periodId)
-            ->whereNotNull('classroom_id')
-            ->pluck('classroom_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        $roomRows = $classrooms->map(static fn (Classroom $room): array => [
-            'id' => $room->id,
-            'name' => $room->name,
-            'code' => $room->code,
-            'room_type' => $room->room_type->value,
-            'capacity' => $room->capacity,
-            'available' => ! in_array($room->id, $bookedRoomIds, true),
-        ])->values()->all();
+        $period = TimetableTemplatePeriod::query()->findOrFail((int) $validated['period_id']);
+        $rooms = $this->conflictDetector->availableClassrooms(
+            $version,
+            (int) $validated['day_of_week'],
+            $period,
+            isset($validated['ignore_entry_id']) ? (int) $validated['ignore_entry_id'] : null,
+        );
 
         return response()->json([
-            'requirements' => $requirementRows,
-            'classrooms' => $roomRows,
+            'classrooms' => $rooms->map(fn (Classroom $r): array => [
+                'id' => $r->id,
+                'name' => $r->name,
+                'code' => $r->code,
+                'room_type' => $r->room_type->value,
+                'capacity' => $r->capacity,
+            ])->values(),
         ]);
     }
 
     public function storeEntry(Request $request, TimetableVersion $version): RedirectResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-
-        if (! $version->status->isEditable()) {
-            return back()->withErrors(['version' => __('Published or archived timetable versions cannot be modified directly. Clone to a new draft first.')]);
+        if (! $version->isEditable()) {
+            throw ValidationException::withMessages([
+                'version' => 'This timetable version is published or archived and cannot be edited directly. Clone it to a new draft first.',
+            ]);
         }
 
         $validated = $request->validate([
             'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
-            'class_subject_requirement_id' => ['required', 'integer', 'exists:class_subject_requirements,id'],
-            'timetable_template_period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
             'day_of_week' => ['required', 'integer', 'min:0', 'max:6'],
+            'timetable_template_period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
+            'entry_type' => ['required', Rule::enum(EntryType::class)],
+            'subject_id' => ['nullable', 'integer', 'exists:subjects,id'],
+            'teacher_profile_ids' => ['array'],
+            'teacher_profile_ids.*' => ['integer', 'exists:teacher_profiles,id'],
             'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
-            'teaching_assignment_ids' => ['required', 'array', 'min:1'],
-            'teaching_assignment_ids.*' => ['integer', 'exists:teaching_assignments,id'],
-            'session_group_id' => ['nullable', 'string', 'max:64'],
+            'delivery_mode' => ['nullable', Rule::enum(DeliveryMode::class)],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $taIds = array_values(array_map('intval', $validated['teaching_assignment_ids']));
-        $eval = $this->detector->evaluateEntry(
-            $version,
-            (int) $validated['school_class_id'],
-            (int) $validated['class_subject_requirement_id'],
-            (int) $validated['timetable_template_period_id'],
-            (int) $validated['day_of_week'],
-            isset($validated['classroom_id']) ? (int) $validated['classroom_id'] : null,
-            $taIds,
-        );
+        $user = $request->user();
+        $entryType = EntryType::from($validated['entry_type']);
+        $subject = isset($validated['subject_id']) ? Subject::query()->find((int) $validated['subject_id']) : null;
 
-        if ($eval['hard'] !== []) {
-            return back()->withErrors(['conflict' => $eval['hard'][0]['message']]);
+        // Enforce Department Ownership
+        if ($subject && (! $user || ! $this->ownership->canManageSubject($user, $subject))) {
+            abort(403, 'You can only schedule subjects belonging to your managed academic department.');
         }
 
-        $req = ClassSubjectRequirement::query()->findOrFail((int) $validated['class_subject_requirement_id']);
+        // Check if slot already occupied by another department
+        $existing = TimetableEntry::query()
+            ->where('timetable_version_id', $version->id)
+            ->where('school_class_id', $validated['school_class_id'])
+            ->where('day_of_week', $validated['day_of_week'])
+            ->where('timetable_template_period_id', $validated['timetable_template_period_id'])
+            ->first();
 
-        DB::transaction(function () use ($version, $validated, $taIds, $req, $actor): void {
-            $entry = TimetableEntry::query()->create([
-                'timetable_version_id' => $version->id,
-                'school_class_id' => (int) $validated['school_class_id'],
-                'class_subject_requirement_id' => $req->id,
-                'timetable_template_period_id' => (int) $validated['timetable_template_period_id'],
-                'day_of_week' => (int) $validated['day_of_week'],
-                'classroom_id' => isset($validated['classroom_id']) ? (int) $validated['classroom_id'] : null,
-                'session_group_id' => $validated['session_group_id'] ?? null,
-                'delivery_mode' => $req->delivery_mode,
-                'notes' => $validated['notes'] ?? null,
+        if ($existing && (! $user || ! $this->ownership->canManageEntry($user, $existing))) {
+            abort(403, 'This period is owned by another academic department. Submit a Schedule Change Request instead.');
+        }
+
+        $period = TimetableTemplatePeriod::query()->findOrFail((int) $validated['timetable_template_period_id']);
+        $teacherIds = array_values(array_unique(array_map('intval', $validated['teacher_profile_ids'] ?? [])));
+
+        if ($entryType === EntryType::Teaching && ($subject === null || $teacherIds === [])) {
+            throw ValidationException::withMessages([
+                'subject_id' => 'Teaching periods require both a subject and at least one assigned teacher.',
             ]);
+        }
 
-            $assignments = TeachingAssignment::query()->whereIn('id', $taIds)->get();
-            foreach ($assignments as $ta) {
+        // Real-time Conflict Detection
+        $conflicts = $this->conflictDetector->detectForCandidate(
+            $version,
+            (int) $validated['school_class_id'],
+            (int) $validated['day_of_week'],
+            $period,
+            $subject?->id,
+            $teacherIds,
+            isset($validated['classroom_id']) ? (int) $validated['classroom_id'] : null,
+            $entryType,
+            $existing?->id,
+        );
+
+        $hardConflicts = array_values(array_filter(
+            $conflicts,
+            static fn (array $c): bool => $c['severity'] === ConflictSeverity::Hard->value,
+        ));
+
+        if ($hardConflicts !== []) {
+            $first = $hardConflicts[0];
+
+            return back()
+                ->withErrors(['conflict' => $first['message_en']])
+                ->with('conflict_alert', $first);
+        }
+
+        DB::transaction(function () use ($version, $validated, $existing, $subject, $teacherIds, $entryType, $user): void {
+            $before = $existing?->toArray();
+
+            $entry = TimetableEntry::query()->updateOrCreate(
+                [
+                    'timetable_version_id' => $version->id,
+                    'school_class_id' => $validated['school_class_id'],
+                    'day_of_week' => $validated['day_of_week'],
+                    'timetable_template_period_id' => $validated['timetable_template_period_id'],
+                ],
+                [
+                    'subject_id' => $subject?->id,
+                    'academic_department_id' => $subject?->academic_department_id,
+                    'classroom_id' => $validated['classroom_id'] ?? null,
+                    'entry_type' => $entryType,
+                    'delivery_mode' => $validated['delivery_mode'] ?? DeliveryMode::InPerson->value,
+                    'created_by' => $existing ? $existing->created_by : $user?->id,
+                    'updated_by' => $user?->id,
+                    'notes' => $validated['notes'] ?? null,
+                ],
+            );
+
+            $entry->entryTeachers()->delete();
+            foreach ($teacherIds as $idx => $tid) {
+                $assignment = $subject
+                    ? TeachingAssignment::query()
+                        ->where('school_class_id', $entry->school_class_id)
+                        ->where('subject_id', $subject->id)
+                        ->where('teacher_profile_id', $tid)
+                        ->where('academic_year_id', $version->academic_year_id)
+                        ->where('is_active', true)
+                        ->first()
+                    : null;
+
                 TimetableEntryTeacher::query()->create([
                     'timetable_entry_id' => $entry->id,
-                    'teaching_assignment_id' => $ta->id,
-                    'teacher_profile_id' => $ta->teacher_profile_id,
-                    'assignment_role' => $ta->assignment_role,
+                    'teacher_profile_id' => $tid,
+                    'teaching_assignment_id' => $assignment?->id,
+                    'role' => $idx === 0 ? 'primary' : 'co_teacher',
                 ]);
             }
 
-            TimetableChangeLog::query()->create([
-                'timetable_version_id' => $version->id,
-                'action' => 'entry_added',
-                'actor_user_id' => $actor->id,
-                'diff_summary' => ['entry_id' => $entry->id, 'day_of_week' => $entry->day_of_week, 'period_id' => $entry->timetable_template_period_id],
-            ]);
+            TimetableChangeLog::record(
+                $existing ? 'entry.updated' : 'entry.created',
+                $version->id,
+                $entry->id,
+                $user?->id,
+                $before,
+                $entry->fresh()->toArray(),
+            );
         });
 
-        return back()->with('success', __('Timetable session added successfully.'));
-    }
-
-    public function moveEntry(Request $request, TimetableEntry $entry): RedirectResponse
-    {
-        /** @var User $actor */
-        $actor = $request->user();
-        $version = $entry->version;
-
-        if ($version === null || ! $version->status->isEditable()) {
-            return back()->withErrors(['version' => __('Published or archived timetable versions cannot be modified directly.')]);
-        }
-
-        $validated = $request->validate([
-            'day_of_week' => ['required', 'integer', 'min:0', 'max:6'],
-            'timetable_template_period_id' => ['required', 'integer', 'exists:timetable_template_periods,id'],
-            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
-        ]);
-
-        $taIds = array_values($entry->entryTeachers()->pluck('teaching_assignment_id')->map(static fn (mixed $id): int => (int) $id)->all());
-        $eval = $this->detector->evaluateEntry(
-            $version,
-            $entry->school_class_id,
-            $entry->class_subject_requirement_id,
-            (int) $validated['timetable_template_period_id'],
-            (int) $validated['day_of_week'],
-            array_key_exists('classroom_id', $validated) ? ($validated['classroom_id'] !== null ? (int) $validated['classroom_id'] : null) : $entry->classroom_id,
-            $taIds,
-            $entry->id,
-        );
-
-        if ($eval['hard'] !== []) {
-            return back()->withErrors(['conflict' => $eval['hard'][0]['message']]);
-        }
-
-        $entry->update([
-            'day_of_week' => (int) $validated['day_of_week'],
-            'timetable_template_period_id' => (int) $validated['timetable_template_period_id'],
-            'classroom_id' => array_key_exists('classroom_id', $validated) ? ($validated['classroom_id'] !== null ? (int) $validated['classroom_id'] : null) : $entry->classroom_id,
-        ]);
-
-        TimetableChangeLog::query()->create([
-            'timetable_version_id' => $version->id,
-            'action' => 'entry_moved',
-            'actor_user_id' => $actor->id,
-            'diff_summary' => ['entry_id' => $entry->id, 'day_of_week' => $entry->day_of_week, 'period_id' => $entry->timetable_template_period_id],
-        ]);
-
-        return back()->with('success', __('Timetable session moved successfully.'));
+        return back()->with('success', 'Timetable slot saved.');
     }
 
     public function destroyEntry(Request $request, TimetableEntry $entry): RedirectResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
         $version = $entry->version;
-
-        if ($version === null || ! $version->status->isEditable()) {
-            return back()->withErrors(['version' => __('Published or archived timetable versions cannot be modified directly.')]);
+        if (! $version || ! $version->isEditable()) {
+            throw ValidationException::withMessages([
+                'version' => 'Cannot remove entries from a published or archived version.',
+            ]);
         }
 
+        $user = $request->user();
+        if (! $user || ! $this->ownership->canManageEntry($user, $entry)) {
+            abort(403, 'This period belongs to another academic department. Submit a Schedule Change Request instead.');
+        }
+
+        $before = $entry->toArray();
+        $versionId = $entry->timetable_version_id;
         $entryId = $entry->id;
         $entry->delete();
 
-        TimetableChangeLog::query()->create([
-            'timetable_version_id' => $version->id,
-            'action' => 'entry_deleted',
-            'actor_user_id' => $actor->id,
-            'diff_summary' => ['entry_id' => $entryId],
+        TimetableChangeLog::record('entry.deleted', $versionId, $entryId, $user->id, $before, null);
+
+        return back()->with('success', 'Timetable slot cleared.');
+    }
+
+    public function storeChangeRequest(Request $request, TimetableEntry $entry): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'suggested_day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
+            'suggested_period_id' => ['nullable', 'integer', 'exists:timetable_template_periods,id'],
         ]);
 
-        return back()->with('success', __('Timetable session removed from draft.'));
+        $user = $request->user();
+        $managedDepts = $user ? $this->ownership->managedDepartmentIds($user) : [];
+
+        $changeReq = TimetableChangeRequest::query()->create([
+            'timetable_version_id' => $entry->timetable_version_id,
+            'timetable_entry_id' => $entry->id,
+            'requested_by' => $user?->id,
+            'requesting_department_id' => $managedDepts[0] ?? null,
+            'target_department_id' => $entry->academic_department_id ?? $entry->subject?->academic_department_id,
+            'reason' => $validated['reason'],
+            'suggested_day_of_week' => $validated['suggested_day_of_week'] ?? null,
+            'suggested_period_id' => $validated['suggested_period_id'] ?? null,
+            'status' => ChangeRequestStatus::Pending,
+        ]);
+
+        TimetableChangeLog::record(
+            'change_request.created',
+            $entry->timetable_version_id,
+            $entry->id,
+            $user?->id,
+            null,
+            $changeReq->toArray(),
+            $validated['reason'],
+        );
+
+        return back()->with('success', 'Schedule change request sent to the owning department.');
+    }
+
+    public function generateDraft(Request $request, TimetableVersion $version): RedirectResponse
+    {
+        $clear = $request->boolean('clear_existing', false);
+        $result = $this->generator->generateDraft($version, $request->user(), $clear);
+
+        return back()->with('generation_result', $result)->with('success', "Draft generated: {$result['scheduled_count']} periods placed.");
     }
 }

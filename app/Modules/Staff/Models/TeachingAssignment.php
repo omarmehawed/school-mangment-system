@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Single source of truth for Teacher-to-Subject-to-Class teaching assignments (Phase 07 + Phase 10).
+ * Single source of truth for Teacher-to-Subject-to-Class teaching assignments (Phase 07).
  *
  * @property int $id
  * @property int $teacher_profile_id

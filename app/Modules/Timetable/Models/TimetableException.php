@@ -14,24 +14,32 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $timetable_version_id
- * @property int|null $timetable_entry_id
+ * @property int $timetable_entry_id
  * @property Carbon $exception_date
  * @property ExceptionType $exception_type
- * @property int|null $replacement_day_of_week
- * @property int|null $replacement_period_id
  * @property int|null $replacement_classroom_id
+ * @property int|null $replacement_period_id
  * @property string $reason
  * @property string $status
  * @property int|null $created_by
  * @property int|null $approved_by
+ * @property Carbon|null $approved_at
  */
 class TimetableException extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'timetable_version_id', 'timetable_entry_id', 'exception_date', 'exception_type',
-        'replacement_day_of_week', 'replacement_period_id', 'replacement_classroom_id',
-        'reason', 'status', 'created_by', 'approved_by',
+        'timetable_version_id',
+        'timetable_entry_id',
+        'exception_date',
+        'exception_type',
+        'replacement_classroom_id',
+        'replacement_period_id',
+        'reason',
+        'status',
+        'created_by',
+        'approved_by',
+        'approved_at',
     ];
 
     /** @return array<string, string> */
@@ -40,7 +48,7 @@ class TimetableException extends Model
         return [
             'exception_date' => 'date',
             'exception_type' => ExceptionType::class,
-            'replacement_day_of_week' => 'integer',
+            'approved_at' => 'datetime',
         ];
     }
 
@@ -56,16 +64,16 @@ class TimetableException extends Model
         return $this->belongsTo(TimetableEntry::class, 'timetable_entry_id');
     }
 
-    /** @return BelongsTo<TimetableTemplatePeriod, $this> */
-    public function replacementPeriod(): BelongsTo
-    {
-        return $this->belongsTo(TimetableTemplatePeriod::class, 'replacement_period_id');
-    }
-
     /** @return BelongsTo<Classroom, $this> */
     public function replacementClassroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class, 'replacement_classroom_id');
+    }
+
+    /** @return BelongsTo<TimetableTemplatePeriod, $this> */
+    public function replacementPeriod(): BelongsTo
+    {
+        return $this->belongsTo(TimetableTemplatePeriod::class, 'replacement_period_id');
     }
 
     /** @return BelongsTo<User, $this> */

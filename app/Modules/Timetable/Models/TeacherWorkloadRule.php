@@ -25,9 +25,15 @@ class TeacherWorkloadRule extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'teacher_profile_id', 'academic_year_id', 'max_periods_per_day',
-        'max_periods_per_week', 'max_consecutive_periods', 'max_daily_teaching_minutes',
-        'min_break_minutes', 'min_branch_travel_minutes', 'notes',
+        'teacher_profile_id',
+        'academic_year_id',
+        'max_periods_per_day',
+        'max_periods_per_week',
+        'max_consecutive_periods',
+        'max_daily_teaching_minutes',
+        'min_break_minutes',
+        'min_branch_travel_minutes',
+        'notes',
     ];
 
     /** @return array<string, string> */

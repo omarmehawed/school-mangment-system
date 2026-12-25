@@ -4,32 +4,51 @@ declare(strict_types=1);
 
 namespace App\Modules\Timetable\Models;
 
+use App\Models\User;
+use App\Modules\Academic\Models\AcademicDepartment;
 use App\Modules\Academic\Models\Classroom;
 use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Academic\Models\Subject;
 use App\Modules\Timetable\Enums\DeliveryMode;
+use App\Modules\Timetable\Enums\EntryType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * Single source of truth for a scheduled period slot.
+ * All Class, Teacher, Classroom, Daily, and Branch views are derived from this table.
+ *
  * @property int $id
  * @property int $timetable_version_id
  * @property int $school_class_id
- * @property int $class_subject_requirement_id
- * @property int $timetable_template_period_id
  * @property int $day_of_week
+ * @property int $timetable_template_period_id
+ * @property int|null $subject_id
+ * @property int|null $academic_department_id
  * @property int|null $classroom_id
- * @property string|null $session_group_id
+ * @property EntryType $entry_type
  * @property DeliveryMode $delivery_mode
+ * @property int|null $created_by
+ * @property int|null $updated_by
  * @property string|null $notes
  */
 class TimetableEntry extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'timetable_version_id', 'school_class_id', 'class_subject_requirement_id',
-        'timetable_template_period_id', 'day_of_week', 'classroom_id',
-        'session_group_id', 'delivery_mode', 'notes',
+        'timetable_version_id',
+        'school_class_id',
+        'day_of_week',
+        'timetable_template_period_id',
+        'subject_id',
+        'academic_department_id',
+        'classroom_id',
+        'entry_type',
+        'delivery_mode',
+        'created_by',
+        'updated_by',
+        'notes',
     ];
 
     /** @return array<string, string> */
@@ -37,6 +56,7 @@ class TimetableEntry extends Model
     {
         return [
             'day_of_week' => 'integer',
+            'entry_type' => EntryType::class,
             'delivery_mode' => DeliveryMode::class,
         ];
     }
@@ -53,16 +73,22 @@ class TimetableEntry extends Model
         return $this->belongsTo(SchoolClass::class);
     }
 
-    /** @return BelongsTo<ClassSubjectRequirement, $this> */
-    public function requirement(): BelongsTo
-    {
-        return $this->belongsTo(ClassSubjectRequirement::class, 'class_subject_requirement_id');
-    }
-
     /** @return BelongsTo<TimetableTemplatePeriod, $this> */
     public function period(): BelongsTo
     {
         return $this->belongsTo(TimetableTemplatePeriod::class, 'timetable_template_period_id');
+    }
+
+    /** @return BelongsTo<Subject, $this> */
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class);
+    }
+
+    /** @return BelongsTo<AcademicDepartment, $this> */
+    public function academicDepartment(): BelongsTo
+    {
+        return $this->belongsTo(AcademicDepartment::class);
     }
 
     /** @return BelongsTo<Classroom, $this> */
@@ -75,5 +101,17 @@ class TimetableEntry extends Model
     public function entryTeachers(): HasMany
     {
         return $this->hasMany(TimetableEntryTeacher::class);
+    }
+
+    /** @return HasMany<TimetableChangeRequest, $this> */
+    public function changeRequests(): HasMany
+    {
+        return $this->hasMany(TimetableChangeRequest::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

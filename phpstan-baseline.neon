@@ -1,0 +1,1171 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Using nullsafe property access "\?\-\>absent" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>absent_from_period_flag" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>daily_absent_conflict_flag" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>end_time" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>excused" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>expected" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>father_full_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>first_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>floor" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>is_day_closed" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>late" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>left_early" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>not_recorded" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>note" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>period_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>period_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>period_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>present" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>start_time" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>student_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/AttendanceHubController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Http/Controllers/GuardianAttendanceController.php
+
+		-
+			message: '#^Call to function is_array\(\) with list\<int\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: app/Modules/Attendance/Services/AttendanceCalendarGuard.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>opening_time" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Attendance/Services/AttendancePolicyResolver.php
+
+		-
+			message: '#^Method App\\Modules\\Attendance\\Services\\AttendanceReportService\:\:exportRows\(\) should return array\{headers\: list\<string\>, rows\: list\<list\<int\|string\>\>\} but returns array\{headers\: array\{''Date'', ''Class'', ''Expected'', ''Present'', ''Absent'', ''Late'', ''Excused'', ''Not Recorded'', \.\.\.\}, rows\: array\<int, array\{string, string, int, int, int, int, int, int, \.\.\.\}\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Method App\\Modules\\Attendance\\Services\\AttendanceReportService\:\:exportRows\(\) should return array\{headers\: list\<string\>, rows\: list\<list\<int\|string\>\>\} but returns array\{headers\: array\{''Date'', ''Student Number'', ''Student Name'', ''Class'', ''Recorded Status'', ''Effective Status'', ''Delay \(min\)''\}, rows\: array\<int, array\{string, string, string, string, string, string, int\}\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Method App\\Modules\\Attendance\\Services\\AttendanceReportService\:\:exportRows\(\) should return array\{headers\: list\<string\>, rows\: list\<list\<int\|string\>\>\} but returns array\{headers\: array\{''Date'', ''Student Number'', ''Student Name'', ''Status'', ''Requested By'', ''Reviewed By'', ''Reason''\}, rows\: array\<int, array\{string, string, string, string, string, string, string\}\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>father_full_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>first_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>student_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Attendance/Services/AttendanceReportService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Staff/Http/Controllers/StaffProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Staff/Http/Controllers/StaffProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Staff/Http/Controllers/StaffProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>staff_type" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Staff/Http/Controllers/StaffProfileController.php
+
+		-
+			message: '#^Parameter \#2 \$payload of method App\\Modules\\Students\\Services\\AdmissionWorkflowService\:\:computeMissingRequiredDocuments\(\) expects array\<string, mixed\>, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Modules/Students/Http/Controllers/AdmissionApplicationController.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between \(array\|string\) and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Modules/Students/Http/Controllers/AdmissionApplicationController.php
+
+		-
+			message: '#^Variable \$yearId on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: app/Modules/Students/Http/Controllers/AdmissionApplicationController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>capacity" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Students/Http/Controllers/AdmissionSettingsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Students/Http/Controllers/AdmissionSettingsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Students/Http/Controllers/ClassDistributionController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Students/Http/Controllers/ClassDistributionController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>primary_phone" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Students/Http/Controllers/ClassDistributionController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>student_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Students/Http/Controllers/ClassDistributionController.php
+
+		-
+			message: '#^Call to function is_array\(\) with string\|null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Modules/Students/Http/Controllers/PublicAdmissionController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Students/Http/Controllers/PublicAdmissionController.php
+
+		-
+			message: '#^Call to function is_array\(\) with \*NEVER\* will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Empty array passed to foreach\.$#'
+			identifier: foreach.emptyArray
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''address'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''address'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''allergies_or_chronic'' on array\{\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''allergies_or_chronic'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''apartment_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''area'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''blood_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''building_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''bus_pickup_point'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''city'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''company_address'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''company_name'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''contact_name'' does not exist on array\{\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''contact_name'' on array\{\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''contacts'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''country'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''date_of_birth'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''educational…'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''email'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''emergency_contact'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''employer'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''enrollment_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''father_full_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''father_phone'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''first_name'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''first_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''floor_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''full_four_part_name'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''gender'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''governorate'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''guardians'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''health'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''heard_about_school'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''is_deceased'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''is_financial…'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''is_primary…'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''job_title'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''landline_number'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''last_academic_year'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''last_grade_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''last_name'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''last_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''leaving_reason'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''marital_status'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''mother_phone'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''national_id'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''national_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''nationality'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''nationality'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''nearest_landmark'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''occupation'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''place_of_birth'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''postal_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''previous_school'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''primary_phone'' does not exist on array\{\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''primary_phone'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''primary_phone'' on array\{\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''relationship'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''relationship_type'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''religion'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''religion'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''requires_special…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''same_address_as…'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''school_name'' does not exist on array\{\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''school_name'' on array\{\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''school_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''second_language'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''secondary_phone'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''services'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''special_support…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''street_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''student'' on array\{\}\|string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''student_email'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''wants_bus_service'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Offset ''whatsapp_number'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Parameter \#1 \$array \(array\{null, null, null, null\}\) to function array_filter contains falsy values only, the result will always be an empty array\.$#'
+			identifier: arrayFilter.alwaysEmpty
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Parameter \#2 \$payload of method App\\Modules\\Students\\Services\\AdmissionWorkflowService\:\:computeMissingRequiredDocuments\(\) expects array\<string, mixed\>, array\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between int and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Modules/Students/Services/AdmissionWorkflowService.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_ar\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_en\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeacherProfile\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeacherProfile\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/ClassPlanningController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_ar\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_en\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Expression on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.expr
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeachingAssignment\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeachingAssignment\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:values\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>grade_level_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Modules/Timetable/Http/Controllers/TimetableBuilderController.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between App\\Modules\\Timetable\\Models\\TimetableEntry and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableHistoryController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableHistoryController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Timetable/Http/Controllers/TimetableOverviewController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetablePublishingController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_ar\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_en\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Expression on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.expr
+			count: 4
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeacherProfile\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Staff\\Models\\TeacherProfile\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 6
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 6
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>section_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Using nullsafe property access on non\-nullable type App\\Modules\\Students\\Models\\StudentEnrollment\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Http/Controllers/TimetableViewsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_ar\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_en\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>max_periods_per_day" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>max_periods_per_week" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>min_branch_travel_minutes" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 5
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 5
+			path: app/Modules/Timetable/Services/TimetableConflictDetector.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_ar\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Access to an undefined property App\\Modules\\Staff\\Models\\StaffProfile\:\:\$full_name_en\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Parameter \#1 \$array \(non\-empty\-list\<int\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Timetable\\Models\\TimetableEntryTeacher\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Modules\\Timetable\\Models\\TimetableEntryTeacher\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:all\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Return type of call to method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:values\(\) contains unresolvable type\.$#'
+			identifier: method.unresolvableReturnType
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>display_color" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 5
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 5
+			path: app/Modules/Timetable/Services/TimetableQueryService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Timetable/Services/TimetableValidationService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name_en" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Modules/Timetable/Services/TimetableValidationService.php

@@ -8,6 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Attendance\Enums\EarlyDepartureStatus;
+use App\Modules\Attendance\Enums\SessionType;
+use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\AuthorizedPickup;
+use App\Modules\Attendance\Models\EarlyDepartureRequest;
+use App\Modules\Learning\Models\LearningSpace;
+use App\Modules\Learning\Services\LearningProgressService;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Students\Enums\StudentDocumentStatus;
@@ -22,6 +29,8 @@ use App\Modules\Students\Services\StudentNumberService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -173,8 +182,78 @@ final class StudentController extends Controller
             ]
             : null;
 
+        $canViewAttendance = $actor->can('attendance.view');
+        $attendanceMonth = $request->string('attendance_month')->toString() ?: now()->format('Y-m');
+        $attendanceData = null;
+        if ($canViewAttendance) {
+            $mStart = Carbon::parse($attendanceMonth.'-01')->startOfMonth();
+            $mEnd = $mStart->copy()->endOfMonth();
+            $attRecords = AttendanceRecord::query()
+                ->with(['session', 'approvedExcuse'])
+                ->where('student_id', $student->id)
+                ->whereHas('session', static function ($q) use ($mStart, $mEnd): void {
+                    $q->where('session_type', SessionType::Daily->value)
+                        ->whereDate('session_date', '>=', $mStart->toDateString())
+                        ->whereDate('session_date', '<=', $mEnd->toDateString());
+                })
+                ->orderByDesc('id')
+                ->get();
+
+            $leftEarlyDates = EarlyDepartureRequest::query()
+                ->where('student_id', $student->id)
+                ->where('status', EarlyDepartureStatus::Completed->value)
+                ->whereDate('request_date', '>=', $mStart->toDateString())
+                ->whereDate('request_date', '<=', $mEnd->toDateString())
+                ->pluck('request_date')
+                ->map(static fn ($d): string => Carbon::parse($d)->toDateString())
+                ->values()
+                ->all();
+
+            $pickups = AuthorizedPickup::query()
+                ->where('student_id', $student->id)
+                ->where('is_active', true)
+                ->orderBy('full_name')
+                ->get(['id', 'full_name', 'relationship', 'phone', 'is_verified']);
+
+            $attendanceData = [
+                'month' => $attendanceMonth,
+                'records' => $attRecords,
+                'left_early_dates' => $leftEarlyDates,
+                'authorized_pickups' => $pickups,
+                'can_manage_pickups' => $actor->can('attendance.pickups.manage'),
+            ];
+        }
+
+        $learningData = null;
+        if (($actor->can('learning_progress.view_student') || $actor->can('learning_progress.view')) && Schema::hasTable('learning_spaces')) {
+            $activeEnr = $student->enrollments->firstWhere('enrollment_status', 'active');
+            $subjectsProgress = [];
+            if ($activeEnr !== null) {
+                $progService = app(LearningProgressService::class);
+                $spaces = LearningSpace::query()
+                    ->with('subject')
+                    ->where('school_class_id', $activeEnr->school_class_id)
+                    ->where('academic_year_id', $activeEnr->academic_year_id)
+                    ->where('status', 'active')
+                    ->get();
+                foreach ($spaces as $sp) {
+                    $subjectsProgress[] = [
+                        'space_id' => $sp->id,
+                        'subject_name_en' => $sp->subject->name_en ?? '',
+                        'subject_name_ar' => $sp->subject->name_ar ?? '',
+                        'progress' => $progService->spaceProgressForStudent($sp, $student),
+                    ];
+                }
+            }
+            $learningData = [
+                'subjects' => $subjectsProgress,
+            ];
+        }
+
         return Inertia::render('students/show', [
             'student' => $studentData,
+            'attendanceData' => $attendanceData,
+            'learningData' => $learningData,
             'allowedTransitions' => array_map(static fn (StudentStatus $s): string => $s->value, $student->status->allowedTransitions()),
             'guardians' => Guardian::query()->orderBy('first_name_en')->limit(200)->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'primary_phone']),
             'documentTypes' => StudentDocumentType::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code', 'requires_expiry_date', 'is_sensitive']),

@@ -25,7 +25,7 @@ Route::middleware(['web'])->group(function (): void {
     });
 
     // Administrative User & Role Management (backend-enforced via Policies + Spatie Permissions)
-    Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(function (): void {
+    Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function (): void {
         // User Management
         Route::get('/users', [UserManagementController::class, 'index'])->middleware('permission:users.view')->name('users.index');
         Route::get('/users/create', [UserManagementController::class, 'create'])->middleware('permission:users.create')->name('users.create');

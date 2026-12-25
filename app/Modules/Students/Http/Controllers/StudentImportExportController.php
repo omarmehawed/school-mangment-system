@@ -12,6 +12,7 @@ use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentGuardian;
 use App\Modules\Students\Models\StudentImportBatch;
 use App\Modules\Students\Services\StudentNumberService;
+use App\Support\Exports\XlsxExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -273,12 +274,12 @@ final class StudentImportExportController extends Controller
             fputcsv($out, ['student_number', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'date_of_birth', 'gender', 'status']);
             foreach ($students as $s) {
                 fputcsv($out, [
-                    $s->student_number ?? '',
-                    $s->first_name_en ?? '',
-                    $s->last_name_en ?? '',
-                    $s->first_name_ar ?? '',
-                    $s->last_name_ar ?? '',
-                    $s->date_of_birth?->toDateString() ?? '',
+                    XlsxExporter::neutralizeFormula($s->student_number ?? ''),
+                    XlsxExporter::neutralizeFormula($s->first_name_en ?? ''),
+                    XlsxExporter::neutralizeFormula($s->last_name_en ?? ''),
+                    XlsxExporter::neutralizeFormula($s->first_name_ar ?? ''),
+                    XlsxExporter::neutralizeFormula($s->last_name_ar ?? ''),
+                    $s->date_of_birth !== null ? $s->date_of_birth->toDateString() : '',
                     $s->gender ?? '',
                     $s->status->value,
                 ]);

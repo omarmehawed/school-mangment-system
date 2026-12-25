@@ -1,9 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+    Award,
     BookOpen,
     Building2,
     Calendar,
     CalendarClock,
+    ClipboardCheck,
     ClipboardList,
     Clock,
     DoorOpen,
@@ -33,19 +35,12 @@ export type NavigationGroupId =
     | 'overview'
     | 'administration'
     | 'staff'
-    | 'students'
     | 'student_affairs'
     | 'academic'
-    | 'timetable'
     | 'operations'
     | 'finance'
     | 'reports'
     | 'settings';
-
-export type NavigationTabTarget = {
-    href: string;
-    permission?: string;
-};
 
 export type NavigationItemConfig = {
     id: string;
@@ -55,10 +50,8 @@ export type NavigationItemConfig = {
     group: NavigationGroupId;
     order: number;
     permission?: string;
-    /** Optional ordered child tab targets; resolves href to the first permitted tab and hides item if none are permitted. */
-    permissionTabs?: NavigationTabTarget[];
-    /** Additional URL prefixes/paths that should highlight this sidebar item as active. */
-    activePaths?: string[];
+    anyPermissions?: string[];
+    resolveHref?: (permissions: string[]) => string;
     children?: NavigationItemConfig[];
     disabled?: boolean;
 };
@@ -82,14 +75,12 @@ const GROUP_ORDER: Array<{
     { id: 'overview', labelKey: 'navigation.groups.overview', icon: LayoutGrid, order: 1, collapsible: false },
     { id: 'administration', labelKey: 'navigation.groups.administration', icon: ShieldCheck, order: 2, collapsible: true },
     { id: 'staff', labelKey: 'navigation.groups.staff', icon: Users, order: 3, collapsible: true },
-    { id: 'students', labelKey: 'navigation.groups.students', icon: GraduationCap, order: 4, collapsible: true },
-    { id: 'student_affairs', labelKey: 'navigation.groups.student_affairs', icon: ClipboardList, order: 5, collapsible: true },
-    { id: 'academic', labelKey: 'navigation.groups.academic', icon: Layers, order: 6, collapsible: true },
-    { id: 'timetable', labelKey: 'navigation.groups.timetable', icon: CalendarClock, order: 7, collapsible: true },
-    { id: 'operations', labelKey: 'navigation.groups.operations', icon: Building2, order: 8, collapsible: true },
-    { id: 'finance', labelKey: 'navigation.groups.finance', icon: Scale, order: 9, collapsible: true },
-    { id: 'reports', labelKey: 'navigation.groups.reports', icon: FileSpreadsheet, order: 10, collapsible: true },
-    { id: 'settings', labelKey: 'navigation.groups.settings', icon: Settings, order: 11, collapsible: true },
+    { id: 'student_affairs', labelKey: 'navigation.groups.student_affairs', icon: ClipboardList, order: 4, collapsible: true },
+    { id: 'academic', labelKey: 'navigation.groups.academic', icon: Layers, order: 5, collapsible: true },
+    { id: 'operations', labelKey: 'navigation.groups.operations', icon: Building2, order: 6, collapsible: true },
+    { id: 'finance', labelKey: 'navigation.groups.finance', icon: Scale, order: 7, collapsible: true },
+    { id: 'reports', labelKey: 'navigation.groups.reports', icon: FileSpreadsheet, order: 8, collapsible: true },
+    { id: 'settings', labelKey: 'navigation.groups.settings', icon: Settings, order: 9, collapsible: true },
 ];
 
 /**
@@ -106,6 +97,33 @@ export const navigationItems: NavigationItemConfig[] = [
         order: 1,
     },
     {
+        id: 'teacher-portal',
+        labelKey: 'navigation.teacher_portal',
+        href: '/teacher',
+        icon: GraduationCap,
+        group: 'overview',
+        order: 2,
+        permission: 'teacher_portal.access',
+    },
+    {
+        id: 'portal-student',
+        labelKey: 'navigation.student_portal',
+        href: '/portal/student',
+        icon: GraduationCap,
+        group: 'overview',
+        order: 2,
+        permission: 'portal.student.access',
+    },
+    {
+        id: 'portal-parent',
+        labelKey: 'navigation.parent_portal',
+        href: '/portal/parent',
+        icon: Users,
+        group: 'overview',
+        order: 3,
+        permission: 'portal.parent.access',
+    },
+    {
         id: 'guardian-summons',
         labelKey: 'navigation.guardian_summons',
         href: '/guardian/summons',
@@ -113,6 +131,33 @@ export const navigationItems: NavigationItemConfig[] = [
         group: 'overview',
         order: 2,
         permission: 'guardian_summons.access',
+    },
+    {
+        id: 'guardian-attendance',
+        labelKey: 'navigation.guardian_attendance',
+        href: '/guardian/attendance',
+        icon: CalendarClock,
+        group: 'overview',
+        order: 3,
+        permission: 'guardian_attendance.access',
+    },
+    {
+        id: 'guardian-learning',
+        labelKey: 'navigation.guardian_learning',
+        href: '/guardian/learning',
+        icon: BookOpen,
+        group: 'overview',
+        order: 4,
+        permission: 'guardian_learning.access',
+    },
+    {
+        id: 'student-learning',
+        labelKey: 'navigation.student_learning',
+        href: '/student/learning',
+        icon: GraduationCap,
+        group: 'overview',
+        order: 5,
+        permission: 'learning_student.access',
     },
 
     // Administration
@@ -164,27 +209,7 @@ export const navigationItems: NavigationItemConfig[] = [
         permission: 'staff_self_service.access',
     },
 
-    // Students & Admissions (consolidated — no separate Admission Periods)
-    {
-        id: 'students-applications',
-        labelKey: 'navigation.admission_applications',
-        href: '/students/applications',
-        icon: ListChecks,
-        group: 'students',
-        order: 1,
-        permission: 'admission_applications.view',
-    },
-    {
-        id: 'students-directory',
-        labelKey: 'navigation.students_directory',
-        href: '/students',
-        icon: GraduationCap,
-        group: 'students',
-        order: 2,
-        permission: 'students.view',
-    },
-
-    // Student Affairs (consolidated into 2 sidebar entries: Hub + Behavior & Summons)
+    // Student Affairs (consolidated with Admissions Applications, Student Directory & Class Timetable)
     {
         id: 'sa-dashboard',
         labelKey: 'navigation.sa_dashboard',
@@ -202,6 +227,33 @@ export const navigationItems: NavigationItemConfig[] = [
         group: 'student_affairs',
         order: 2,
         permission: 'behavioral_incidents.view',
+    },
+    {
+        id: 'students-applications',
+        labelKey: 'navigation.admission_applications',
+        href: '/students/applications',
+        icon: ListChecks,
+        group: 'student_affairs',
+        order: 3,
+        permission: 'admission_applications.view',
+    },
+    {
+        id: 'students-directory',
+        labelKey: 'navigation.students_directory',
+        href: '/students',
+        icon: GraduationCap,
+        group: 'student_affairs',
+        order: 4,
+        permission: 'students.view',
+    },
+    {
+        id: 'timetable-student',
+        labelKey: 'navigation.student_timetable',
+        href: '/timetable/student',
+        icon: Calendar,
+        group: 'student_affairs',
+        order: 5,
+        permission: 'timetable.view',
     },
 
     // Academic Structure (clean 5-item sidebar; Years/Stages/Grades/Branches/Categories/Offerings/Curricula/Plans live in parent pages)
@@ -233,79 +285,91 @@ export const navigationItems: NavigationItemConfig[] = [
         permission: 'subjects.view',
     },
     {
-        id: 'academic-classes',
-        labelKey: 'navigation.academic_classes',
+        id: 'academic-classes-rooms',
+        labelKey: 'navigation.classes_and_rooms',
         href: '/academic/classes',
-        icon: Users,
+        icon: DoorOpen,
         group: 'academic',
         order: 4,
         permission: 'academic_classes.view',
     },
     {
-        id: 'academic-classrooms',
-        labelKey: 'navigation.classrooms',
-        href: '/academic/classrooms',
-        icon: DoorOpen,
+        id: 'timetable-management',
+        labelKey: 'navigation.timetable_management',
+        href: '/timetable',
+        icon: CalendarClock,
         group: 'academic',
         order: 5,
-        permission: 'classrooms.view',
+        permission: 'timetables.view',
+    },
+    {
+        id: 'learning-hub',
+        labelKey: 'navigation.learning_hub',
+        href: '/learning',
+        icon: BookOpen,
+        group: 'academic',
+        order: 6,
+        permission: 'learning_spaces.view',
+    },
+    {
+        id: 'examinations-hub',
+        labelKey: 'navigation.examinations_hub',
+        href: '/examinations',
+        icon: ClipboardCheck,
+        group: 'academic',
+        order: 7,
+        anyPermissions: ['examinations.view', 'examinations.invigilate', 'examinations.online.take'],
+        resolveHref: (perms) => {
+            if (perms.includes('examinations.view')) {
+                return '/examinations';
+            }
+            if (perms.includes('examinations.invigilate')) {
+                return '/examinations/invigilator/exam-day';
+            }
+            return '/examinations/online';
+        },
+    },
+    {
+        id: 'results-hub',
+        labelKey: 'navigation.results_hub',
+        href: '/results',
+        icon: Award,
+        group: 'academic',
+        order: 8,
+        permission: 'results.view',
     },
 
-    // Timetables (consolidated from 10 links into 4 workflow-driven route-backed tab groups)
+    // Operations — single unified Attendance & Floor Supervision entry
     {
-        id: 'tt-timetables',
-        labelKey: 'navigation.tt_group_timetables',
-        href: '/timetable/dashboard',
-        icon: LayoutGrid,
-        group: 'timetable',
+        id: 'attendance-hub',
+        labelKey: 'navigation.attendance_hub',
+        href: '/attendance',
+        icon: UserCheck,
+        group: 'operations',
         order: 1,
-        permissionTabs: [
-            { href: '/timetable/dashboard', permission: 'timetables.view' },
-            { href: '/timetable/views', permission: 'timetables.view' },
-        ],
-        activePaths: ['/timetable/dashboard', '/timetable/views'],
+        permission: 'attendance.view',
     },
+
+    // Finance — single unified Finance Hub entry
     {
-        id: 'tt-builder-versions',
-        labelKey: 'navigation.tt_group_builder',
-        href: '/timetable/versions',
-        icon: GitBranch,
-        group: 'timetable',
-        order: 2,
-        permissionTabs: [
-            { href: '/timetable/versions', permission: 'timetables.view' },
-            { href: '/timetable/builder', permission: 'timetables.view' },
-            { href: '/timetable/generator', permission: 'timetables.generate' },
-        ],
-        activePaths: ['/timetable/versions', '/timetable/builder', '/timetable/generator'],
+        id: 'finance-hub',
+        labelKey: 'navigation.finance_hub',
+        href: '/finance',
+        icon: Scale,
+        group: 'finance',
+        order: 1,
+        permission: 'finance.view',
     },
+
+    // Teacher Personal Timetable
     {
-        id: 'tt-exceptions-history',
-        labelKey: 'navigation.tt_group_exceptions',
-        href: '/timetable/exceptions',
-        icon: History,
-        group: 'timetable',
-        order: 3,
-        permissionTabs: [
-            { href: '/timetable/exceptions', permission: 'timetable_changes.view' },
-            { href: '/timetable/history', permission: 'timetable_changes.view' },
-        ],
-        activePaths: ['/timetable/exceptions', '/timetable/history'],
-    },
-    {
-        id: 'tt-setup',
-        labelKey: 'navigation.tt_group_setup',
-        href: '/timetable/templates',
-        icon: Sliders,
-        group: 'timetable',
-        order: 4,
-        permissionTabs: [
-            { href: '/timetable/templates', permission: 'timetable_templates.view' },
-            { href: '/timetable/requirements', permission: 'class_subject_requirements.view' },
-            { href: '/timetable/assignments', permission: 'teaching_assignments.view' },
-            { href: '/timetable/settings', permission: 'timetable_settings.manage' },
-        ],
-        activePaths: ['/timetable/templates', '/timetable/requirements', '/timetable/assignments', '/timetable/settings'],
+        id: 'timetable-my',
+        labelKey: 'navigation.my_timetable',
+        href: '/timetable/my',
+        icon: Calendar,
+        group: 'staff',
+        order: 9,
+        permission: 'timetable.view',
     },
 
     // School Setup & Settings
@@ -419,33 +483,21 @@ export const navigationItems: NavigationItemConfig[] = [
 ];
 
 export function getVisibleNavigationGroups(permissions: string[]): NavigationGroupConfig[] {
-    const resolveItem = (item: NavigationItemConfig): NavigationItemConfig | null => {
-        if (item.permissionTabs && item.permissionTabs.length > 0) {
-            const firstPermitted = item.permissionTabs.find(
-                (tab) => !tab.permission || permissions.includes(tab.permission),
-            );
-            if (!firstPermitted) {
-                return null;
-            }
-            return {
-                ...item,
-                href: firstPermitted.href,
-            };
+    const canSee = (item: NavigationItemConfig): boolean => {
+        if (item.anyPermissions && item.anyPermissions.length > 0) {
+            return item.anyPermissions.some((permission) => permissions.includes(permission));
         }
-
-        if (item.permission && !permissions.includes(item.permission)) {
-            return null;
-        }
-
-        return item;
+        return !item.permission || permissions.includes(item.permission);
     };
 
     return GROUP_ORDER.map((group) => ({
         ...group,
         items: navigationItems
-            .filter((item) => item.group === group.id)
-            .map(resolveItem)
-            .filter((item): item is NavigationItemConfig => item !== null)
+            .filter((item) => item.group === group.id && canSee(item))
+            .map((item) => ({
+                ...item,
+                href: item.resolveHref ? item.resolveHref(permissions) : item.href,
+            }))
             .sort((a, b) => a.order - b.order),
     })).filter((group) => group.items.length > 0);
 }

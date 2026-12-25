@@ -16,7 +16,7 @@ use Illuminate\Database\Seeder;
 /**
  * Full-system bilingual (EN/AR) demo database seeder covering all completed modules:
  * Auth & RBAC, School Setup, Academic Structure, Staff & Teachers,
- * Students & Admissions, Student Affairs, and Timetable & Scheduling.
+ * Students & Admissions, and Student Affairs.
  *
  * Refuses to run in production environments. Safe to re-run (idempotent).
  */

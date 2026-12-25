@@ -8,6 +8,8 @@ use App\Modules\Timetable\Enums\AvailabilityPolicy;
 use Illuminate\Database\Eloquent\Model;
 
 /**
+ * Singleton school-wide timetable & workload policy settings.
+ *
  * @property int $id
  * @property int $singleton_key
  * @property AvailabilityPolicy $default_availability_policy
@@ -19,7 +21,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $min_break_minutes_between_blocks
  * @property int $min_branch_travel_minutes
  * @property bool $require_specialization_match
- * @property bool $allow_incomplete_publish_with_override
  * @property bool $require_approval_before_publish
  */
 class TimetableSetting extends Model
@@ -36,7 +37,6 @@ class TimetableSetting extends Model
         'min_break_minutes_between_blocks',
         'min_branch_travel_minutes',
         'require_specialization_match',
-        'allow_incomplete_publish_with_override',
         'require_approval_before_publish',
     ];
 
@@ -44,6 +44,7 @@ class TimetableSetting extends Model
     protected function casts(): array
     {
         return [
+            'singleton_key' => 'integer',
             'default_availability_policy' => AvailabilityPolicy::class,
             'capacity_threshold_percent' => 'integer',
             'max_periods_per_day_default' => 'integer',
@@ -52,7 +53,6 @@ class TimetableSetting extends Model
             'min_break_minutes_between_blocks' => 'integer',
             'min_branch_travel_minutes' => 'integer',
             'require_specialization_match' => 'boolean',
-            'allow_incomplete_publish_with_override' => 'boolean',
             'require_approval_before_publish' => 'boolean',
         ];
     }
@@ -70,8 +70,7 @@ class TimetableSetting extends Model
                 'max_consecutive_periods_default' => 3,
                 'min_break_minutes_between_blocks' => 0,
                 'min_branch_travel_minutes' => 30,
-                'require_specialization_match' => false,
-                'allow_incomplete_publish_with_override' => false,
+                'require_specialization_match' => true,
                 'require_approval_before_publish' => false,
             ],
         );

@@ -17,7 +17,7 @@ use App\Modules\Academic\Http\Controllers\TeachingPlanController;
 use App\Modules\SchoolSetup\Http\Middleware\ProtectHistoricalAcademicYear;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['web', 'auth', 'verified'])->prefix('academic')->name('academic.')->group(function (): void {
+Route::middleware(['web', 'auth'])->prefix('academic')->name('academic.')->group(function (): void {
     // Academic Structure Dashboard
     Route::get('/', [AcademicDashboardController::class, 'index'])->middleware('permission:educational_stages.view')->name('dashboard');
 

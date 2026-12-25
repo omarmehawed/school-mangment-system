@@ -16,6 +16,7 @@ use App\Modules\StudentAffairs\Models\DisciplinaryActionType;
 use App\Modules\StudentAffairs\Models\ParentSummons;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
+use App\Support\Pdf\ChromiumPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -198,9 +199,13 @@ final class BehaviorAndSummonsHubController extends Controller
         $incident->load(['students', 'disciplinaryActions.actionType', 'summons', 'reporter:id,name']);
         $school = $this->schoolSetup->getOrInitializeSchool();
 
-        return response()->view('student-affairs.incident-pdf', [
-            'incident' => $incident,
-            'school' => $school,
-        ]);
+        return app(ChromiumPdfService::class)->downloadView(
+            'student-affairs.incident-pdf',
+            [
+                'incident' => $incident,
+                'school' => $school,
+            ],
+            "incident-{$incident->incident_number}.pdf",
+        );
     }
 }

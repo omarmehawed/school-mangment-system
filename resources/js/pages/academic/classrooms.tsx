@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Building2, FlaskConical, Pencil, Plus, Search } from 'lucide-react';
+import { Building2, DoorOpen, FlaskConical, Pencil, Plus, Search, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
@@ -175,6 +175,22 @@ export default function ClassroomsPage({
     return (
         <>
             <Head title={t('academic.classrooms.title')} />
+            <div className="mb-4 inline-flex items-center gap-1 rounded-xl border bg-muted/40 p-1">
+                <Link
+                    href="/academic/classes"
+                    className="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"
+                >
+                    <Users className="size-4" />
+                    {t('navigation.academic_classes')}
+                </Link>
+                <Link
+                    href="/academic/classrooms"
+                    className="inline-flex items-center gap-2 rounded-lg bg-background px-3.5 py-1.5 text-sm font-medium text-foreground shadow-xs"
+                >
+                    <DoorOpen className="size-4" />
+                    {t('navigation.classrooms')}
+                </Link>
+            </div>
             <PageHeader
                 title={t('academic.classrooms.title')}
                 description={t('academic.classrooms.description')}

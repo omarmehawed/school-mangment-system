@@ -1,14 +1,16 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { AlertTriangle, Calendar, CheckCircle2, Plus, Printer, Scale, ShieldAlert, UserX } from 'lucide-react';
-import { useState } from 'react';
+import { Head, useForm } from '@inertiajs/react';
+import { AlertTriangle, Calendar, CheckCircle2, Plus, Printer, Scale, Search, ShieldAlert, UserX, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { FormDialog } from '@/components/forms/form-dialog';
+import { FormField } from '@/components/forms/form-field';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useInstantSearch } from '@/hooks/use-instant-search';
@@ -51,6 +53,8 @@ export default function BehaviorAndSummonsHub({
     const [search, setSearch] = useState(filters.search);
     const [showIncidentForm, setShowIncidentForm] = useState(false);
     const [showActionForm, setShowActionForm] = useState(false);
+    const [incidentStudentQuery, setIncidentStudentQuery] = useState('');
+    const [actionStudentQuery, setActionStudentQuery] = useState('');
 
     useInstantSearch('/student-affairs/behavior-hub', { search, tab });
 
@@ -65,7 +69,7 @@ export default function BehaviorAndSummonsHub({
 
     const actionForm = useForm({
         behavioral_incident_id: String(incidentOptions[0]?.id ?? ''),
-        student_id: String(students[0]?.id ?? ''),
+        student_id: '',
         action_type_id: String(actionTypes[0]?.id ?? ''),
         action_date: new Date().toISOString().slice(0, 10),
         description: '',
@@ -80,9 +84,50 @@ export default function BehaviorAndSummonsHub({
     const sName = (s?: StudentOpt | null) =>
         s ? `${s.first_name ?? ''} ${s.father_full_name ?? s.last_name ?? ''}`.trim() || s.student_number || '—' : '—';
 
-    const toggleStudent = (id: number) => {
-        const cur = incidentForm.data.student_ids;
-        incidentForm.setData('student_ids', cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+    const matchesStudent = (st: StudentOpt, query: string) => {
+        const q = query.trim().toLowerCase();
+        if (!q) return false;
+        const full = sName(st).toLowerCase();
+        const num = (st.student_number ?? '').toLowerCase();
+        return full.includes(q) || num.includes(q);
+    };
+
+    const incidentStudentMatches = useMemo(() => {
+        const q = incidentStudentQuery.trim();
+        if (!q) return [];
+        return students
+            .filter((st) => !incidentForm.data.student_ids.includes(st.id) && matchesStudent(st, q))
+            .slice(0, 8);
+    }, [students, incidentStudentQuery, incidentForm.data.student_ids]);
+
+    const selectedIncidentStudents = useMemo(
+        () => students.filter((st) => incidentForm.data.student_ids.includes(st.id)),
+        [students, incidentForm.data.student_ids],
+    );
+
+    const actionStudentMatches = useMemo(() => {
+        const q = actionStudentQuery.trim();
+        if (!q) return [];
+        return students.filter((st) => matchesStudent(st, q)).slice(0, 8);
+    }, [students, actionStudentQuery]);
+
+    const selectedActionStudent = useMemo(
+        () => students.find((st) => String(st.id) === actionForm.data.student_id) ?? null,
+        [students, actionForm.data.student_id],
+    );
+
+    const addIncidentStudent = (id: number) => {
+        if (!incidentForm.data.student_ids.includes(id)) {
+            incidentForm.setData('student_ids', [...incidentForm.data.student_ids, id]);
+        }
+        setIncidentStudentQuery('');
+    };
+
+    const removeIncidentStudent = (id: number) => {
+        incidentForm.setData(
+            'student_ids',
+            incidentForm.data.student_ids.filter((x) => x !== id),
+        );
     };
 
     const submitIncident = (e: FormEvent) => {
@@ -90,6 +135,7 @@ export default function BehaviorAndSummonsHub({
         incidentForm.post('/student-affairs/behavior-hub/incidents', {
             onSuccess: () => {
                 incidentForm.reset();
+                setIncidentStudentQuery('');
                 setShowIncidentForm(false);
             },
         });
@@ -99,7 +145,8 @@ export default function BehaviorAndSummonsHub({
         e.preventDefault();
         actionForm.post('/student-affairs/behavior-hub/actions', {
             onSuccess: () => {
-                actionForm.reset('description', 'reason');
+                actionForm.reset('student_id', 'description', 'reason');
+                setActionStudentQuery('');
                 setShowActionForm(false);
             },
         });
@@ -113,11 +160,11 @@ export default function BehaviorAndSummonsHub({
                 description={isAr ? 'إدارة الوقائع السلوكية وربط الإجراءات التأديبية بها ومتابعة حضور أولياء الأمور.' : 'Record behavioral incidents, link disciplinary actions to incidents, and track parent summons attendance & outcomes.'}
                 actions={
                     <div className="flex flex-wrap gap-2">
-                        <Button size="sm" onClick={() => { setTab('incidents'); setShowIncidentForm((v) => !v); }}>
+                        <Button size="sm" onClick={() => setShowIncidentForm(true)}>
                             <Plus className="me-1.5 h-4 w-4" />
                             {isAr ? 'تسجيل واقعة سلوكية' : 'Record Incident'}
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => { setTab('discipline'); setShowActionForm((v) => !v); }}>
+                        <Button size="sm" variant="outline" onClick={() => setShowActionForm(true)}>
                             <Scale className="me-1.5 h-4 w-4" />
                             {isAr ? 'إضافة إجراء تأديبي' : 'Record Disciplinary Action'}
                         </Button>
@@ -158,74 +205,247 @@ export default function BehaviorAndSummonsHub({
                 />
             </div>
 
-            {showIncidentForm && (
-                <Card className="mb-5 border-primary/40">
-                    <CardHeader><CardTitle>{isAr ? 'تسجيل واقعة سلوكية جديدة' : 'Record New Behavioral Incident'}</CardTitle></CardHeader>
-                    <CardContent>
-                        <form onSubmit={submitIncident} className="space-y-4">
-                            <div className="grid gap-3 md:grid-cols-3">
-                                <Input
-                                    placeholder={isAr ? 'نوع / عنوان الواقعة (حقل نصي حر)' : 'Incident Type (free text)'}
-                                    value={incidentForm.data.incident_type_text}
-                                    onChange={(e) => incidentForm.setData('incident_type_text', e.target.value)}
-                                    required
-                                />
-                                <Input type="date" value={incidentForm.data.incident_date} onChange={(e) => incidentForm.setData('incident_date', e.target.value)} required />
-                                <Input placeholder={isAr ? 'المكان' : 'Location'} value={incidentForm.data.location} onChange={(e) => incidentForm.setData('location', e.target.value)} />
-                            </div>
-                            <textarea
-                                rows={3}
-                                placeholder={isAr ? 'تفاصيل الواقعة...' : 'Incident description & details...'}
-                                value={incidentForm.data.description}
-                                onChange={(e) => incidentForm.setData('description', e.target.value)}
-                                className="w-full rounded-md border bg-background p-2.5 text-sm"
-                                required
-                            />
-                            <div>
-                                <div className="mb-1.5 text-xs font-semibold">{isAr ? 'الطلاب المشاركون في الواقعة (يمكن اختيار أكثر من طالب):' : 'Select Involved Student(s):'}</div>
-                                <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-md border p-2 text-xs md:grid-cols-3">
-                                    {students.map((st) => (
-                                        <label key={st.id} className="flex items-center gap-1.5">
-                                            <input type="checkbox" checked={incidentForm.data.student_ids.includes(st.id)} onChange={() => toggleStudent(st.id)} />
-                                            <span>{sName(st)} ({st.student_number})</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-                            <Button type="submit" size="sm" disabled={incidentForm.processing || incidentForm.data.student_ids.length === 0}>
-                                {isAr ? 'حفظ الواقعة' : 'Save Incident'}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            )}
-
-            {showActionForm && (
-                <Card className="mb-5 border-primary/40">
-                    <CardHeader><CardTitle>{isAr ? 'تسجيل إجراء تأديبي (مرتبط بواقعة سلوكية)' : 'Record Disciplinary Action (Linked to Incident)'}</CardTitle></CardHeader>
-                    <CardContent>
-                        <form onSubmit={submitAction} className="grid gap-3 md:grid-cols-2">
-                            <select value={actionForm.data.behavioral_incident_id} onChange={(e) => actionForm.setData('behavioral_incident_id', e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" required>
-                                {incidentOptions.map((inc) => (
-                                    <option key={inc.id} value={inc.id}>{inc.incident_number} — {inc.incident_type_text ?? inc.incident_date}</option>
+            <FormDialog
+                open={showIncidentForm}
+                onOpenChange={setShowIncidentForm}
+                title={isAr ? 'تسجيل واقعة سلوكية جديدة' : 'Record New Behavioral Incident'}
+                submitLabel={isAr ? 'حفظ الواقعة' : 'Save Incident'}
+                size="lg"
+                processing={incidentForm.processing}
+                isDirty={incidentForm.isDirty}
+                onSubmit={submitIncident}
+                onReset={() => incidentForm.reset()}
+            >
+                <div className="grid gap-3 md:grid-cols-3">
+                    <FormField
+                        label={isAr ? 'نوع / عنوان الواقعة' : 'Incident Type'}
+                        error={incidentForm.errors.incident_type_text}
+                        required
+                    >
+                        <Input
+                            placeholder={isAr ? 'نوع / عنوان الواقعة (حقل نصي حر)' : 'Incident Type (free text)'}
+                            value={incidentForm.data.incident_type_text}
+                            onChange={(e) => incidentForm.setData('incident_type_text', e.target.value)}
+                            required
+                        />
+                    </FormField>
+                    <FormField
+                        label={isAr ? 'تاريخ الواقعة' : 'Incident Date'}
+                        error={incidentForm.errors.incident_date}
+                        required
+                    >
+                        <Input
+                            type="date"
+                            value={incidentForm.data.incident_date}
+                            onChange={(e) => incidentForm.setData('incident_date', e.target.value)}
+                            required
+                        />
+                    </FormField>
+                    <FormField label={isAr ? 'المكان' : 'Location'} error={incidentForm.errors.location}>
+                        <Input
+                            placeholder={isAr ? 'المكان' : 'Location'}
+                            value={incidentForm.data.location}
+                            onChange={(e) => incidentForm.setData('location', e.target.value)}
+                        />
+                    </FormField>
+                </div>
+                <FormField
+                    label={isAr ? 'تفاصيل الواقعة' : 'Incident Description'}
+                    error={incidentForm.errors.description}
+                    required
+                >
+                    <textarea
+                        rows={3}
+                        placeholder={isAr ? 'تفاصيل الواقعة...' : 'Incident description & details...'}
+                        value={incidentForm.data.description}
+                        onChange={(e) => incidentForm.setData('description', e.target.value)}
+                        className="w-full rounded-md border bg-background p-2.5 text-sm"
+                        required
+                    />
+                </FormField>
+                <FormField
+                    label={isAr ? 'الطلاب المشاركون في الواقعة (ابحث لإضافة طالب أو أكثر)' : 'Involved Student(s) (search to add)'}
+                    error={incidentForm.errors.student_ids}
+                    required
+                >
+                    <div className="space-y-2">
+                        {selectedIncidentStudents.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                                {selectedIncidentStudents.map((st) => (
+                                    <Badge key={st.id} variant="secondary" className="gap-1.5 py-1 ps-2.5 pe-1.5 text-xs">
+                                        <span>
+                                            {sName(st)} ({st.student_number})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeIncidentStudent(st.id)}
+                                            className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                                            aria-label={isAr ? 'إزالة' : 'Remove'}
+                                        >
+                                            <X className="size-3" />
+                                        </button>
+                                    </Badge>
                                 ))}
-                            </select>
-                            <select value={actionForm.data.student_id} onChange={(e) => actionForm.setData('student_id', e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" required>
-                                {students.map((st) => <option key={st.id} value={st.id}>{sName(st)} ({st.student_number})</option>)}
-                            </select>
-                            <select value={actionForm.data.action_type_id} onChange={(e) => actionForm.setData('action_type_id', e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" required>
-                                {actionTypes.map((at) => <option key={at.id} value={at.id}>{localized(at)}</option>)}
-                            </select>
-                            <Input type="date" value={actionForm.data.action_date} onChange={(e) => actionForm.setData('action_date', e.target.value)} required />
-                            <Input placeholder={isAr ? 'السبب' : 'Reason'} value={actionForm.data.reason} onChange={(e) => actionForm.setData('reason', e.target.value)} required />
-                            <Input placeholder={isAr ? 'تفاصيل الإجراء (مثال: فصل 3 أيام)' : 'Action details (e.g. 3-day suspension)'} value={actionForm.data.description} onChange={(e) => actionForm.setData('description', e.target.value)} required />
-                            <div className="md:col-span-2">
-                                <Button type="submit" size="sm" disabled={actionForm.processing}>{isAr ? 'حفظ الإجراء التأديبي' : 'Save Disciplinary Action'}</Button>
                             </div>
-                        </form>
-                    </CardContent>
-                </Card>
-            )}
+                        )}
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
+                            <Input
+                                value={incidentStudentQuery}
+                                onChange={(e) => setIncidentStudentQuery(e.target.value)}
+                                placeholder={isAr ? 'ابحث باسم الطالب أو الرقم الطلابي...' : 'Search student by name or student ID...'}
+                                className="ps-8"
+                            />
+                        </div>
+                        {incidentStudentQuery.trim() !== '' && (
+                            <div className="max-h-44 divide-y overflow-y-auto rounded-md border bg-background text-sm">
+                                {incidentStudentMatches.length === 0 ? (
+                                    <div className="px-3 py-2.5 text-xs text-muted-foreground">
+                                        {isAr ? 'لا توجد نتائج مطابقة.' : 'No matching students found.'}
+                                    </div>
+                                ) : (
+                                    incidentStudentMatches.map((st) => (
+                                        <button
+                                            key={st.id}
+                                            type="button"
+                                            onClick={() => addIncidentStudent(st.id)}
+                                            className="flex w-full items-center justify-between px-3 py-2 text-start text-xs transition hover:bg-muted/60"
+                                        >
+                                            <span className="font-medium">{sName(st)}</span>
+                                            <span className="font-mono text-muted-foreground">{st.student_number}</span>
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </FormField>
+            </FormDialog>
+
+            <FormDialog
+                open={showActionForm}
+                onOpenChange={setShowActionForm}
+                title={isAr ? 'تسجيل إجراء تأديبي (مرتبط بواقعة سلوكية)' : 'Record Disciplinary Action (Linked to Incident)'}
+                submitLabel={isAr ? 'حفظ الإجراء التأديبي' : 'Save Disciplinary Action'}
+                size="lg"
+                processing={actionForm.processing}
+                isDirty={actionForm.isDirty}
+                onSubmit={submitAction}
+                onReset={() => actionForm.reset('description', 'reason')}
+            >
+                <div className="grid gap-3 md:grid-cols-2">
+                    <FormField
+                        label={isAr ? 'الواقعة السلوكية' : 'Behavioral Incident'}
+                        error={actionForm.errors.behavioral_incident_id}
+                        required
+                    >
+                        <select
+                            value={actionForm.data.behavioral_incident_id}
+                            onChange={(e) => actionForm.setData('behavioral_incident_id', e.target.value)}
+                            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                            required
+                        >
+                            {incidentOptions.map((inc) => (
+                                <option key={inc.id} value={inc.id}>
+                                    {inc.incident_number} — {inc.incident_type_text ?? inc.incident_date}
+                                </option>
+                            ))}
+                        </select>
+                    </FormField>
+                    <FormField label={isAr ? 'الطالب' : 'Student'} error={actionForm.errors.student_id} required>
+                        {selectedActionStudent ? (
+                            <div className="flex h-9 items-center justify-between rounded-md border bg-muted/40 px-2.5 text-sm">
+                                <span className="truncate font-medium">
+                                    {sName(selectedActionStudent)} ({selectedActionStudent.student_number})
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        actionForm.setData('student_id', '');
+                                        setActionStudentQuery('');
+                                    }}
+                                    className="ms-2 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    aria-label={isAr ? 'تغيير الطالب' : 'Clear student'}
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute start-2.5 top-2.5 size-4 text-muted-foreground" />
+                                <Input
+                                    value={actionStudentQuery}
+                                    onChange={(e) => setActionStudentQuery(e.target.value)}
+                                    placeholder={isAr ? 'ابحث باسم الطالب أو الرقم الطلابي...' : 'Search student by name or ID...'}
+                                    className="ps-8"
+                                />
+                                {actionStudentQuery.trim() !== '' && (
+                                    <div className="absolute z-20 mt-1 max-h-44 w-full divide-y overflow-y-auto rounded-md border bg-popover shadow-md">
+                                        {actionStudentMatches.length === 0 ? (
+                                            <div className="px-3 py-2 text-xs text-muted-foreground">
+                                                {isAr ? 'لا توجد نتائج مطابقة.' : 'No matching students found.'}
+                                            </div>
+                                        ) : (
+                                            actionStudentMatches.map((st) => (
+                                                <button
+                                                    key={st.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        actionForm.setData('student_id', String(st.id));
+                                                        setActionStudentQuery('');
+                                                    }}
+                                                    className="flex w-full items-center justify-between px-3 py-2 text-start text-xs transition hover:bg-muted/60"
+                                                >
+                                                    <span className="font-medium">{sName(st)}</span>
+                                                    <span className="font-mono text-muted-foreground">{st.student_number}</span>
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </FormField>
+                    <FormField label={isAr ? 'نوع الإجراء التأديبي' : 'Action Type'} error={actionForm.errors.action_type_id} required>
+                        <select
+                            value={actionForm.data.action_type_id}
+                            onChange={(e) => actionForm.setData('action_type_id', e.target.value)}
+                            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                            required
+                        >
+                            {actionTypes.map((at) => (
+                                <option key={at.id} value={at.id}>
+                                    {localized(at)}
+                                </option>
+                            ))}
+                        </select>
+                    </FormField>
+                    <FormField label={isAr ? 'تاريخ الإجراء' : 'Action Date'} error={actionForm.errors.action_date} required>
+                        <Input
+                            type="date"
+                            value={actionForm.data.action_date}
+                            onChange={(e) => actionForm.setData('action_date', e.target.value)}
+                            required
+                        />
+                    </FormField>
+                    <FormField label={isAr ? 'السبب' : 'Reason'} error={actionForm.errors.reason} required>
+                        <Input
+                            placeholder={isAr ? 'السبب' : 'Reason'}
+                            value={actionForm.data.reason}
+                            onChange={(e) => actionForm.setData('reason', e.target.value)}
+                            required
+                        />
+                    </FormField>
+                    <FormField label={isAr ? 'تفاصيل الإجراء' : 'Action Details'} error={actionForm.errors.description} required>
+                        <Input
+                            placeholder={isAr ? 'تفاصيل الإجراء (مثال: فصل 3 أيام)' : 'Action details (e.g. 3-day suspension)'}
+                            value={actionForm.data.description}
+                            onChange={(e) => actionForm.setData('description', e.target.value)}
+                            required
+                        />
+                    </FormField>
+                </div>
+            </FormDialog>
 
             {/* TAB 1: Incidents */}
             {tab === 'incidents' && (

@@ -7,6 +7,7 @@ namespace App\Modules\Timetable\Models;
 use App\Modules\Timetable\Enums\PeriodType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property int $id
@@ -25,9 +26,16 @@ class TimetableTemplatePeriod extends Model
 {
     /** @var list<string> */
     protected $fillable = [
-        'timetable_template_id', 'period_name_en', 'period_name_ar',
-        'period_number', 'day_of_week', 'start_time', 'end_time',
-        'period_type', 'display_order', 'status',
+        'timetable_template_id',
+        'period_name_en',
+        'period_name_ar',
+        'period_number',
+        'day_of_week',
+        'start_time',
+        'end_time',
+        'period_type',
+        'display_order',
+        'status',
     ];
 
     /** @return array<string, string> */
@@ -47,15 +55,17 @@ class TimetableTemplatePeriod extends Model
         return $this->belongsTo(TimetableTemplate::class, 'timetable_template_id');
     }
 
+    /** @return HasMany<TimetableEntry, $this> */
+    public function entries(): HasMany
+    {
+        return $this->hasMany(TimetableEntry::class, 'timetable_template_period_id');
+    }
+
     public function durationMinutes(): int
     {
-        $start = strtotime('1970-01-01 '.$this->start_time);
-        $end = strtotime('1970-01-01 '.$this->end_time);
+        [$sh, $sm] = array_map('intval', explode(':', substr($this->start_time, 0, 5)));
+        [$eh, $em] = array_map('intval', explode(':', substr($this->end_time, 0, 5)));
 
-        if ($start === false || $end === false || $end <= $start) {
-            return 0;
-        }
-
-        return (int) round(($end - $start) / 60);
+        return max(0, ($eh * 60 + $em) - ($sh * 60 + $sm));
     }
 }

@@ -1,7 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Plus, Upload } from 'lucide-react';
+import { CheckCircle2, Plus, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { AttendanceCalendarGrid } from '@/components/attendance/attendance-calendar-grid';
+import type { CalendarRecord } from '@/components/attendance/attendance-calendar-grid';
+import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { LtrText } from '@/components/shared/ltr-text';
@@ -13,8 +16,9 @@ import { Input } from '@/components/ui/input';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useResourceDialog } from '@/hooks/use-resource-dialog';
 import { useLocale } from '@/lib/i18n';
+import { AcademicHistoryTab } from './components/academic-history-tab';
 
-type TabId = 'overview' | 'guardians' | 'emergency' | 'previous_schools' | 'admissions' | 'documents' | 'enrollments' | 'history';
+type TabId = 'overview' | 'guardians' | 'emergency' | 'previous_schools' | 'admissions' | 'documents' | 'enrollments' | 'attendance' | 'learning' | 'academic_history' | 'history';
 
 type Props = {
     student: {
@@ -68,13 +72,45 @@ type Props = {
         status_histories: { id: number; old_status: string | null; new_status: string; reason: string; changed_at: string }[];
     };
     allowedTransitions: string[];
+    attendanceData?: {
+        month: string;
+        records: CalendarRecord[];
+        left_early_dates: string[];
+        authorized_pickups: Array<{ id: number; full_name: string; relationship: string; phone: string; is_verified: boolean }>;
+        can_manage_pickups: boolean;
+    } | null;
+    learningData?: {
+        subjects: Array<{
+            space_id: number;
+            subject_name_en: string;
+            subject_name_ar: string;
+            progress: {
+                published_lessons: number;
+                viewed_lessons: number;
+                completed_lessons: number;
+                homework_assigned: number;
+                homework_submitted: number;
+                homework_graded: number;
+            };
+        }>;
+    } | null;
     guardians: { id: number; first_name_en: string | null; last_name_en: string | null; first_name_ar: string | null; last_name_ar: string | null; primary_phone: string }[];
     documentTypes: { id: number; name_en: string; name_ar: string }[];
 };
 
-export default function StudentShow({ student, allowedTransitions, guardians, documentTypes }: Props) {
+export default function StudentShow({ student, attendanceData, learningData, allowedTransitions, guardians, documentTypes }: Props) {
     const { locale, t, localized, enumLabel, formatDate, formatDateTime } = useLocale();
+    const isAr = locale === 'ar';
     const [activeTab, setActiveTab] = useState<TabId>('overview');
+    const [pickupOpen, setPickupOpen] = useState(false);
+    const [deactivatePickupId, setDeactivatePickupId] = useState<number | null>(null);
+    const pickupForm = useForm({
+        full_name: '',
+        relationship: '',
+        phone: '',
+        national_id: '',
+        is_verified: true,
+    });
     const [statusTarget, setStatusTarget] = useState(allowedTransitions[0] ?? '');
     const [statusReason, setStatusReason] = useState('');
 
@@ -116,6 +152,9 @@ export default function StudentShow({ student, allowedTransitions, guardians, do
         { id: 'admissions', label: t('students.tabs.admissions') },
         { id: 'documents', label: t('students.tabs.documents') },
         { id: 'enrollments', label: t('students.tabs.enrollments') },
+        ...(attendanceData ? [{ id: 'attendance' as TabId, label: t('navigation.attendance_hub') }] : []),
+        ...(learningData ? [{ id: 'learning' as TabId, label: t('navigation.learning_hub') }] : []),
+        { id: 'academic_history', label: t('results.history.tab_label') },
         { id: 'history', label: t('students.tabs.history') },
     ];
 
@@ -407,6 +446,156 @@ export default function StudentShow({ student, allowedTransitions, guardians, do
                     </CardContent>
                 </Card>
             )}
+
+            {activeTab === 'attendance' && attendanceData && (
+                <div className="grid gap-6 lg:grid-cols-3">
+                    <Card className="lg:col-span-2">
+                        <CardHeader className="flex flex-row items-center justify-between gap-2">
+                            <CardTitle>{t('navigation.attendance_hub')}</CardTitle>
+                            <Input
+                                type="month"
+                                value={attendanceData.month}
+                                onChange={(e) => router.get(`/students/${student.id}`, { attendance_month: e.target.value }, { preserveState: true })}
+                                className="h-8 w-40"
+                            />
+                        </CardHeader>
+                        <CardContent>
+                            <AttendanceCalendarGrid
+                                month={attendanceData.month}
+                                records={attendanceData.records}
+                                leftEarlyDates={attendanceData.left_early_dates}
+                            />
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between gap-2">
+                            <CardTitle className="text-base">{isAr ? 'المفوضون باستلام الطالب' : 'Authorized Pickups'}</CardTitle>
+                            {attendanceData.can_manage_pickups && (
+                                <Button size="sm" variant="outline" onClick={() => setPickupOpen(true)}>
+                                    <Plus className="size-3.5" />
+                                    {t('actions.create')}
+                                </Button>
+                            )}
+                        </CardHeader>
+                        <CardContent className="space-y-2 text-sm">
+                            {attendanceData.authorized_pickups.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    {isAr
+                                        ? 'أولياء الأمور المفوضون مسجلون تلقائياً. أضف مفوضين إضافيين عند الحاجة.'
+                                        : 'Guardians with pickup rights are authorized automatically. Add additional pickups if needed.'}
+                                </p>
+                            ) : (
+                                attendanceData.authorized_pickups.map((p) => (
+                                    <div key={p.id} className="flex items-center justify-between rounded-lg border p-2.5">
+                                        <div>
+                                            <div className="font-medium">{p.full_name}</div>
+                                            <div className="text-xs text-muted-foreground">
+                                                {p.relationship} · {p.phone}
+                                            </div>
+                                        </div>
+                                        {attendanceData.can_manage_pickups && (
+                                            <Button size="icon" variant="ghost" onClick={() => setDeactivatePickupId(p.id)}>
+                                                <Trash2 className="size-3.5 text-destructive" />
+                                            </Button>
+                                        )}
+                                    </div>
+                                ))
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <FormDialog
+                        open={pickupOpen}
+                        onOpenChange={setPickupOpen}
+                        title={isAr ? 'إضافة شخص مفوض بالاستلام' : 'Add Authorized Pickup Person'}
+                        processing={pickupForm.processing}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            pickupForm.post(`/attendance/students/${student.id}/pickups`, {
+                                onSuccess: () => {
+                                    pickupForm.reset();
+                                    setPickupOpen(false);
+                                },
+                            });
+                        }}
+                    >
+                        <FormField label={isAr ? 'الاسم الكامل' : 'Full Name'} required>
+                            <Input value={pickupForm.data.full_name} onChange={(e) => pickupForm.setData('full_name', e.target.value)} required />
+                        </FormField>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <FormField label={isAr ? 'صلة القرابة' : 'Relationship'} required>
+                                <Input value={pickupForm.data.relationship} onChange={(e) => pickupForm.setData('relationship', e.target.value)} required />
+                            </FormField>
+                            <FormField label={isAr ? 'رقم الهاتف' : 'Phone'} required>
+                                <Input value={pickupForm.data.phone} onChange={(e) => pickupForm.setData('phone', e.target.value)} required />
+                            </FormField>
+                        </div>
+                        <FormField label={isAr ? 'الرقم القومي (مشفر)' : 'National ID (encrypted)'}>
+                            <Input value={pickupForm.data.national_id} onChange={(e) => pickupForm.setData('national_id', e.target.value)} />
+                        </FormField>
+                    </FormDialog>
+
+                    <ConfirmDialog
+                        open={deactivatePickupId !== null}
+                        onOpenChange={(v) => !v && setDeactivatePickupId(null)}
+                        title={isAr ? 'إلغاء تفويض الاستلام' : 'Deactivate Authorized Pickup'}
+                        description={
+                            isAr
+                                ? 'هل تريد إزالة هذا الشخص من قائمة المفوضين باستلام الطالب؟'
+                                : 'Remove this person from the student authorized pickup list?'
+                        }
+                        destructive
+                        onConfirm={() => {
+                            if (deactivatePickupId !== null) {
+                                router.delete(`/attendance/pickups/${deactivatePickupId}`, {
+                                    onSuccess: () => setDeactivatePickupId(null),
+                                });
+                            }
+                        }}
+                    />
+                </div>
+            )}
+
+            {activeTab === 'learning' && learningData && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('navigation.learning_hub')}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="overflow-x-auto">
+                        {learningData.subjects.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t('common.no_data')}</p>
+                        ) : (
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-xs text-muted-foreground">
+                                        <th className="py-2 text-start">{isAr ? 'المادة' : 'Subject'}</th>
+                                        <th className="py-2 text-start">{isAr ? 'دروس مكتملة' : 'Lessons Completed'}</th>
+                                        <th className="py-2 text-start">{isAr ? 'واجبات مسلمة' : 'Homework Submitted'}</th>
+                                        <th className="py-2 text-start">{isAr ? 'واجبات مصححة' : 'Graded'}</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {learningData.subjects.map((sub) => (
+                                        <tr key={sub.space_id}>
+                                            <td className="py-2 font-medium">{isAr ? sub.subject_name_ar : sub.subject_name_en}</td>
+                                            <td className="py-2">
+                                                {sub.progress.completed_lessons} / {sub.progress.published_lessons}
+                                            </td>
+                                            <td className="py-2">
+                                                {sub.progress.homework_submitted} / {sub.progress.homework_assigned}
+                                            </td>
+                                            <td className="py-2">{sub.progress.homework_graded}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {activeTab === 'academic_history' && <AcademicHistoryTab studentId={student.id} />}
 
             {activeTab === 'history' && (
                 <Card>
