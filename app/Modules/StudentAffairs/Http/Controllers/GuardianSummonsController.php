@@ -61,7 +61,7 @@ final class GuardianSummonsController extends Controller
                 'is_overdue' => $s->isOverdue(),
             ]);
 
-        return Inertia::render('guardian/summons', [
+        return Inertia::render('portals/parent/guardian-summons', [
             'summons' => $summons,
             'rescheduleAllowed' => $settings->guardian_reschedule_allowed,
         ]);

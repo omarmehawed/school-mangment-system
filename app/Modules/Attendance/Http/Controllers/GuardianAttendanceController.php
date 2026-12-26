@@ -90,7 +90,7 @@ final class GuardianAttendanceController extends Controller
 
         $policy = $this->policyResolver->resolvePolicy(null);
 
-        return Inertia::render('guardian/attendance', [
+        return Inertia::render('portals/parent/guardian-attendance', [
             'children' => $children->map(fn (Student $s): array => [
                 'id' => $s->id,
                 'student_number' => $s->student_number,

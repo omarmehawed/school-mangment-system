@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Examinations\Http\Controllers\ExamTimetableController;
 use App\Modules\TeacherPortal\Http\Controllers\TeacherPortalController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,9 @@ Route::prefix('teacher')
 
         Route::get('/schedule', [TeacherPortalController::class, 'schedule'])
             ->name('schedule');
+
+        Route::get('/exam-timetable', [ExamTimetableController::class, 'teacherIndex'])
+            ->name('exam-timetable');
 
         Route::get('/classes', [TeacherPortalController::class, 'classes'])
             ->name('classes');

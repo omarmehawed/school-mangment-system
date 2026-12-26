@@ -6,6 +6,7 @@ namespace App\Modules\Students\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Students\Models\Guardian;
+use App\Modules\Students\Services\IdentityUniquenessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -70,6 +71,12 @@ final class GuardianController extends Controller
             return back()->withErrors(['first_name' => __('First name is required.')]);
         }
 
+        app(IdentityUniquenessService::class)->assertUniqueForGuardian(
+            nationalId: null,
+            email: $validated['email'] ?? null,
+            phone: $validated['primary_phone'] ?? null,
+        );
+
         Guardian::query()->create([
             ...$validated,
             'first_name' => $fn,
@@ -107,6 +114,14 @@ final class GuardianController extends Controller
 
         $fn = trim((string) ($validated['first_name'] ?? $validated['first_name_en'] ?? $validated['first_name_ar'] ?? $guardian->first_name ?? ''));
         $ln = trim((string) ($validated['last_name'] ?? $validated['last_name_en'] ?? $validated['last_name_ar'] ?? $guardian->last_name ?? ''));
+
+        app(IdentityUniquenessService::class)->assertUniqueForGuardian(
+            nationalId: null,
+            email: $validated['email'] ?? null,
+            phone: $validated['primary_phone'] ?? null,
+            ignoreGuardianId: $guardian->id,
+            ignoreUserId: $guardian->user_id,
+        );
 
         $guardian->update([
             ...$validated,

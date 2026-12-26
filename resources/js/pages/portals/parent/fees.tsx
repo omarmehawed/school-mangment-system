@@ -1,12 +1,15 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import {
     AlertCircle,
+    CreditCard,
     Download,
     FileSpreadsheet,
+    Loader2,
     Lock,
     Percent,
     ReceiptText,
     ShieldAlert,
+    Smartphone,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -16,6 +19,9 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
@@ -150,6 +156,8 @@ type Props = ParentPortalBaseProps & {
     charges: ChargeItem[];
     discounts: DiscountItem[];
     multi_child_summary: MultiChildSummary | null;
+    all_children_installments?: Array<InstallmentItem & { child_name_en?: string; child_name_ar?: string }>;
+    is_all_children?: boolean;
 };
 
 export default function ParentFeesPage({
@@ -164,10 +172,112 @@ export default function ParentFeesPage({
     charges,
     discounts,
     multi_child_summary,
+    is_all_children = false,
+    all_children_installments = [],
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
     const [activeTab, setActiveTab] = useState<'invoices' | 'installments' | 'charges' | 'discounts'>('invoices');
+    const [payDialogOpen, setPayDialogOpen] = useState(false);
+    const [payAmount, setPayAmount] = useState('');
+    const [payMethod, setPayMethod] = useState<'card' | 'wallet'>('card');
+    const [paySubmitting, setPaySubmitting] = useState(false);
+    const [payNotice, setPayNotice] = useState<string | null>(null);
+    const [unblockNote, setUnblockNote] = useState('');
+    const [unblockBusy, setUnblockBusy] = useState(false);
+    const [docTitle, setDocTitle] = useState('');
+    const [docFile, setDocFile] = useState<File | null>(null);
+    const [docBusy, setDocBusy] = useState(false);
+
+    const handleRequestUnblock = () => {
+        if (!selectedChild) return;
+        setUnblockBusy(true);
+        router.post(
+            '/portal/parent/unblock-request',
+            { student_id: selectedChild.id, note: unblockNote },
+            {
+                preserveScroll: true,
+                onFinish: () => setUnblockBusy(false),
+                onSuccess: () => setUnblockNote(''),
+            },
+        );
+    };
+
+    const handleUploadMissingDoc = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedChild || !docFile || !docTitle.trim()) return;
+        setDocBusy(true);
+        router.post(
+            '/portal/parent/missing-documents',
+            { student_id: selectedChild.id, title: docTitle, file: docFile },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onFinish: () => setDocBusy(false),
+                onSuccess: () => {
+                    setDocTitle('');
+                    setDocFile(null);
+                },
+            },
+        );
+    };
+
+    const openPayDialog = (defaultAmount: number) => {
+        setPayAmount(defaultAmount > 0 ? defaultAmount.toFixed(2) : '');
+        setPayNotice(null);
+        setPayDialogOpen(true);
+    };
+
+    const handlePayNowSubmit = async () => {
+        if (!selectedChild) return;
+        const parsed = Number.parseFloat(payAmount);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+            setPayNotice(isAr ? 'يرجى إدخال مبلغ صحيح.' : 'Please enter a valid payment amount.');
+            return;
+        }
+        setPaySubmitting(true);
+        setPayNotice(null);
+        try {
+            const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+            const response = await fetch('/portal/parent/payments/checkout', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    student_id: selectedChild.id,
+                    amount: parsed,
+                    method: payMethod,
+                }),
+            });
+            const data = (await response.json()) as {
+                configured?: boolean;
+                message?: string;
+                checkout_url?: string;
+                callback_url?: string;
+            };
+            if (!response.ok) {
+                setPayNotice(
+                    data.message ??
+                        (isAr
+                            ? 'بوابة الدفع الإلكتروني غير مهيأة بعد. يرجى التواصل مع إدارة المدرسة.'
+                            : 'Online payment gateway is not configured yet.'),
+                );
+                return;
+            }
+            if (data.checkout_url) {
+                window.location.href = data.checkout_url;
+            } else if (data.callback_url) {
+                window.location.href = data.callback_url;
+            }
+        } catch {
+            setPayNotice(isAr ? 'تعذر الاتصال ببوابة الدفع. حاول مرة أخرى.' : 'Unable to reach payment gateway. Please try again.');
+        } finally {
+            setPaySubmitting(false);
+        }
+    };
 
     useBreadcrumbs([
         { title: t('portal.parent.title'), href: withChildQuery('/portal/parent', selected_child_id) },
@@ -218,12 +328,247 @@ export default function ParentFeesPage({
                 description={t('portal.parent.fees_subtitle')}
             />
 
-            <ChildSwitcherBar childrenList={children} selectedChild={selectedChild} />
+            <ChildSwitcherBar
+                childrenList={children}
+                selectedChild={selectedChild}
+                allowAll={children.length > 1}
+                isAllSelected={is_all_children}
+            />
+
+            {!is_all_children && selectedChild?.is_platform_suspended && (
+                <div
+                    className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+                    role="alert"
+                    data-test="parent-child-suspended-banner"
+                >
+                    <div className="flex items-start gap-3">
+                        <Lock className="mt-0.5 size-5 shrink-0 text-amber-700" />
+                        <div className="space-y-1">
+                            <p className="font-bold">
+                                {(() => {
+                                    const st = selectedChild.platform_suspension_type || 'financial';
+                                    if (st === 'missing_documents') {
+                                        return isAr
+                                            ? 'حساب الطالب موقوف مؤقتاً لنقص مستندات وأوراق رسمية'
+                                            : 'Student Access Paused — Missing Official Documents';
+                                    }
+                                    if (st === 'disciplinary') {
+                                        return isAr
+                                            ? 'حساب الطالب موقوف مؤقتاً لأسباب سلوكية / تأديبية'
+                                            : 'Student Access Paused — Disciplinary Hold';
+                                    }
+                                    if (st === 'administrative') {
+                                        return isAr
+                                            ? 'حساب الطالب موقوف لأسباب إدارية'
+                                            : 'Student Access Paused — Administrative Hold';
+                                    }
+                                    if (st === 'other') {
+                                        return isAr
+                                            ? 'حساب الطالب موقوف مؤقتاً — يرجى مراجعة إدارة المدرسة'
+                                            : 'Student Access Paused — Please Contact Administration';
+                                    }
+                                    return isAr
+                                        ? 'حساب الطالب موقوف مؤقتاً لوجود مصروفات مستحقة'
+                                        : 'Student Portal Access Temporarily Suspended Due to Overdue Fees';
+                                })()}
+                            </p>
+                            {selectedChild.platform_suspended_reason && (
+                                <p className="text-xs text-amber-900/90">
+                                    {isAr ? 'ملاحظة الإدارة:' : 'Note:'} {selectedChild.platform_suspended_reason}
+                                </p>
+                            )}
+                            {selectedChild.platform_suspended_until && (
+                                <p className="text-xs font-medium text-sky-900" dir="ltr">
+                                    {isAr ? 'تاريخ انتهاء الإيقاف:' : 'Expires:'}{' '}
+                                    {formatShortDate(selectedChild.platform_suspended_until, locale)}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Financial Suspension: Parent "Request Platform Unblock" */}
+                    {(selectedChild.platform_suspension_type === 'financial' || !selectedChild.platform_suspension_type) && (
+                        <div className="flex flex-col gap-2 border-t border-amber-200 pt-3 sm:flex-row sm:items-center">
+                            <Input
+                                className="h-8 bg-white text-xs sm:max-w-xs"
+                                placeholder={isAr ? 'ملاحظة للإدارة (مثال: تم السداد اليوم)...' : 'Optional note (e.g., Paid today)...'}
+                                value={unblockNote}
+                                onChange={(e) => setUnblockNote(e.target.value)}
+                            />
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="default"
+                                disabled={unblockBusy}
+                                onClick={handleRequestUnblock}
+                                data-test="parent-request-unblock-btn"
+                            >
+                                {isAr ? 'طلب فك إيقاف المنصة' : 'Request Platform Unblock'}
+                            </Button>
+                            {selectedChild.unblock_requested_at && (
+                                <Badge variant="secondary" className="text-[11px]">
+                                    {isAr ? 'تم إرسال طلب فك الإيقاف' : 'Unblock Request Sent'}
+                                </Badge>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Missing Documents Suspension: Direct Upload + Originals Notice */}
+                    {selectedChild.platform_suspension_type === 'missing_documents' && (
+                        <form
+                            onSubmit={handleUploadMissingDoc}
+                            className="space-y-2 border-t border-amber-200 pt-3"
+                            data-test="parent-missing-docs-form"
+                        >
+                            <p className="text-xs font-medium text-amber-950">
+                                {isAr
+                                    ? 'يمكنك رفع صورة المستندات الناقصة هنا للمراجعة السريعة، مع ضرورة تسليم أصول الأوراق لإدارة شؤون الطلاب بالمدرسة.'
+                                    : 'Upload copies of the missing documents below for review. Please note that original documents must also be delivered to Student Affairs.'}
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-3">
+                                <Input
+                                    className="h-8 bg-white text-xs"
+                                    placeholder={isAr ? 'اسم المستند (مثال: شهادة الميلاد)' : 'Document title (e.g., Birth Certificate)'}
+                                    value={docTitle}
+                                    onChange={(e) => setDocTitle(e.target.value)}
+                                    required
+                                />
+                                <Input
+                                    type="file"
+                                    accept=".pdf,image/*"
+                                    className="h-8 bg-white text-xs"
+                                    onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                                    required
+                                />
+                                <Button type="submit" size="sm" disabled={docBusy}>
+                                    {isAr ? 'رفع المستند المطلوب' : 'Upload Missing Document'}
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </div>
+            )}
 
             {access_state !== 'available' ? (
                 renderAccessState()
             ) : (
                 <>
+                    {/* High-Clarity Top Tuition Summary Hero Card */}
+                    {(() => {
+                        const effectiveInstallments = is_all_children ? all_children_installments : installments;
+                        const nextDue = effectiveInstallments
+                            .filter((i) => i.remaining_amount > 0)
+                            .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+                        const totalDue = is_all_children && multi_child_summary
+                            ? multi_child_summary.total_outstanding
+                            : (account_summary?.outstanding_balance ?? 0);
+                        const totalPaid = is_all_children && multi_child_summary
+                            ? multi_child_summary.total_paid
+                            : (account_summary?.total_paid ?? 0);
+
+                        return (
+                            <Card
+                                className="overflow-hidden border-2 border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-white shadow-xs"
+                                data-test="parent-fees-hero-summary"
+                            >
+                                <CardContent className="grid gap-4 p-5 sm:grid-cols-3 md:p-6">
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                            {is_all_children
+                                                ? isAr
+                                                    ? 'إجمالي الرصيد المستحق (جميع الأبناء)'
+                                                    : 'Total Balance Due (All Children)'
+                                                : isAr
+                                                  ? 'إجمالي الرصيد المستحق'
+                                                  : 'Total Balance Due'}
+                                        </p>
+                                        <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-foreground" dir="ltr">
+                                            {formatCurrency(totalDue, currency_code, locale)}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                            {isAr ? 'إجمالي المدفوع' : 'Total Paid Amount'}
+                                        </p>
+                                        <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-emerald-700" dir="ltr">
+                                            {formatCurrency(totalPaid, currency_code, locale)}
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-col justify-between gap-2">
+                                        <div>
+                                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                                {isAr ? 'تاريخ استحقاق القسط القادم' : 'Next Installment Due Date'}
+                                            </p>
+                                            <p className="mt-1.5 text-2xl font-bold text-primary" dir="ltr">
+                                                {nextDue ? formatShortDate(nextDue.due_date, locale) : isAr ? 'لا توجد أقساط مستحقة' : 'No Upcoming Due'}
+                                            </p>
+                                            {nextDue && (
+                                                <p className="mt-0.5 text-xs text-muted-foreground" dir="ltr">
+                                                    {formatCurrency(nextDue.remaining_amount, currency_code, locale)}
+                                                </p>
+                                            )}
+                                        </div>
+                                        {!is_all_children && selectedChild && totalDue > 0 && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                className="mt-1 w-full sm:w-auto"
+                                                onClick={() => openPayDialog(nextDue ? nextDue.remaining_amount : totalDue)}
+                                                data-test="parent-pay-now-btn"
+                                            >
+                                                <CreditCard className="me-2 size-4" />
+                                                {isAr ? 'ادفع الآن إلكترونياً' : 'Pay Now Online'}
+                                            </Button>
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        );
+                    })()}
+
+                    {/* Unified Installments Table when All Children is active */}
+                    {is_all_children && all_children_installments.length > 0 && (
+                        <Card className="bg-white">
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base">
+                                    {isAr ? 'جدول الأقساط الموحد لجميع الأبناء' : 'Unified Installments Schedule (All Children)'}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="p-0">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>{isAr ? 'الطالب' : 'Child'}</TableHead>
+                                            <TableHead>{isAr ? 'الخطة' : 'Plan'}</TableHead>
+                                            <TableHead>{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</TableHead>
+                                            <TableHead>{isAr ? 'المبلغ المتبقي' : 'Remaining'}</TableHead>
+                                            <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {all_children_installments.map((inst) => (
+                                            <TableRow key={`all-${inst.id}`}>
+                                                <TableCell className="font-medium">
+                                                    {isAr ? inst.child_name_ar || inst.child_name_en : inst.child_name_en}
+                                                </TableCell>
+                                                <TableCell>{isAr ? inst.plan_name_ar : inst.plan_name_en}</TableCell>
+                                                <TableCell dir="ltr">{formatShortDate(inst.due_date, locale)}</TableCell>
+                                                <TableCell className="font-semibold" dir="ltr">
+                                                    {formatCurrency(inst.remaining_amount, currency_code, locale)}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Badge variant={inst.is_overdue ? 'destructive' : 'outline'}>
+                                                        {inst.status}
+                                                    </Badge>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {/* Multi-child Payer Summary Strip */}
                     {multi_child_summary && multi_child_summary.children_count > 1 && (
                         <Card className="border-primary/20 bg-muted/20">
@@ -624,6 +969,80 @@ export default function ParentFeesPage({
                     )}
                 </>
             )}
+
+            <Dialog open={payDialogOpen} onOpenChange={setPayDialogOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{isAr ? 'الدفع الإلكتروني' : 'Pay Fees Online'}</DialogTitle>
+                        <DialogDescription>
+                            {isAr
+                                ? 'اختر وسيلة الدفع الإلكتروني وأدخل المبلغ المراد سداده.'
+                                : 'Choose an online payment method and confirm the amount to pay.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="parent-pay-amount">
+                                {isAr ? `المبلغ (${currency_code})` : `Amount (${currency_code})`}
+                            </Label>
+                            <Input
+                                id="parent-pay-amount"
+                                type="number"
+                                min="1"
+                                step="0.01"
+                                dir="ltr"
+                                value={payAmount}
+                                onChange={(e) => setPayAmount(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label>{isAr ? 'وسيلة الدفع' : 'Payment Method'}</Label>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                    type="button"
+                                    variant={payMethod === 'card' ? 'default' : 'outline'}
+                                    onClick={() => setPayMethod('card')}
+                                    className="justify-start"
+                                >
+                                    <CreditCard className="me-2 size-4" />
+                                    {isAr ? 'بطاقة بنكية' : 'Bank Card'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant={payMethod === 'wallet' ? 'default' : 'outline'}
+                                    onClick={() => setPayMethod('wallet')}
+                                    className="justify-start"
+                                >
+                                    <Smartphone className="me-2 size-4" />
+                                    {isAr ? 'محفظة إلكترونية' : 'Mobile Wallet'}
+                                </Button>
+                            </div>
+                        </div>
+
+                        {payNotice && (
+                            <div
+                                className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                                role="alert"
+                            >
+                                <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                                <span>{payNotice}</span>
+                            </div>
+                        )}
+                    </div>
+
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={() => setPayDialogOpen(false)} disabled={paySubmitting}>
+                            {isAr ? 'إلغاء' : 'Cancel'}
+                        </Button>
+                        <Button type="button" onClick={handlePayNowSubmit} disabled={paySubmitting}>
+                            {paySubmitting && <Loader2 className="me-2 size-4 animate-spin" />}
+                            {isAr ? 'متابعة للدفع' : 'Continue to Payment'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

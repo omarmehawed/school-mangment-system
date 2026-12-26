@@ -125,7 +125,7 @@ final class FinanceHubController extends Controller
             ->withQueryString();
 
         $paymentsQuery = PaymentTransaction::query()
-            ->with(['financialAccount.student', 'paymentMethod', 'cashDrawerSession'])
+            ->with(['financialAccount.student', 'paymentMethod', 'cashDrawerSession', 'recorder:id,name'])
             ->when($status !== '', static fn ($q) => $q->where('status', $status))
             ->when($search !== '', static fn ($q) => $q->where(static function ($sq) use ($search): void {
                 $sq->where('reference', 'like', "%{$search}%")
@@ -174,8 +174,117 @@ final class FinanceHubController extends Controller
         $branchesQuery = Branch::query()->orderBy('name_en');
         FinanceBranchScope::applyToQuery($branchesQuery, $allowedBranchIds, 'id');
 
-        $studentsQuery = Student::query()->orderByDesc('id');
+        $studentsQuery = Student::query()
+            ->with([
+                'enrollments' => static fn ($q) => $q->with(['gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])->orderByDesc('id'),
+            ])
+            ->orderByDesc('id');
         $this->applyStudentBranchScope($studentsQuery, $branchIds);
+
+        $studentRows = $studentsQuery->limit(200)->get();
+        $accountBalances = StudentFinancialAccount::query()
+            ->whereIn('student_id', $studentRows->pluck('id'))
+            ->pluck('balance', 'student_id');
+
+        $serializedStudents = $studentRows->map(
+            static fn (Student $s): array => self::serializeStudentLookup($s, (string) ($accountBalances[$s->id] ?? '0.00'))
+        )->values();
+
+        $gradeLevels = \App\Modules\Academic\Models\GradeLevel::query()
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->get(['id', 'educational_stage_id', 'name_en', 'name_ar']);
+
+        $schoolClasses = \App\Modules\Academic\Models\SchoolClass::query()
+            ->orderBy('name_en')
+            ->get(['id', 'grade_level_id', 'branch_id', 'name_en', 'name_ar']);
+
+        // Pre-loaded grade price matrix map: { "{academic_year_id}:{billable_item_id}": { "{grade_level_id}": "price" } }
+        $gradeFeeMatrix = [];
+        $gradePriceLists = PriceList::query()
+            ->with('items:id,price_list_id,billable_item_id,price,student_category_code')
+            ->whereNotNull('grade_level_id')
+            ->get(['id', 'academic_year_id', 'branch_id', 'grade_level_id']);
+
+        foreach ($gradePriceLists as $pl) {
+            foreach ($pl->items as $pli) {
+                if ($pli->student_category_code !== null) {
+                    continue;
+                }
+                $key = "{$pl->academic_year_id}:{$pli->billable_item_id}";
+                $gradeFeeMatrix[$key][(string) $pl->grade_level_id] = (string) $pli->price;
+            }
+        }
+
+        \App\Modules\Finance\Models\PaymentGateway::ensureDefaultsExist();
+
+        $gateways = \App\Modules\Finance\Models\PaymentGateway::query()
+            ->orderBy('provider_type')
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (\App\Modules\Finance\Models\PaymentGateway $g): array => [
+                'id' => $g->id,
+                'code' => $g->code,
+                'name_en' => $g->name_en,
+                'name_ar' => $g->name_ar,
+                'provider_type' => $g->provider_type,
+                'is_active' => $g->is_active,
+                'is_default' => $g->is_default,
+                'allowed_methods' => $g->allowed_methods,
+                'has_live_credentials' => $g->hasLiveCredentials(),
+                'masked_credentials' => $g->maskedCredentials(),
+            ])
+            ->values();
+
+        $categoryRoutes = \App\Modules\Finance\Models\PaymentGatewayCategoryRoute::query()
+            ->get(['billable_category_id', 'payment_gateway_id'])
+            ->keyBy('billable_category_id')
+            ->map(static fn ($r): int => (int) $r->payment_gateway_id)
+            ->all();
+
+        $paymentAttempts = \App\Modules\Finance\Models\PaymentAttempt::query()
+            ->with(['transaction.financialAccount.student:id,first_name,father_full_name,first_name_en,last_name_en,first_name_ar,last_name_ar,student_number', 'initiator:id,name,email', 'gateway:id,code,name_en,name_ar'])
+            ->when($status !== '', static fn ($q) => $q->where('status', $status))
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(static function (\App\Modules\Finance\Models\PaymentAttempt $a): array {
+                $events = \App\Modules\Finance\Models\PaymentEvent::query()
+                    ->where('payment_transaction_id', $a->payment_transaction_id)
+                    ->orderByDesc('id')
+                    ->limit(15)
+                    ->get(['id', 'event_type', 'source', 'reason', 'payload_snapshot', 'occurred_at', 'created_at'])
+                    ->map(static fn ($ev): array => [
+                        'id' => $ev->id,
+                        'event_type' => $ev->event_type,
+                        'signature_verified' => $ev->source === 'webhook',
+                        'payload' => $ev->payload_snapshot,
+                        'processed_at' => $ev->occurred_at?->toIso8601String(),
+                        'created_at' => $ev->created_at?->toIso8601String(),
+                    ]);
+
+                return [
+                    'id' => $a->id,
+                    'attempt_reference' => $a->attempt_reference,
+                    'gateway_code' => $a->gateway_code,
+                    'payment_channel' => $a->payment_channel,
+                    'status' => $a->status->value,
+                    'failure_reason' => $a->failure_reason,
+                    'provider_reference' => $a->provider_reference,
+                    'initiated_at' => $a->initiated_at?->toIso8601String(),
+                    'completed_at' => $a->completed_at?->toIso8601String(),
+                    'initiator' => $a->initiator ? ['id' => $a->initiator->id, 'name' => $a->initiator->name, 'email' => $a->initiator->email] : null,
+                    'transaction' => $a->transaction ? [
+                        'id' => $a->transaction->id,
+                        'reference' => $a->transaction->reference,
+                        'amount' => (string) $a->transaction->amount,
+                        'currency_code' => $a->transaction->currency_code,
+                        'student' => $a->transaction->financialAccount?->student,
+                    ] : null,
+                    'events' => $events,
+                ];
+            })
+            ->values();
 
         return Inertia::render('finance/index', [
             'activeTab' => $tab,
@@ -187,14 +296,22 @@ final class FinanceHubController extends Controller
                 'report_type' => $reportType,
             ],
             'metrics' => $metrics,
+            'daily_closing' => FinancePaymentController::buildDailyClosingSummary(now()->toDateString(), $branchIds, $user->name),
+            'gateways' => $gateways,
+            'category_routes' => $categoryRoutes,
+            'payment_attempts' => $paymentAttempts,
             'lookups' => [
+                'default_currency' => \App\Modules\Finance\Support\FinanceCurrency::defaultCode(),
                 'branches' => $branchesQuery->get(['id', 'name_en', 'name_ar']),
                 'academic_years' => AcademicYear::query()->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar', 'is_current']),
+                'grade_levels' => $gradeLevels,
+                'school_classes' => $schoolClasses,
+                'grade_fee_matrix' => $gradeFeeMatrix,
                 'categories' => $categories,
                 'billable_items' => $billableItems,
                 'payment_methods' => PaymentMethod::query()->where('is_active', true)->orderBy('id')->get(),
                 'discounts' => Discount::query()->where('is_active', true)->orderBy('code')->get(),
-                'students' => $studentsQuery->limit(100)->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'student_number']),
+                'students' => $serializedStudents,
                 'sandbox_scenarios' => FakeSandboxGatewayAdapter::SUPPORTED_SCENARIOS,
                 'report_types' => FinanceReportService::REPORT_TYPES,
             ],
@@ -228,10 +345,15 @@ final class FinanceHubController extends Controller
         $branchIds = FinanceBranchScope::resolveFilterBranchIds($user, $requestedBranchId);
 
         $query = Student::query()
-            ->select(['id', 'student_number', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar'])
+            ->with([
+                'enrollments' => static fn ($q) => $q->with(['gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])->orderByDesc('id'),
+            ])
             ->when($search !== '', static function ($q) use ($search): void {
                 $q->where(static function ($sq) use ($search): void {
                     $sq->where('student_number', 'like', "%{$search}%")
+                        ->orWhere('first_name', 'like', "%{$search}%")
+                        ->orWhere('father_full_name', 'like', "%{$search}%")
+                        ->orWhere('full_four_part_name', 'like', "%{$search}%")
                         ->orWhere('first_name_en', 'like', "%{$search}%")
                         ->orWhere('last_name_en', 'like', "%{$search}%")
                         ->orWhere('first_name_ar', 'like', "%{$search}%")
@@ -242,7 +364,53 @@ final class FinanceHubController extends Controller
 
         $this->applyStudentBranchScope($query, $branchIds);
 
-        return response()->json($query->paginate(15)->withQueryString());
+        $paginated = $query->paginate(15)->withQueryString();
+        $balances = StudentFinancialAccount::query()
+            ->whereIn('student_id', $paginated->getCollection()->pluck('id'))
+            ->pluck('balance', 'student_id');
+        $paginated->setCollection(
+            $paginated->getCollection()->map(
+                static fn (Student $s): array => self::serializeStudentLookup($s, (string) ($balances[$s->id] ?? '0.00'))
+            )
+        );
+
+        return response()->json($paginated);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function serializeStudentLookup(Student $s, string $outstandingBalance = '0.00'): array
+    {
+        $enParts = trim(implode(' ', array_filter([$s->first_name_en, $s->last_name_en])));
+        $arParts = trim(implode(' ', array_filter([$s->first_name_ar, $s->last_name_ar])));
+        $primaryName = trim(implode(' ', array_filter([$s->first_name, $s->father_full_name])));
+        $fallback = $s->full_four_part_name ?: ($primaryName !== '' ? $primaryName : ($s->student_number ?: "#{$s->id}"));
+
+        $displayEn = $enParts !== '' ? $enParts : ($arParts !== '' ? $arParts : $fallback);
+        $displayAr = $arParts !== '' ? $arParts : ($enParts !== '' ? $enParts : $fallback);
+
+        $latestEnrollment = $s->enrollments->first();
+        $gradeEn = $latestEnrollment?->gradeLevel?->name_en;
+        $gradeAr = $latestEnrollment?->gradeLevel?->name_ar;
+        $classEn = $latestEnrollment?->schoolClass?->name_en;
+        $classAr = $latestEnrollment?->schoolClass?->name_ar;
+
+        return [
+            'id' => $s->id,
+            'student_number' => $s->student_number,
+            'first_name_en' => $s->first_name_en ?? $displayEn,
+            'last_name_en' => $s->last_name_en ?? '',
+            'first_name_ar' => $s->first_name_ar ?? $displayAr,
+            'last_name_ar' => $s->last_name_ar ?? '',
+            'display_name_en' => $displayEn,
+            'display_name_ar' => $displayAr,
+            'grade_level_id' => $latestEnrollment?->grade_level_id,
+            'school_class_id' => $latestEnrollment?->school_class_id,
+            'grade_label_en' => trim(implode(' / ', array_filter([$gradeEn, $classEn]))),
+            'grade_label_ar' => trim(implode(' / ', array_filter([$gradeAr, $classAr]))),
+            'outstanding_balance' => $outstandingBalance,
+        ];
     }
 
     /**

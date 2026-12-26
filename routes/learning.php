@@ -180,7 +180,7 @@ Route::middleware(['auth'])->group(static function (): void {
     });
 
     // Student Learning Portal ("This week" home + subject spaces)
-    Route::prefix('student/learning')->name('student.learning.')->middleware('permission:learning_student.access')->group(static function (): void {
+    Route::prefix('student/learning')->name('student.learning.')->middleware(['permission:learning_student.access', \App\Modules\Portals\Http\Middleware\EnsureStudentPlatformNotSuspended::class])->group(static function (): void {
         Route::get('/', [StudentLearningController::class, 'index'])->name('index');
         Route::get('/spaces/{space}', [StudentLearningController::class, 'showSpace'])->name('spaces.show');
         Route::get('/lessons/{lesson}', [StudentLearningController::class, 'showLesson'])->name('lessons.show');

@@ -185,21 +185,21 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
 
     // 08.13 Private Student Document Endpoints
     Route::get('/documents/{document}/download', [StudentDocumentController::class, 'download'])
-        ->middleware('permission:student_documents.view')
+        ->middleware('permission:student_documents.view|students.documents.view')
         ->name('documents.download');
     Route::patch('/documents/{document}/verify', [StudentDocumentController::class, 'verify'])
-        ->middleware('permission:student_documents.verify')
+        ->middleware('permission:student_documents.verify|students.documents.edit')
         ->name('documents.verify');
     Route::post('/documents/{document}/replace', [StudentDocumentController::class, 'replace'])
-        ->middleware('permission:student_documents.manage')
+        ->middleware('permission:student_documents.manage|students.documents.edit')
         ->name('documents.replace');
     Route::delete('/documents/{document}', [StudentDocumentController::class, 'destroy'])
-        ->middleware('permission:student_documents.manage')
+        ->middleware('permission:student_documents.manage|students.documents.delete')
         ->name('documents.destroy');
 
     // 08.06–08.08 Sub-resource Management
     Route::patch('/guardian-links/{link}/end', [StudentController::class, 'endGuardianLink'])
-        ->middleware('permission:student_guardians.manage')
+        ->middleware('permission:student_guardians.manage|students.guardians.delete')
         ->name('guardian-links.end');
     Route::patch('/emergency-contacts/{contact}/archive', [StudentController::class, 'archiveEmergencyContact'])
         ->middleware('permission:emergency_contacts.manage')
@@ -219,25 +219,31 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
         ->middleware('permission:students.create')
         ->name('store');
     Route::get('/{student}', [StudentController::class, 'show'])
-        ->middleware('permission:students.view')
+        ->middleware('permission:students.view|students.profile.view')
         ->name('show');
     Route::put('/{student}', [StudentController::class, 'update'])
-        ->middleware('permission:students.update')
+        ->middleware('permission:students.update|students.profile.edit')
         ->name('update');
+    Route::post('/bulk-platform-access', [StudentController::class, 'bulkPlatformAccess'])
+        ->middleware('permission:students.platform_access.manage')
+        ->name('bulk-platform-access');
+    Route::patch('/{student}/platform-access', [StudentController::class, 'togglePlatformAccess'])
+        ->middleware('permission:students.platform_access.manage')
+        ->name('platform-access');
     Route::patch('/{student}/status', [StudentController::class, 'changeStatus'])
-        ->middleware('permission:students.update')
+        ->middleware('permission:students.update|students.profile.edit')
         ->name('status');
     Route::post('/{student}/guardians', [StudentController::class, 'attachGuardian'])
-        ->middleware('permission:student_guardians.manage')
+        ->middleware('permission:student_guardians.manage|students.guardians.create')
         ->name('guardians.attach');
     Route::post('/{student}/emergency-contacts', [StudentController::class, 'storeEmergencyContact'])
-        ->middleware('permission:emergency_contacts.manage')
+        ->middleware('permission:emergency_contacts.manage|students.guardians.create')
         ->name('emergency-contacts.store');
     Route::post('/{student}/previous-schools', [StudentController::class, 'storePreviousSchool'])
-        ->middleware('permission:previous_schools.manage')
+        ->middleware('permission:previous_schools.manage|students.affairs.view')
         ->name('previous-schools.store');
     Route::post('/{student}/documents', [StudentDocumentController::class, 'store'])
-        ->middleware('permission:student_documents.upload')
+        ->middleware('permission:student_documents.upload|students.documents.create')
         ->name('documents.store');
 });
 

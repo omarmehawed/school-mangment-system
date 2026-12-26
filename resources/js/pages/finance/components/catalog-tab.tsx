@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Plus, Search } from 'lucide-react';
-import { useState } from 'react';
+import { CheckCircle2, ChevronDown, ChevronRight, Plus, Save, Search, Table2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,13 +43,62 @@ const SELECT_CLASS =
     'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
 export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
-    const { t, locale } = useLocale();
+    const { t, locale, localization } = useLocale();
     const isAr = locale === 'ar';
+    const defaultCurrency = lookups.default_currency ?? localization?.currency_code ?? 'EGP';
+    const gradeLevels = lookups.grade_levels ?? [];
+    const savedMatrix = lookups.grade_fee_matrix ?? {};
 
     const [catOpen, setCatOpen] = useState(false);
+    const [catAdvanced, setCatAdvanced] = useState(false);
     const [itemOpen, setItemOpen] = useState(false);
+    const [itemAdvanced, setItemAdvanced] = useState(false);
     const [plOpen, setPlOpen] = useState(false);
     const [plItemTarget, setPlItemTarget] = useState<PriceListRow | null>(null);
+
+    // Grade Fee Matrix state
+    const defaultYearId = String(
+        lookups.academic_years.find((y) => y.is_current)?.id ?? lookups.academic_years[0]?.id ?? '',
+    );
+    const [matrixYearId, setMatrixYearId] = useState<string>(defaultYearId);
+    const [matrixItemId, setMatrixItemId] = useState<string>(String(items[0]?.id ?? ''));
+    const [matrixPrices, setMatrixPrices] = useState<Record<string, string>>({});
+    const [matrixSaving, setMatrixSaving] = useState(false);
+
+    // Guardrail #1: Pre-fill existing saved prices whenever Academic Year or Fee Item changes
+    useEffect(() => {
+        if (!matrixItemId && items.length > 0) {
+            setMatrixItemId(String(items[0].id));
+            return;
+        }
+        const key = `${matrixYearId}:${matrixItemId}`;
+        const existing = savedMatrix[key] ?? {};
+        const next: Record<string, string> = {};
+        for (const g of gradeLevels) {
+            next[String(g.id)] = existing[String(g.id)] ?? '';
+        }
+        setMatrixPrices(next);
+    }, [matrixYearId, matrixItemId, items, gradeLevels, savedMatrix]);
+
+    const saveGradeMatrix = () => {
+        if (!matrixYearId || !matrixItemId) return;
+        setMatrixSaving(true);
+        router.post(
+            '/finance/grade-fee-matrix',
+            {
+                academic_year_id: Number(matrixYearId),
+                billable_item_id: Number(matrixItemId),
+                grades: gradeLevels.map((g) => ({
+                    grade_level_id: g.id,
+                    price: matrixPrices[String(g.id)] ?? '',
+                })),
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setMatrixSaving(false),
+            },
+        );
+    };
 
     const [previewItemId, setPreviewItemId] = useState<string>(String(items[0]?.id ?? ''));
     const [previewYearId, setPreviewYearId] = useState<string>(String(lookups.academic_years[0]?.id ?? ''));
@@ -77,20 +126,41 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
     });
 
     const plForm = useForm({
-        academic_year_id: String(lookups.academic_years[0]?.id ?? ''),
+        academic_year_id: defaultYearId,
         branch_id: '',
         code: '',
         name_en: '',
         name_ar: '',
         effective_from: new Date().toISOString().slice(0, 10),
         effective_to: '',
-        currency_code: 'USD',
+        currency_code: defaultCurrency,
     });
 
     const plItemForm = useForm({
         billable_item_id: String(items[0]?.id ?? ''),
         price: '',
     });
+
+    useEffect(() => {
+        if (!itemForm.data.billable_category_id && categories.length > 0) {
+            itemForm.setData('billable_category_id', String(categories[0].id));
+        }
+    }, [categories, itemForm.data.billable_category_id]);
+
+    useEffect(() => {
+        if (!plItemForm.data.billable_item_id && items.length > 0) {
+            plItemForm.setData('billable_item_id', String(items[0].id));
+        }
+        if (!previewItemId && items.length > 0) {
+            setPreviewItemId(String(items[0].id));
+        }
+    }, [items, plItemForm.data.billable_item_id, previewItemId]);
+
+    useEffect(() => {
+        if (!plForm.data.academic_year_id && lookups.academic_years.length > 0) {
+            plForm.setData('academic_year_id', String(lookups.academic_years[0].id));
+        }
+    }, [lookups.academic_years, plForm.data.academic_year_id]);
 
     const runPreview = async () => {
         if (!previewItemId || !previewYearId) {
@@ -125,7 +195,16 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                     <Plus className="me-1.5 size-4" />
                     {t('finance.catalog.create_category')}
                 </Button>
-                <Button size="sm" onClick={() => setItemOpen(true)}>
+                <Button
+                    size="sm"
+                    onClick={() => {
+                        if (!itemForm.data.billable_category_id && categories.length > 0) {
+                            itemForm.setData('billable_category_id', String(categories[0].id));
+                        }
+                        itemForm.clearErrors();
+                        setItemOpen(true);
+                    }}
+                >
                     <Plus className="me-1.5 size-4" />
                     {t('finance.catalog.create_item')}
                 </Button>
@@ -134,6 +213,129 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                     {t('finance.catalog.create_price_list')}
                 </Button>
             </div>
+
+            {/* Annual Tuition & Grade Fee Matrix */}
+            <Card className="border-primary/20">
+                <CardHeader className="pb-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-2">
+                            <Table2 className="size-5 text-primary" />
+                            <div>
+                                <CardTitle className="text-base">
+                                    {isAr ? 'جدول أسعار الصفوف الدراسية (إعداد سريع)' : 'Grade Fee Matrix (Quick Pricing)'}
+                                </CardTitle>
+                                <p className="text-xs text-muted-foreground">
+                                    {isAr
+                                        ? 'اختر السنة الدراسية وبند المصروفات، ثم أدخل سعر كل صف واحفظ بضغطة واحدة.'
+                                        : 'Select an Academic Year and Fee Item, enter each grade price, and save in one click.'}
+                                </p>
+                            </div>
+                        </div>
+                        <Button
+                            size="sm"
+                            disabled={matrixSaving || !matrixYearId || !matrixItemId || gradeLevels.length === 0}
+                            onClick={saveGradeMatrix}
+                            data-test="save-grade-fee-matrix-btn"
+                        >
+                            <Save className="me-1.5 size-4" />
+                            {isAr ? 'حفظ أسعار الصفوف' : 'Save Grade Prices'}
+                        </Button>
+                    </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <Label className="mb-1 block text-xs">{t('finance.common.academic_year')}</Label>
+                            <select
+                                className={SELECT_CLASS}
+                                value={matrixYearId}
+                                onChange={(e) => setMatrixYearId(e.target.value)}
+                            >
+                                {lookups.academic_years.map((y) => (
+                                    <option key={y.id} value={y.id}>
+                                        {isAr ? y.name_ar : y.name_en}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <Label className="mb-1 block text-xs">
+                                {isAr ? 'بند المصروفات (مثال: المصروفات السنوية، الباص، الرحلات)' : 'Fee Item (e.g., Tuition, Bus, Trips, Uniform)'}
+                            </Label>
+                            <select
+                                className={SELECT_CLASS}
+                                value={matrixItemId}
+                                onChange={(e) => setMatrixItemId(e.target.value)}
+                            >
+                                {items.length === 0 ? (
+                                    <option value="">{isAr ? 'أنشئ بند مصروفات أولاً' : 'Create a fee item first'}</option>
+                                ) : (
+                                    items.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {isAr ? item.name_ar : item.name_en}
+                                        </option>
+                                    ))
+                                )}
+                            </select>
+                        </div>
+                    </div>
+
+                    {gradeLevels.length === 0 || items.length === 0 ? (
+                        <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
+                            {items.length === 0
+                                ? isAr
+                                    ? 'أضف فئة وبند مصروفات أولاً لتظهر أسعار الصفوف.'
+                                    : 'Create a Category and Fee Item first to configure grade prices.'
+                                : isAr
+                                  ? 'لا توجد صفوف دراسية مسجلة بعد.'
+                                  : 'No grade levels configured yet.'}
+                        </div>
+                    ) : (
+                        <div className="rounded-md border overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{isAr ? 'الصف الدراسي' : 'Grade Level'}</TableHead>
+                                        <TableHead className="w-56">
+                                            {isAr ? `السعر (${defaultCurrency})` : `Price (${defaultCurrency})`}
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {gradeLevels.map((g) => (
+                                        <TableRow key={g.id}>
+                                            <TableCell className="font-medium">
+                                                {isAr ? g.name_ar : g.name_en}
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-2">
+                                                    <Input
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        dir="ltr"
+                                                        placeholder="0.00"
+                                                        value={matrixPrices[String(g.id)] ?? ''}
+                                                        onChange={(e) =>
+                                                            setMatrixPrices((prev) => ({
+                                                                ...prev,
+                                                                [String(g.id)]: e.target.value,
+                                                            }))
+                                                        }
+                                                    />
+                                                    <span className="text-xs font-medium text-muted-foreground">
+                                                        {defaultCurrency}
+                                                    </span>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
 
             {/* Price Resolution Preview */}
             <Card>
@@ -361,30 +563,52 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                 }}
             >
                 <div className="space-y-3">
+                    {Object.keys(catForm.errors).length > 0 && (
+                        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+                            {Object.values(catForm.errors).join(' ')}
+                        </div>
+                    )}
                     <div>
-                        <Label>{t('finance.common.code')}</Label>
+                        <Label>{isAr ? 'اسم الفئة' : 'Category Name'}</Label>
                         <Input
-                            value={catForm.data.code}
-                            onChange={(e) => catForm.setData('code', e.target.value)}
+                            value={isAr ? catForm.data.name_ar : catForm.data.name_en}
+                            onChange={(e) =>
+                                isAr ? catForm.setData('name_ar', e.target.value) : catForm.setData('name_en', e.target.value)
+                            }
+                            placeholder={isAr ? 'مثال: المصروفات الدراسية' : 'e.g., Tuition Fees'}
                             required
                         />
                     </div>
-                    <div>
-                        <Label>{t('finance.common.name_en')}</Label>
-                        <Input
-                            value={catForm.data.name_en}
-                            onChange={(e) => catForm.setData('name_en', e.target.value)}
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label>{t('finance.common.name_ar')}</Label>
-                        <Input
-                            value={catForm.data.name_ar}
-                            onChange={(e) => catForm.setData('name_ar', e.target.value)}
-                            required
-                        />
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setCatAdvanced((v) => !v)}
+                        className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                    >
+                        {catAdvanced ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        {isAr ? 'خيارات متقدمة (الكود والاسم باللغة الثانية)' : 'Advanced (Custom Code & Secondary Language)'}
+                    </button>
+                    {catAdvanced && (
+                        <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+                            <div>
+                                <Label>{isAr ? 'الاسم بالإنجليزية (اختياري)' : 'Arabic Name (Optional)'}</Label>
+                                <Input
+                                    value={isAr ? catForm.data.name_en : catForm.data.name_ar}
+                                    onChange={(e) =>
+                                        isAr
+                                            ? catForm.setData('name_en', e.target.value)
+                                            : catForm.setData('name_ar', e.target.value)
+                                    }
+                                />
+                            </div>
+                            <div>
+                                <Label>{t('finance.common.code')} ({isAr ? 'تلقائي إذا ترك فارغاً' : 'Auto-generated if blank'})</Label>
+                                <Input
+                                    value={catForm.data.code}
+                                    onChange={(e) => catForm.setData('code', e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
             </FormDialog>
 
@@ -398,55 +622,89 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                 onReset={() => itemForm.reset()}
                 onSubmit={(e) => {
                     e.preventDefault();
+                    const categoryId = itemForm.data.billable_category_id || String(categories[0]?.id ?? '');
+                    itemForm.transform((data) => ({
+                        ...data,
+                        billable_category_id: categoryId,
+                    }));
                     itemForm.post('/finance/items', {
                         preserveScroll: true,
                         onSuccess: () => {
                             itemForm.reset();
+                            if (categories.length > 0) {
+                                itemForm.setData('billable_category_id', String(categories[0].id));
+                            }
                             setItemOpen(false);
                         },
                     });
                 }}
             >
                 <div className="space-y-3">
+                    {Object.keys(itemForm.errors).length > 0 && (
+                        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+                            {Object.values(itemForm.errors).join(' ')}
+                        </div>
+                    )}
                     <div>
                         <Label>{t('finance.catalog.category')}</Label>
                         <select
                             className={SELECT_CLASS}
-                            value={itemForm.data.billable_category_id}
+                            value={itemForm.data.billable_category_id || String(categories[0]?.id ?? '')}
                             onChange={(e) => itemForm.setData('billable_category_id', e.target.value)}
                             required
                         >
-                            {categories.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {isAr ? c.name_ar : c.name_en}
-                                </option>
-                            ))}
+                            {categories.length === 0 ? (
+                                <option value="">{isAr ? 'أنشئ فئة أولاً' : 'Create a category first'}</option>
+                            ) : (
+                                categories.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {isAr ? c.name_ar : c.name_en}
+                                    </option>
+                                ))
+                            )}
                         </select>
                     </div>
                     <div>
-                        <Label>{t('finance.common.code')}</Label>
+                        <Label>{isAr ? 'اسم البند' : 'Fee Item Name'}</Label>
                         <Input
-                            value={itemForm.data.code}
-                            onChange={(e) => itemForm.setData('code', e.target.value)}
+                            value={isAr ? itemForm.data.name_ar : itemForm.data.name_en}
+                            onChange={(e) =>
+                                isAr ? itemForm.setData('name_ar', e.target.value) : itemForm.setData('name_en', e.target.value)
+                            }
+                            placeholder={isAr ? 'مثال: مصروفات دراسية سنوية' : 'e.g., Annual Tuition Fees'}
                             required
                         />
                     </div>
-                    <div>
-                        <Label>{t('finance.common.name_en')}</Label>
-                        <Input
-                            value={itemForm.data.name_en}
-                            onChange={(e) => itemForm.setData('name_en', e.target.value)}
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label>{t('finance.common.name_ar')}</Label>
-                        <Input
-                            value={itemForm.data.name_ar}
-                            onChange={(e) => itemForm.setData('name_ar', e.target.value)}
-                            required
-                        />
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setItemAdvanced((v) => !v)}
+                        className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                    >
+                        {itemAdvanced ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        {isAr ? 'خيارات متقدمة (الكود والاسم باللغة الثانية)' : 'Advanced (Custom Code & Secondary Language)'}
+                    </button>
+                    {itemAdvanced && (
+                        <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+                            <div>
+                                <Label>{isAr ? 'الاسم بالإنجليزية (اختياري)' : 'Arabic Name (Optional)'}</Label>
+                                <Input
+                                    value={isAr ? itemForm.data.name_en : itemForm.data.name_ar}
+                                    onChange={(e) =>
+                                        isAr
+                                            ? itemForm.setData('name_en', e.target.value)
+                                            : itemForm.setData('name_ar', e.target.value)
+                                    }
+                                />
+                            </div>
+                            <div>
+                                <Label>{t('finance.common.code')} ({isAr ? 'تلقائي إذا ترك فارغاً' : 'Auto-generated if blank'})</Label>
+                                <Input
+                                    value={itemForm.data.code}
+                                    onChange={(e) => itemForm.setData('code', e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
             </FormDialog>
 

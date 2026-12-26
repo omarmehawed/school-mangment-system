@@ -1,5 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { CalendarDays, IdCard, Info, Printer } from 'lucide-react';
+import { ExamCountdownBanner, type ExamTimetableItem } from '@/components/examinations/exam-countdown-banner';
+import { StudentExamIdCard } from '@/components/examinations/student-exam-id-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -63,6 +65,8 @@ type Props = ParentPortalBaseProps & {
         allocations: ExamAllocation[];
     };
     scheduled_exams: ScheduledExam[];
+    exam_timetable?: ExamTimetableItem[];
+    serverTime?: string;
 };
 
 export default function ParentExamSchedulePage({
@@ -71,6 +75,8 @@ export default function ParentExamSchedulePage({
     selected_child_id,
     exam_card,
     scheduled_exams,
+    exam_timetable = [],
+    serverTime,
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
@@ -110,21 +116,77 @@ export default function ParentExamSchedulePage({
 
             <ChildSwitcherBar childrenList={children} selectedChild={selectedChild} />
 
-            {/* Exam Card Section */}
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                    <CardTitle className="flex items-center gap-2 text-base">
-                        <IdCard className="size-4 text-primary" />
-                        {t('portal.parent.exam_card_section')}
-                    </CardTitle>
-                    <Badge variant={exam_card.is_issued ? 'default' : 'secondary'}>
-                        {exam_card.is_issued
-                            ? t('portal.parent.exam_card_issued')
-                            : t('portal.parent.exam_card_pending')}
-                    </Badge>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    {!exam_card.is_issued ? (
+            {/* Live Exam Countdown Banner (auto-rollover + All Children / single child support) */}
+            <ExamCountdownBanner
+                entries={exam_timetable}
+                serverTime={serverTime}
+                showGrade={!selectedChild}
+                showChild={!selectedChild}
+            />
+
+            {exam_timetable.length > 0 && (
+                <Card className="bg-white">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <CalendarDays className="size-4 text-primary" />
+                            {isAr ? 'جدول الامتحانات المعلن' : 'Published Exam Timetable'}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    {!selectedChild && <TableHead>{isAr ? 'الطالب' : 'Child'}</TableHead>}
+                                    <TableHead>{isAr ? 'المادة' : 'Subject'}</TableHead>
+                                    <TableHead>{isAr ? 'التاريخ' : 'Date'}</TableHead>
+                                    <TableHead>{isAr ? 'الوقت' : 'Time'}</TableHead>
+                                    <TableHead>{isAr ? 'القاعة / اللجنة' : 'Room / Committee'}</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {exam_timetable.map((row) => (
+                                    <TableRow key={`${row.id}-${row.child_id ?? 'single'}`}>
+                                        {!selectedChild && (
+                                            <TableCell className="font-medium">
+                                                {isAr ? row.child_name_ar || row.child_name_en : row.child_name_en}
+                                            </TableCell>
+                                        )}
+                                        <TableCell className="font-medium">
+                                            {isAr ? row.subject_name_ar : row.subject_name_en}
+                                        </TableCell>
+                                        <TableCell dir="ltr">{row.exam_date}</TableCell>
+                                        <TableCell dir="ltr">{row.start_time} – {row.end_time}</TableCell>
+                                        <TableCell className="text-muted-foreground">{row.room_or_committee || '—'}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* Prominent Printable Exam Card Section */}
+            {exam_card.is_issued && selectedChild ? (
+                <StudentExamIdCard
+                    studentName={childName}
+                    studentNumber={selectedChild.student_number}
+                    photoUrl={selectedChild.photo_url}
+                    gradeLabel={gradeLabel}
+                    classLabel={classLabel}
+                    examPeriod={exam_card.exam_period}
+                    allocations={exam_card.allocations}
+                    instructions={exam_card.instructions}
+                />
+            ) : (
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <IdCard className="size-4 text-primary" />
+                            {t('portal.parent.exam_card_section')}
+                        </CardTitle>
+                        <Badge variant="secondary">{t('portal.parent.exam_card_pending')}</Badge>
+                    </CardHeader>
+                    <CardContent>
                         <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
                             <IdCard className="size-8 text-muted-foreground/60" />
                             <p className="font-medium">{t('portal.parent.exam_card_pending_title')}</p>
@@ -132,111 +194,9 @@ export default function ParentExamSchedulePage({
                                 {t('portal.parent.exam_card_pending_desc')}
                             </p>
                         </div>
-                    ) : (
-                        <>
-                            {/* Card Summary Strip */}
-                            <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                                <div>
-                                    <p className="text-xs text-muted-foreground">{t('portal.parent.student_label')}</p>
-                                    <p className="mt-0.5 font-semibold">{childName}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">{t('portal.parent.student_number')}</p>
-                                    <p className="mt-0.5 font-mono font-semibold">
-                                        {selectedChild?.student_number ?? '—'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">{t('portal.parent.grade_class')}</p>
-                                    <p className="mt-0.5 font-semibold">
-                                        {[gradeLabel, classLabel].filter(Boolean).join(' • ') || '—'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">{t('portal.parent.exam_period')}</p>
-                                    <p className="mt-0.5 font-semibold">
-                                        {exam_card.exam_period
-                                            ? pickLocale(
-                                                  isAr,
-                                                  exam_card.exam_period.name_en,
-                                                  exam_card.exam_period.name_ar,
-                                              )
-                                            : '—'}
-                                    </p>
-                                    {exam_card.exam_period && (
-                                        <p className="text-[11px] text-muted-foreground">
-                                            {formatShortDate(exam_card.exam_period.start_date, locale)} —{' '}
-                                            {formatShortDate(exam_card.exam_period.end_date, locale)}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Instructions */}
-                            {exam_card.instructions.length > 0 && (
-                                <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3.5">
-                                    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-blue-900">
-                                        <Info className="size-3.5" />
-                                        {t('portal.parent.exam_instructions')}
-                                    </p>
-                                    <ul className="list-disc space-y-1 ps-5 text-xs text-blue-900/90">
-                                        {exam_card.instructions.map((line, idx) => (
-                                            <li key={idx}>{line}</li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-
-                            {/* Allocations Table */}
-                            <div className="overflow-x-auto rounded-lg border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('portal.parent.subject_col')}</TableHead>
-                                            <TableHead>{t('portal.parent.committee_col')}</TableHead>
-                                            <TableHead>{t('portal.parent.room_label')}</TableHead>
-                                            <TableHead>{t('portal.parent.seat_col')}</TableHead>
-                                            <TableHead>{t('portal.parent.date_time_col')}</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {exam_card.allocations.map((alloc) => (
-                                            <TableRow key={alloc.id}>
-                                                <TableCell className="font-medium">
-                                                    <div>
-                                                        <p>
-                                                            {pickLocale(
-                                                                isAr,
-                                                                alloc.subject_name_en,
-                                                                alloc.subject_name_ar,
-                                                            )}
-                                                        </p>
-                                                        <p className="text-xs text-muted-foreground">
-                                                            {alloc.exam_title}
-                                                        </p>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {pickLocale(isAr, alloc.committee_name_en, alloc.committee_name_ar)}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {pickLocale(isAr, alloc.room_name_en, alloc.room_name_ar)}
-                                                </TableCell>
-                                                <TableCell className="font-mono font-semibold">
-                                                    {alloc.seat_number ?? '—'}
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {formatDateTime(alloc.window_start_at, locale)}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        </>
-                    )}
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* Scheduled Exams Table */}
             <Card>

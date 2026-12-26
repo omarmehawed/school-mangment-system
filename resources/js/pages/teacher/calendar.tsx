@@ -27,7 +27,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useInstantSearch } from '@/hooks/use-instant-search';
 import { useLocale } from '@/lib/i18n';
-import { PaginationBar } from './components/pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 import type { CalendarEventItem, TeacherCalendarProps, TeacherTaskItem } from './types';
 import { priorityBadgeClass, statusBadgeClass } from './types';
 

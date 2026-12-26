@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 17;
+    public const int CURRENT_VERSION = 20;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = '6404d672fd73e4d984453f4391aeb3a54343679c2234851e6730a57e63f39949';
+    public const string CURRENT_VERSION_HASH = 'cf9d35c12e80acf04e66c52e0e9c859e10d775be18459cfabd23c0917df276b8';
 
     public static function catalogHash(): string
     {
@@ -103,6 +103,20 @@ final class PermissionCatalog
             self::item('students.create', 'students', 'Create Students', 'إضافة الطلاب'),
             self::item('students.update', 'students', 'Update Students', 'تعديل بيانات الطلاب'),
             self::item('students.archive', 'students', 'Archive Students', 'أرشفة الطلاب'),
+            self::item('students.profile.view', 'students', 'View Student Profile Overview', 'عرض ملف الطالب'),
+            self::item('students.profile.edit', 'students', 'Edit Student Profile Info', 'تعديل بيانات ملف الطالب'),
+            self::item('students.academic.view', 'students', 'View Student Academic & Exams Tab', 'عرض تبويب الأكاديمي والامتحانات للطالب'),
+            self::item('students.finance.view', 'students', 'View Student Finance Tab', 'عرض تبويب الشؤون المالية للطالب'),
+            self::item('students.affairs.view', 'students', 'View Student Affairs & Attendance Tab', 'عرض تبويب شؤون الطلاب والحضور'),
+            self::item('students.documents.view', 'students', 'View Student Documents', 'عرض مستندات الطالب'),
+            self::item('students.documents.create', 'students', 'Upload Student Documents', 'رفع مستندات الطالب'),
+            self::item('students.documents.edit', 'students', 'Edit & Verify Student Documents', 'تعديل وتوثيق مستندات الطالب'),
+            self::item('students.documents.delete', 'students', 'Delete Student Documents', 'حذف مستندات الطالب'),
+            self::item('students.guardians.view', 'students', 'View Student Guardians', 'عرض أولياء أمور الطالب'),
+            self::item('students.guardians.create', 'students', 'Add Student Guardians', 'إضافة أولياء أمور الطالب'),
+            self::item('students.guardians.edit', 'students', 'Edit Student Guardians', 'تعديل أولياء أمور الطالب'),
+            self::item('students.guardians.delete', 'students', 'Remove Student Guardians', 'حذف ارتباط ولي أمر الطالب'),
+            self::item('students.platform_access.manage', 'students', 'Manage Student Platform Suspension', 'إدارة إيقاف وتفعيل منصة الطالب'),
             self::item('students.view_sensitive', 'students', 'View Sensitive Student Data', 'عرض بيانات الطلاب الحساسة'),
             self::item('students.view_medical', 'students', 'View Student Medical Summary', 'عرض الملخص الطبي للطالب'),
             self::item('students.link_account', 'students', 'Link Student User Accounts', 'ربط حسابات المستخدمين بالطلاب'),

@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useLocale } from '@/lib/i18n';
 import type { OptionItem, Paginated, ScopedStudentProfile, StudentRosterItem } from '../types';
 import { priorityBadgeClass, statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type StudentsTabProps = {
     students: Paginated<StudentRosterItem>;

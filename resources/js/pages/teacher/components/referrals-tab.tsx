@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useLocale } from '@/lib/i18n';
 import type { OptionItem, Paginated, StudentReferralItem, StudentRosterItem } from '../types';
 import { priorityBadgeClass, statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type ReferralsTabProps = {
     referrals: Paginated<StudentReferralItem>;

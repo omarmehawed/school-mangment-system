@@ -14,6 +14,7 @@ export type StudentProfile = {
     grade_level_ar: string | null;
     class_name_en: string | null;
     class_name_ar: string | null;
+    photo_url?: string | null;
 };
 
 export type StudentHomeworkItem = {

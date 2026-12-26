@@ -18,7 +18,7 @@ import type {
     Paginated,
 } from '../types';
 import { staffDisplayName, statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type Props = {
     committees: Paginated<CommitteeRow>;

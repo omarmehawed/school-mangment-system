@@ -28,6 +28,32 @@ final class StudentPortalController extends Controller
         private readonly ReportCardPdfService $pdfService,
     ) {}
 
+    public function suspended(Request $request): InertiaResponse|RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $student = \App\Modules\Students\Models\Student::query()->where('user_id', $user->id)->first();
+
+        if ($student === null || ! $student->is_platform_suspended || $student->checkAndClearExpiredSuspension()) {
+            return redirect()->route('portal.student.home');
+        }
+
+        $school = \App\Modules\SchoolSetup\Models\SchoolProfile::query()->first();
+
+        return Inertia::render('portals/student/suspended', [
+            'suspensionType' => $student->platform_suspension_type ?? 'financial',
+            'reason' => $student->platform_suspended_reason,
+            'suspendedUntil' => $student->platform_suspended_until?->toIso8601String(),
+            'suspendedAt' => $student->platform_suspended_at?->toIso8601String(),
+            'school' => [
+                'name_en' => $school?->name_en ?? 'School Administration',
+                'name_ar' => $school?->name_ar ?? 'إدارة المدرسة',
+                'phone' => $school?->primary_phone ?? null,
+                'email' => $school?->email ?? null,
+            ],
+        ]);
+    }
+
     public function index(Request $request): InertiaResponse
     {
         /** @var User $user */

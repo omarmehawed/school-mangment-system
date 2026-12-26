@@ -19,6 +19,11 @@ export type ChildSwitcherItem = {
     student_number: string | null;
     full_name_en: string;
     full_name_ar: string;
+    is_platform_suspended?: boolean;
+    platform_suspension_type?: string | null;
+    platform_suspended_reason?: string | null;
+    platform_suspended_until?: string | null;
+    unblock_requested_at?: string | null;
     photo_url: string | null;
     relationship_type: string | null;
     grade_level_en: string | null;

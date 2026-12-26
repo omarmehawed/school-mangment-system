@@ -7,9 +7,17 @@ use App\Modules\Finance\Http\Controllers\FinanceCatalogController;
 use App\Modules\Finance\Http\Controllers\FinanceDocumentController;
 use App\Modules\Finance\Http\Controllers\FinanceHubController;
 use App\Modules\Finance\Http\Controllers\FinancePaymentController;
+use App\Modules\Finance\Http\Controllers\PaymentGatewayAdminController;
+use App\Modules\Finance\Http\Controllers\PaymentWebhookController;
 use App\Modules\Finance\Http\Middleware\EnsureFinanceModuleEnabled;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
+
+// Real Production Webhook Endpoint (CSRF-exempt in bootstrap/app.php, fail-closed HMAC signature verified)
+Route::post('/webhooks/payments/{gateway}', [PaymentWebhookController::class, 'handle'])
+    ->middleware([EnsureFinanceModuleEnabled::class])
+    ->withoutMiddleware([VerifyCsrfToken::class])
+    ->name('webhooks.payments.handle');
 
 // Signed webhook & redirect endpoints for FakeSandboxGatewayAdapter
 Route::post('/finance/sandbox/webhook', [FinancePaymentController::class, 'sandboxWebhook'])
@@ -26,6 +34,17 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::get('/', [FinanceHubController::class, 'index'])
         ->middleware('permission:finance.view')
         ->name('index');
+
+    // Multi-Gateway Configuration, Category Routing & Attempt Monitor (Phase 5)
+    Route::patch('/gateways/{gateway}', [PaymentGatewayAdminController::class, 'updateGateway'])
+        ->middleware('permission:finance.settings.manage')
+        ->name('gateways.update');
+    Route::post('/gateways/category-routes', [PaymentGatewayAdminController::class, 'saveCategoryRoute'])
+        ->middleware('permission:finance.settings.manage')
+        ->name('gateways.category-routes.save');
+    Route::post('/attempts/{attempt}/reverify', [PaymentGatewayAdminController::class, 'reverifyAttempt'])
+        ->middleware('permission:finance.payments.verify|finance.reconciliation.manage')
+        ->name('attempts.reverify');
 
     // Branch-scoped paginated student search
     Route::get('/students/search', [FinanceHubController::class, 'searchStudents'])
@@ -51,8 +70,14 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::get('/price-resolution/preview', [FinanceCatalogController::class, 'resolvePricePreview'])
         ->middleware('permission:finance.view')
         ->name('price-resolution.preview');
+    Route::post('/grade-fee-matrix', [FinanceCatalogController::class, 'saveGradeFeeMatrix'])
+        ->middleware('permission:finance.catalog.manage|finance.pricing.manage')
+        ->name('grade-fee-matrix.save');
 
-    // Billing: Charges, Invoices, Installments, Discounts
+    // Billing: Unified Assignment, Charges, Invoices, Installments, Discounts
+    Route::post('/assign-fees', [FinanceBillingController::class, 'assignFees'])
+        ->middleware('permission:finance.charges.manage|finance.invoices.manage')
+        ->name('assign-fees.store');
     Route::post('/charges', [FinanceBillingController::class, 'storeCharge'])
         ->middleware('permission:finance.charges.manage|finance.invoices.manage')
         ->name('charges.store');
@@ -81,7 +106,19 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
         ->middleware('permission:finance.discounts.approve')
         ->name('charge-discounts.reject');
 
-    // Payments, Allocations, Cash Drawer, Refunds & Fake Sandbox
+    // Payments, Allocations, Cash Drawer, Refunds & POS Slip Preview
+    Route::post('/payments/desk', [FinancePaymentController::class, 'collectDeskPayment'])
+        ->middleware('permission:finance.payments.record')
+        ->name('payments.desk.store');
+    Route::get('/payments/{transaction}/pos-slip', [FinancePaymentController::class, 'showPosSlip'])
+        ->middleware('permission:finance.payments.view|finance.view')
+        ->name('payments.pos-slip');
+    Route::get('/reports/daily-closing', [FinancePaymentController::class, 'dailyClosingReport'])
+        ->middleware('permission:finance.reports.view|finance.view')
+        ->name('reports.daily-closing');
+    Route::get('/reports/daily-closing.pdf', [FinancePaymentController::class, 'dailyClosingPdf'])
+        ->middleware('permission:finance.reports.view|finance.view')
+        ->name('reports.daily-closing.pdf');
     Route::post('/payments/manual', [FinancePaymentController::class, 'recordManual'])
         ->middleware('permission:finance.payments.record')
         ->name('payments.manual.store');

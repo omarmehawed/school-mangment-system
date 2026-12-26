@@ -40,7 +40,7 @@ final class RoleCatalog
             ],
             self::role('Principal', 'مدير المدرسة', 'Executive academic and administrative leadership.', 'القيادة الأكاديمية والإدارية للمدرسة.', AuthorizationScope::SchoolWide, [
                 'core.dashboard.view', 'school.settings.view', 'school.branches.view', 'users.view', 'roles.view',
-                'students.view', 'students.promote', 'teachers.view', 'staff.view', 'teaching_assignments.view',
+                'students.view', 'students.profile.view', 'students.academic.view', 'students.finance.view', 'students.affairs.view', 'students.documents.view', 'students.guardians.view', 'students.platform_access.manage', 'students.promote', 'teachers.view', 'staff.view', 'teaching_assignments.view',
                 'floor_supervisors.view', 'staff_contracts.view', 'staff_documents.view', 'leave_requests.view', 'leave_requests.approve',
                 'academics.years.view', 'subjects.view', 'classes.view', 'timetables.view', 'timetables.approve', 'timetables.publish', 'timetables.override_department', 'timetable_changes.view',
                 'attendance.view', 'attendance.approve', 'attendance.lock', 'attendance.reopen', 'attendance.day_close', 'attendance.corrections.approve', 'attendance.reports.view', 'attendance.reports.export', 'global_search.use',
@@ -50,14 +50,14 @@ final class RoleCatalog
                 'parent_summons.view', 'parent_summons.approve', 'portal.guardian_access.manage', 'teacher_portal.requests.review', 'finance.view', 'finance.dashboard.view', 'finance.invoices.view', 'finance.discounts.approve', 'finance.refunds.approve', 'finance.reconciliation.view', 'finance.reports.view', 'finance.reports.export', 'reports.view', 'reports.export',
             ]),
             self::role('Vice Principal', 'وكيل المدرسة', 'Assists the Principal with daily academic and student operations.', 'معاونة مدير المدرسة في العمليات الأكاديمية وشؤون الطلاب.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'users.view', 'students.view', 'students.update', 'teachers.view', 'classes.view',
+                'core.dashboard.view', 'users.view', 'students.view', 'students.profile.view', 'students.profile.edit', 'students.academic.view', 'students.affairs.view', 'students.documents.view', 'students.guardians.view', 'students.update', 'teachers.view', 'classes.view',
                 'subjects.view', 'timetable.view', 'timetables.view', 'attendance.view', 'attendance.approve', 'floor_supervision.view',
                 'examinations.view', 'examinations.committees.manage', 'examinations.incidents.manage', 'examinations.reports.view',
                 'results.view', 'results.moderate', 'promotion.manage', 'report_cards.issue', 'appeals.review',
                 'parent_summons.view', 'parent_summons.approve', 'reports.view',
             ]),
             self::role('Branch Manager', 'مدير الفرع', 'Manages operations within an assigned school branch.', 'إدارة العمليات داخل فرع مدرسي محدد.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'school.branches.view', 'users.view', 'students.view', 'teachers.view', 'teachers.update',
+                'core.dashboard.view', 'school.branches.view', 'users.view', 'students.view', 'students.profile.view', 'students.academic.view', 'students.finance.view', 'students.affairs.view', 'students.documents.view', 'students.guardians.view', 'teachers.view', 'teachers.update',
                 'staff.view', 'staff.create', 'staff.update', 'staff.change_status',
                 'teaching_assignments.view', 'teaching_assignments.create', 'teaching_assignments.update', 'teaching_assignments.manage',
                 'timetable.view', 'timetables.view', 'timetables.update', 'timetable_changes.view',
@@ -67,7 +67,7 @@ final class RoleCatalog
                 'classes.view', 'attendance.view', 'attendance.approve', 'attendance.lock', 'attendance.day_close', 'attendance.corrections.approve', 'attendance.reports.view', 'attendance.reports.export', 'global_search.use', 'examinations.view', 'examinations.committees.manage', 'examinations.incidents.manage', 'examinations.reports.view', 'examinations.reports.export', 'examinations.online.monitor', 'examinations.accommodations.manage', 'results.view', 'promotion.manage', 'promotion.execute', 'report_cards.issue', 'appeals.review', 'portal.guardian_access.manage', 'teacher_portal.requests.review', 'finance.view', 'finance.dashboard.view', 'finance.invoices.view', 'finance.discounts.approve', 'finance.reconciliation.view', 'finance.reports.view', 'finance.reports.export', 'reports.view',
             ]),
             self::role('Academic Supervisor', 'المشرف الأكاديمي', 'Oversees curriculum delivery, subjects, homework, and grading.', 'الإشراف على المناهج والمواد والواجبات والتقييم.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'academics.years.view', 'subjects.view', 'subjects.update', 'classes.view',
+                'core.dashboard.view', 'academics.years.view', 'subjects.view', 'subjects.update', 'classes.view', 'students.profile.view', 'students.academic.view',
                 'teachers.view', 'timetable.view', 'timetables.view', 'timetables.validate', 'lms.lessons.view', 'homework.view', 'examinations.view', 'examinations.bank.view', 'examinations.bank.manage', 'examinations.papers.manage', 'examinations.papers.approve', 'examinations.grading.moderate', 'examinations.reports.view', 'examinations.reports.export',
                 'learning_spaces.view', 'learning_content.author', 'learning_content.author_all', 'learning_content.copy_year', 'learning_units.manage', 'learning_lessons.view', 'learning_lessons.manage', 'learning_lessons.publish', 'learning_resources.view', 'learning_resources.upload', 'learning_resources.download', 'questions.view', 'questions.manage', 'homework_submissions.view', 'learning_progress.view', 'learning_progress.view_class', 'learning_progress.view_student', 'learning_reports.view', 'learning_reports.export',
                 'grades.view', 'grades.approve', 'results.view', 'results.scores.approve', 'results.calculate', 'results.moderate', 'promotion.manage', 'report_cards.manage', 'appeals.review', 'reports.view',
@@ -89,7 +89,7 @@ final class RoleCatalog
 
             // Academic Staff
             self::role('Teacher', 'معلم', 'Teaches assigned subjects, records attendance, homework, and grades.', 'تدريس المواد المسندة وتسجيل الحضور والواجبات والدرجات.', AuthorizationScope::ClassScoped, [
-                'core.dashboard.view', 'students.view', 'subjects.view', 'classes.view', 'timetable.view',
+                'core.dashboard.view', 'students.view', 'students.profile.view', 'students.academic.view', 'subjects.view', 'classes.view', 'timetable.view',
                 'staff_self_service.access', 'leave_requests.create_own',
                 'attendance.view', 'attendance.record', 'attendance.submit', 'attendance.corrections.request', 'global_search.use',
                 'lms.lessons.view', 'lms.lessons.create', 'lms.lessons.publish',
@@ -102,7 +102,7 @@ final class RoleCatalog
                 'teacher_portal.access', 'teacher_portal.notes.manage', 'teacher_portal.referrals.create', 'teacher_portal.requests.create',
             ]),
             self::role('Assistant Teacher', 'معلم مساعد', 'Supports classroom instruction and learning materials.', 'دعم التدريس الصفي والمواد التعليمية.', AuthorizationScope::ClassScoped, [
-                'core.dashboard.view', 'students.view', 'subjects.view', 'classes.view', 'timetable.view',
+                'core.dashboard.view', 'students.view', 'students.profile.view', 'students.academic.view', 'subjects.view', 'classes.view', 'timetable.view',
                 'staff_self_service.access', 'leave_requests.create_own',
                 'attendance.view', 'lms.lessons.view', 'homework.view', 'learning_spaces.view', 'learning_lessons.view', 'learning_resources.view', 'learning_resources.download', 'homework_submissions.view', 'learning_progress.view', 'examinations.view', 'examinations.invigilate',
             ]),
@@ -117,7 +117,7 @@ final class RoleCatalog
 
             // Student Affairs
             self::role('Student Affairs Officer', 'مسؤول شؤون الطلاب', 'Manages student records, class cards, incidents, and parent summons.', 'إدارة ملفات الطلاب وبطاقات الفصول والمخالفات واستدعاءات أولياء الأمور.', AuthorizationScope::BranchScoped, [
-                'core.dashboard.view', 'student_affairs.view', 'students.view', 'students.create', 'students.update', 'students.export',
+                'core.dashboard.view', 'student_affairs.view', 'students.view', 'students.profile.view', 'students.profile.edit', 'students.affairs.view', 'students.documents.view', 'students.documents.create', 'students.documents.edit', 'students.documents.delete', 'students.guardians.view', 'students.guardians.create', 'students.guardians.edit', 'students.guardians.delete', 'students.platform_access.manage', 'students.create', 'students.update', 'students.export',
                 'student_affairs.incidents.view', 'student_affairs.incidents.manage',
                 'student_affairs.class_cards.view', 'student_affairs.class_cards.manage',
                 'parent_summons.view', 'parent_summons.create', 'parent_summons.close', 'attendance.view', 'attendance.excuses.submit_for_student', 'attendance.excuses.review', 'attendance.early_departure.request', 'attendance.early_departure.approve', 'attendance.early_departure.record_exit', 'attendance.pickups.manage', 'attendance.handovers.receive', 'attendance.day_close', 'attendance.followups.manage', 'attendance.reports.view', 'attendance.reports.export', 'examinations.accommodations.manage', 'results.view', 'promotion.manage', 'report_cards.issue', 'portal.guardian_access.manage', 'global_search.use',

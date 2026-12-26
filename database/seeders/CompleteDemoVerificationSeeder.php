@@ -1,0 +1,642 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders;
+
+use App\Models\User;
+use App\Modules\Academic\Models\EducationalStage;
+use App\Modules\Academic\Models\GradeLevel;
+use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Academic\Models\Subject;
+use App\Modules\Examinations\Models\ExamTimetableEntry;
+use App\Modules\Finance\Enums\CashDrawerStatus;
+use App\Modules\Finance\Enums\PaymentAttemptStatus;
+use App\Modules\Finance\Enums\PaymentStatus;
+use App\Modules\Finance\Enums\PriceListStatus;
+use App\Modules\Finance\Models\BillableCategory;
+use App\Modules\Finance\Models\BillableItem;
+use App\Modules\Finance\Models\CashDrawerSession;
+use App\Modules\Finance\Models\PaymentAttempt;
+use App\Modules\Finance\Models\PaymentGateway;
+use App\Modules\Finance\Models\PaymentGatewayCategoryRoute;
+use App\Modules\Finance\Models\PaymentMethod;
+use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\PriceList;
+use App\Modules\Finance\Models\PriceListItem;
+use App\Modules\Finance\Services\FinanceBillingService;
+use App\Modules\Finance\Services\FinancialDocumentPdfService;
+use App\Modules\Finance\Services\PaymentLedgerService;
+use App\Modules\SchoolSetup\Models\AcademicTerm;
+use App\Modules\SchoolSetup\Models\AcademicYear;
+use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\SchoolBranding;
+use App\Modules\SchoolSetup\Models\SchoolLocalizationSetting;
+use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
+use App\Modules\SchoolSetup\Models\SchoolProfile;
+use App\Modules\SchoolSetup\Support\ModuleRegistry;
+use App\Modules\Staff\Models\StaffProfile;
+use App\Modules\Staff\Models\TeachingAssignment;
+use App\Modules\Students\Enums\EnrollmentStatus;
+use App\Modules\Students\Enums\StudentStatus;
+use App\Modules\Students\Models\Guardian;
+use App\Modules\Students\Models\Student;
+use App\Modules\Students\Models\StudentEnrollment;
+use App\Modules\Students\Models\StudentGuardian;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+
+final class CompleteDemoVerificationSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $this->call(RolesAndPermissionsSeeder::class);
+
+        $password = Hash::make('Password123!');
+
+        // 1. School Setup, Branding, Localization & All Enabled Modules (by string key!)
+        $profile = SchoolProfile::query()->updateOrCreate(
+            ['singleton_key' => 1],
+            [
+                'code' => 'NOOR-INTL',
+                'name_en' => 'Al-Noor International School',
+                'name_ar' => 'مدرسة النور الدولية',
+                'primary_phone' => '+20 100 555 0100',
+                'email' => 'info@alnoor.edu.eg',
+                'address' => '15 Education District, New Cairo, Egypt',
+            ],
+        );
+
+        SchoolBranding::query()->updateOrCreate(
+            ['school_profile_id' => $profile->id],
+            [
+                'primary_color' => '#1d4ed8',
+                'secondary_color' => '#0f172a',
+                'accent_color' => '#0284c7',
+            ],
+        );
+
+        SchoolLocalizationSetting::query()->updateOrCreate(
+            ['school_profile_id' => $profile->id],
+            [
+                'default_locale' => 'en',
+                'currency_code' => 'EGP',
+                'timezone' => 'Africa/Cairo',
+            ],
+        );
+
+        foreach (ModuleRegistry::all() as $moduleDef) {
+            SchoolModuleSetting::query()->updateOrCreate(
+                ['school_profile_id' => $profile->id, 'module_key' => $moduleDef['key']],
+                ['is_enabled' => true],
+            );
+        }
+
+        $branch = Branch::query()->updateOrCreate(
+            ['code' => 'MAIN'],
+            [
+                'school_profile_id' => $profile->id,
+                'name_en' => 'Main Campus',
+                'name_ar' => 'الفرع الرئيسي',
+                'status' => 'active',
+                'is_default' => true,
+            ],
+        );
+
+        $year = AcademicYear::query()->updateOrCreate(
+            ['code' => 'AY-2026-2027'],
+            [
+                'school_profile_id' => $profile->id,
+                'name_en' => '2026-2027',
+                'name_ar' => '2026-2027',
+                'start_date' => '2026-09-01',
+                'end_date' => '2027-06-30',
+                'status' => 'active',
+                'is_current' => true,
+            ],
+        );
+
+        $term = AcademicTerm::query()->updateOrCreate(
+            ['academic_year_id' => $year->id, 'code' => 'T1'],
+            [
+                'name_en' => 'First Term',
+                'name_ar' => 'الفصل الدراسي الأول',
+                'sequence' => 1,
+                'start_date' => '2026-09-01',
+                'end_date' => '2027-01-20',
+                'status' => 'active',
+            ],
+        );
+
+        // 2. Stages, Grades (G4, G5, G6, G10), Classes & Subjects
+        $primaryStage = EducationalStage::query()->updateOrCreate(
+            ['code' => 'PRIMARY'],
+            ['name_en' => 'Primary Stage', 'name_ar' => 'المرحلة الابتدائية', 'display_order' => 1, 'status' => 'active', 'student_portal_enabled' => true],
+        );
+        $highStage = EducationalStage::query()->updateOrCreate(
+            ['code' => 'SECONDARY'],
+            ['name_en' => 'Secondary Stage', 'name_ar' => 'المرحلة الثانوية', 'display_order' => 2, 'status' => 'active', 'student_portal_enabled' => true],
+        );
+
+        $gradeDefs = [
+            ['code' => 'G4', 'stage' => $primaryStage, 'en' => 'Grade 4', 'ar' => 'الصف الرابع الابتدائي', 'order' => 4, 'price' => '12000.00'],
+            ['code' => 'G5', 'stage' => $primaryStage, 'en' => 'Grade 5', 'ar' => 'الصف الخامس الابتدائي', 'order' => 5, 'price' => '13000.00'],
+            ['code' => 'G6', 'stage' => $primaryStage, 'en' => 'Grade 6', 'ar' => 'الصف السادس الابتدائي', 'order' => 6, 'price' => '14000.00'],
+            ['code' => 'G10', 'stage' => $highStage, 'en' => 'Grade 10', 'ar' => 'الصف الأول الثانوي', 'order' => 10, 'price' => '18000.00'],
+        ];
+
+        $grades = [];
+        $classes = [];
+        foreach ($gradeDefs as $gd) {
+            $grade = GradeLevel::query()->updateOrCreate(
+                ['code' => $gd['code']],
+                [
+                    'educational_stage_id' => $gd['stage']->id,
+                    'name_en' => $gd['en'],
+                    'name_ar' => $gd['ar'],
+                    'display_order' => $gd['order'],
+                    'status' => 'active',
+                ],
+            );
+            $grades[$gd['code']] = $grade;
+            $classes[$gd['code']] = SchoolClass::query()->updateOrCreate(
+                ['code' => $gd['code'].'-A', 'academic_year_id' => $year->id],
+                [
+                    'branch_id' => $branch->id,
+                    'grade_level_id' => $grade->id,
+                    'section_name' => 'A',
+                    'name_en' => $gd['code'].' - Class A',
+                    'name_ar' => $gd['ar'].' - فصل أ',
+                    'status' => 'active',
+                ],
+            );
+        }
+
+        $english = Subject::query()->updateOrCreate(
+            ['code' => 'ENG'],
+            ['name_en' => 'English Language', 'name_ar' => 'اللغة الإنجليزية', 'status' => 'active'],
+        );
+        $math = Subject::query()->updateOrCreate(
+            ['code' => 'MATH'],
+            ['name_en' => 'Mathematics', 'name_ar' => 'الرياضيات', 'status' => 'active'],
+        );
+
+        // 3. Core Demo Accounts (Admin, Teacher, Multi-Child Parent, 2 Child Logins)
+        $admin = User::query()->updateOrCreate(
+            ['email' => 'admin@school.local'],
+            ['name' => 'Omar Al-Admin', 'username' => 'admin', 'password' => $password, 'status' => 'active'],
+        );
+        $admin->syncRoles(['School Administrator']);
+
+        $teacherUser = User::query()->updateOrCreate(
+            ['email' => 'teacher@school.local'],
+            ['name' => 'Mr. Mohamed English', 'username' => 'teacher', 'password' => $password, 'status' => 'active'],
+        );
+        $teacherUser->syncRoles(['Teacher']);
+
+        $staffProfile = StaffProfile::query()->updateOrCreate(
+            ['user_id' => $teacherUser->id],
+            [
+                'employee_number' => 'EMP-2026-001',
+                'branch_id' => $branch->id,
+                'first_name' => 'Mohamed',
+                'last_name' => 'El-Sayed',
+                'first_name_en' => 'Mohamed',
+                'last_name_en' => 'El-Sayed',
+                'first_name_ar' => 'محمد',
+                'last_name_ar' => 'السيد',
+                'job_title_en' => 'English Teacher',
+                'job_title_ar' => 'معلم لغة إنجليزية',
+                'staff_type' => 'teacher',
+                'status' => 'active',
+            ],
+        );
+
+        $teacherProfile = \App\Modules\Staff\Models\TeacherProfile::query()->firstOrCreate(
+            ['staff_profile_id' => $staffProfile->id],
+        );
+
+        foreach (['G4', 'G5', 'G6'] as $gCode) {
+            TeachingAssignment::query()->updateOrCreate(
+                [
+                    'teacher_profile_id' => $teacherProfile->id,
+                    'academic_year_id' => $year->id,
+                    'school_class_id' => $classes[$gCode]->id,
+                    'subject_id' => $english->id,
+                ],
+                [
+                    'academic_term_id' => $term->id,
+                    'weekly_periods' => 4,
+                    'is_active' => true,
+                    'status' => 'active',
+                    'effective_from' => '2026-09-01',
+                ],
+            );
+        }
+
+        $parentUser = User::query()->updateOrCreate(
+            ['email' => 'parent@school.local'],
+            ['name' => 'Tarek Mansour', 'username' => 'parent', 'password' => $password, 'status' => 'active'],
+        );
+        $parentUser->syncRoles(['Parent']);
+
+        $guardian = Guardian::query()->updateOrCreate(
+            ['user_id' => $parentUser->id],
+            [
+                'first_name_en' => 'Tarek',
+                'last_name_en' => 'Mansour',
+                'first_name_ar' => 'طارق',
+                'last_name_ar' => 'منصور',
+                'primary_phone' => '01055555555',
+                'email' => 'parent@school.local',
+            ],
+        );
+
+        // Child 1: Active & Fully Paid
+        $child1User = User::query()->updateOrCreate(
+            ['email' => 'student@school.local'],
+            ['name' => 'Youssef Tarek Mansour', 'username' => 'student', 'password' => $password, 'status' => 'active'],
+        );
+        $child1User->syncRoles(['Student']);
+
+        $child1 = Student::query()->updateOrCreate(
+            ['student_number' => 'STU-2026-001'],
+            [
+                'user_id' => $child1User->id,
+                'first_name' => 'Youssef',
+                'father_full_name' => 'Tarek Mansour',
+                'first_name_en' => 'Youssef',
+                'last_name_en' => 'Mansour',
+                'first_name_ar' => 'يوسف',
+                'last_name_ar' => 'منصور',
+                'date_of_birth' => '2016-05-12',
+                'gender' => 'male',
+                'primary_phone' => '01011112222',
+                'personal_email' => 'student@school.local',
+                'status' => StudentStatus::Active,
+                'is_platform_suspended' => false,
+                'created_by' => $admin->id,
+                'updated_by' => $admin->id,
+            ],
+        );
+
+        // Child 2: Overdue Fees & Platform Suspended
+        $child2User = User::query()->updateOrCreate(
+            ['email' => 'student2@school.local'],
+            ['name' => 'Mariam Tarek Mansour', 'username' => 'student2', 'password' => $password, 'status' => 'active'],
+        );
+        $child2User->syncRoles(['Student']);
+
+        $child2 = Student::query()->updateOrCreate(
+            ['student_number' => 'STU-2026-002'],
+            [
+                'user_id' => $child2User->id,
+                'first_name' => 'Mariam',
+                'father_full_name' => 'Tarek Mansour',
+                'first_name_en' => 'Mariam',
+                'last_name_en' => 'Mansour',
+                'first_name_ar' => 'مريم',
+                'last_name_ar' => 'منصور',
+                'date_of_birth' => '2015-03-18',
+                'gender' => 'female',
+                'primary_phone' => '01033334444',
+                'personal_email' => 'student2@school.local',
+                'status' => StudentStatus::Active,
+                'is_platform_suspended' => true,
+                'platform_suspension_type' => 'financial',
+                'platform_suspended_reason' => 'Overdue tuition installment',
+                'platform_suspended_at' => now()->subDays(2),
+                'platform_suspended_by' => $admin->id,
+                'created_by' => $admin->id,
+                'updated_by' => $admin->id,
+            ],
+        );
+
+        // Child 3: Missing Official Documents Suspension (tests direct doc upload on suspension!)
+        $child3User = User::query()->updateOrCreate(
+            ['email' => 'student3@school.local'],
+            ['name' => 'Hana Tarek Mansour', 'username' => 'student3', 'password' => $password, 'status' => 'active'],
+        );
+        $child3User->syncRoles(['Student']);
+
+        $child3 = Student::query()->updateOrCreate(
+            ['student_number' => 'STU-2026-003'],
+            [
+                'user_id' => $child3User->id,
+                'first_name' => 'Hana',
+                'father_full_name' => 'Tarek Mansour',
+                'first_name_en' => 'Hana',
+                'last_name_en' => 'Mansour',
+                'first_name_ar' => 'هنا',
+                'last_name_ar' => 'منصور',
+                'date_of_birth' => '2014-09-10',
+                'gender' => 'female',
+                'primary_phone' => '01033335555',
+                'personal_email' => 'student3@school.local',
+                'status' => StudentStatus::Active,
+                'is_platform_suspended' => true,
+                'platform_suspension_type' => 'missing_documents',
+                'platform_suspended_reason' => 'Birth certificate & transfer certificate required',
+                'platform_suspended_at' => now()->subDay(),
+                'platform_suspended_by' => $admin->id,
+                'created_by' => $admin->id,
+                'updated_by' => $admin->id,
+            ],
+        );
+
+        foreach ([[$child1, 'G4'], [$child2, 'G5'], [$child3, 'G6']] as [$stu, $gCode]) {
+            StudentGuardian::query()->updateOrCreate(
+                ['student_id' => $stu->id, 'guardian_id' => $guardian->id],
+                [
+                    'relationship_type' => 'father',
+                    'is_primary_contact' => true,
+                    'can_view_academic' => true,
+                    'can_view_financial' => true,
+                    'portal_access_blocked' => false,
+                    'created_by' => $admin->id,
+                ],
+            );
+            StudentEnrollment::query()->updateOrCreate(
+                ['student_id' => $stu->id, 'academic_year_id' => $year->id],
+                [
+                    'enrollment_number' => 'ENR-2026-'.$stu->id,
+                    'branch_id' => $branch->id,
+                    'grade_level_id' => $grades[$gCode]->id,
+                    'school_class_id' => $classes[$gCode]->id,
+                    'enrollment_status' => EnrollmentStatus::Active,
+                    'enrollment_date' => '2026-09-01',
+                    'start_date' => '2026-09-01',
+                ],
+            );
+        }
+
+        // 10+ Additional Realistic Students (including a 16-year-old for Legal-Age National ID highlight)
+        $extraStudents = [
+            ['num' => 'STU-2026-016', 'en' => ['Karim', 'Adel'], 'ar' => ['كريم', 'عادل'], 'dob' => now()->subYears(16)->toDateString(), 'gender' => 'male', 'grade' => 'G10'],
+            ['num' => 'STU-2026-017', 'en' => ['Nour', 'Hossam'], 'ar' => ['نور', 'حسام'], 'dob' => '2016-01-10', 'gender' => 'female', 'grade' => 'G4'],
+            ['num' => 'STU-2026-018', 'en' => ['Adam', 'Sherif'], 'ar' => ['آدم', 'شريف'], 'dob' => '2015-07-22', 'gender' => 'male', 'grade' => 'G5'],
+            ['num' => 'STU-2026-019', 'en' => ['Salma', 'Khaled'], 'ar' => ['سلمى', 'خالد'], 'dob' => '2014-11-05', 'gender' => 'female', 'grade' => 'G6'],
+            ['num' => 'STU-2026-020', 'en' => ['Zein', 'Mostafa'], 'ar' => ['زين', 'مصطفى'], 'dob' => '2016-04-14', 'gender' => 'male', 'grade' => 'G4'],
+            ['num' => 'STU-2026-021', 'en' => ['Laila', 'Ahmed'], 'ar' => ['ليلى', 'أحمد'], 'dob' => '2015-09-30', 'gender' => 'female', 'grade' => 'G5'],
+            ['num' => 'STU-2026-022', 'en' => ['Hamza', 'Waleed'], 'ar' => ['حمزة', 'وليد'], 'dob' => '2014-02-19', 'gender' => 'male', 'grade' => 'G6'],
+            ['num' => 'STU-2026-023', 'en' => ['Farida', 'Samir'], 'ar' => ['فريدة', 'سمير'], 'dob' => '2016-08-08', 'gender' => 'female', 'grade' => 'G4'],
+            ['num' => 'STU-2026-024', 'en' => ['Yassin', 'Ayman'], 'ar' => ['ياسين', 'أيمن'], 'dob' => '2015-12-01', 'gender' => 'male', 'grade' => 'G5'],
+            ['num' => 'STU-2026-025', 'en' => ['Jana', 'Hany'], 'ar' => ['جنى', 'هاني'], 'dob' => '2014-06-25', 'gender' => 'female', 'grade' => 'G6'],
+        ];
+
+        foreach ($extraStudents as $idx => $es) {
+            $s = Student::query()->updateOrCreate(
+                ['student_number' => $es['num']],
+                [
+                    'first_name' => $es['en'][0],
+                    'father_full_name' => $es['en'][1],
+                    'first_name_en' => $es['en'][0],
+                    'last_name_en' => $es['en'][1],
+                    'first_name_ar' => $es['ar'][0],
+                    'last_name_ar' => $es['ar'][1],
+                    'date_of_birth' => $es['dob'],
+                    'gender' => $es['gender'],
+                    'status' => StudentStatus::Active,
+                    'created_by' => $admin->id,
+                    'updated_by' => $admin->id,
+                ],
+            );
+            StudentEnrollment::query()->updateOrCreate(
+                ['student_id' => $s->id, 'academic_year_id' => $year->id],
+                [
+                    'enrollment_number' => 'ENR-2026-EXTRA-'.($idx + 1),
+                    'branch_id' => $branch->id,
+                    'grade_level_id' => $grades[$es['grade']]->id,
+                    'school_class_id' => $classes[$es['grade']]->id,
+                    'enrollment_status' => EnrollmentStatus::Active,
+                    'enrollment_date' => '2026-09-01',
+                    'start_date' => '2026-09-01',
+                ],
+            );
+        }
+
+        // 4. Published Exam Timetable (Upcoming +2d, +5d, and In-Progress Now)
+        if (Schema::hasTable('exam_timetable_entries')) {
+            $examRows = [
+                ['grade' => 'G4', 'subject' => $english, 'date' => now()->addDays(2)->toDateString(), 'start' => '09:00', 'end' => '11:00', 'room' => 'Hall A1'],
+                ['grade' => 'G4', 'subject' => $math, 'date' => now()->addDays(5)->toDateString(), 'start' => '09:00', 'end' => '11:00', 'room' => 'Hall A2'],
+                ['grade' => 'G5', 'subject' => $english, 'date' => now()->addDays(2)->toDateString(), 'start' => '09:00', 'end' => '11:00', 'room' => 'Hall B1'],
+                ['grade' => 'G6', 'subject' => $english, 'date' => now()->toDateString(), 'start' => now()->subMinutes(15)->format('H:i'), 'end' => now()->addMinutes(45)->format('H:i'), 'room' => 'Hall C1'],
+            ];
+            foreach ($examRows as $er) {
+                ExamTimetableEntry::query()->updateOrCreate(
+                    [
+                        'academic_year_id' => $year->id,
+                        'grade_level_id' => $grades[$er['grade']]->id,
+                        'subject_id' => $er['subject']->id,
+                    ],
+                    [
+                        'branch_id' => $branch->id,
+                        'academic_term_id' => $term->id,
+                        'exam_date' => $er['date'],
+                        'start_time' => $er['start'],
+                        'end_time' => $er['end'],
+                        'room_or_committee' => $er['room'],
+                        'status' => 'published',
+                        'created_by' => $admin->id,
+                    ],
+                );
+            }
+        }
+
+        // 5. Finance: Categories, Items, Grade Fee Matrix (EGP), Gateways & Category Routing
+        $catTuition = BillableCategory::query()->updateOrCreate(['code' => 'TUITION'], ['name_en' => 'Tuition Fees', 'name_ar' => 'المصروفات الدراسية', 'category_type' => 'tuition', 'sort_order' => 1]);
+        $catPlatform = BillableCategory::query()->updateOrCreate(['code' => 'PLATFORM'], ['name_en' => 'Platform Fees', 'name_ar' => 'رسوم المنصة', 'category_type' => 'platform', 'sort_order' => 2]);
+        $catTrips = BillableCategory::query()->updateOrCreate(['code' => 'TRIPS'], ['name_en' => 'School Trips', 'name_ar' => 'الرحلات المدرسية', 'category_type' => 'trips', 'sort_order' => 3]);
+        $catUniform = BillableCategory::query()->updateOrCreate(['code' => 'UNIFORM'], ['name_en' => 'School Uniform', 'name_ar' => 'الزي المدرسي', 'category_type' => 'uniform', 'sort_order' => 4]);
+
+        $itemTuition = BillableItem::query()->updateOrCreate(['code' => 'TUI-ANNUAL'], ['billable_category_id' => $catTuition->id, 'name_en' => 'Annual Tuition Fees', 'name_ar' => 'المصروفات الدراسية السنوية', 'billing_frequency' => 'annual']);
+        BillableItem::query()->updateOrCreate(['code' => 'PLT-ANNUAL'], ['billable_category_id' => $catPlatform->id, 'name_en' => 'LMS Platform Subscription', 'name_ar' => 'اشتراك المنصة التعليمية', 'billing_frequency' => 'annual']);
+        BillableItem::query()->updateOrCreate(['code' => 'TRP-CAIRO'], ['billable_category_id' => $catTrips->id, 'name_en' => 'Science Museum Trip', 'name_ar' => 'رحلة المتحف العلمي', 'billing_frequency' => 'one_time']);
+        BillableItem::query()->updateOrCreate(['code' => 'UNI-SET'], ['billable_category_id' => $catUniform->id, 'name_en' => 'Full School Uniform Set', 'name_ar' => 'طقم الزي المدرسي الكامل', 'billing_frequency' => 'one_time']);
+
+        foreach ($gradeDefs as $gd) {
+            $pl = PriceList::query()->updateOrCreate(
+                ['code' => 'PL-2026-'.$gd['code']],
+                [
+                    'academic_year_id' => $year->id,
+                    'grade_level_id' => $grades[$gd['code']]->id,
+                    'name_en' => "{$gd['en']} (2026-2027)",
+                    'name_ar' => "{$gd['ar']} (2026-2027)",
+                    'status' => PriceListStatus::Published,
+                    'effective_from' => '2026-09-01',
+                    'currency_code' => 'EGP',
+                    'created_by' => $admin->id,
+                ],
+            );
+            PriceListItem::query()->updateOrCreate(
+                ['price_list_id' => $pl->id, 'billable_item_id' => $itemTuition->id, 'student_category_code' => null],
+                ['price' => $gd['price']],
+            );
+        }
+
+        PaymentGateway::ensureDefaultsExist();
+        $paymob = PaymentGateway::query()->where('code', 'paymob')->first();
+        $fawry = PaymentGateway::query()->where('code', 'fawry')->first();
+        if ($paymob !== null) {
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(['billable_category_id' => $catTuition->id], ['payment_gateway_id' => $paymob->id]);
+        }
+        if ($fawry !== null) {
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(['billable_category_id' => $catTrips->id], ['payment_gateway_id' => $fawry->id]);
+        }
+
+        // Open Cash Drawer + Sample Transactions across All 3 Channels
+        $drawer = CashDrawerSession::query()->firstOrCreate(
+            ['branch_id' => $branch->id, 'status' => CashDrawerStatus::Open->value],
+            [
+                'cashier_user_id' => $admin->id,
+                'session_number' => 'CDR-DEMO-001',
+                'opening_float' => '1000.00',
+                'expected_cash_total' => '1000.00',
+                'currency_code' => 'EGP',
+                'opened_at' => now(),
+            ],
+        );
+
+        $billing = app(FinanceBillingService::class);
+        $ledger = app(PaymentLedgerService::class);
+        $pdf = app(FinancialDocumentPdfService::class);
+
+        // Child 1: Fully Paid via Cash at School
+        $c1Charge = $billing->createCharge('demo_seed', 'demo_child1_tuition', $child1->id, $guardian->id, $itemTuition->id, [
+            'academic_year_id' => $year->id,
+            'branch_id' => $branch->id,
+            'unit_amount' => '12000.00',
+            'currency_code' => 'EGP',
+            'created_by' => $admin->id,
+            'bypass_module_check' => true,
+        ]);
+        if ($c1Charge !== null && (float) $c1Charge->remaining_amount > 0) {
+            $billing->createInvoice(['branch_id' => $branch->id, 'academic_year_id' => $year->id, 'student_id' => $child1->id, 'guardian_id' => $guardian->id, 'charge_ids' => [$c1Charge->id]], $admin->id);
+            $cashMethod = PaymentMethod::query()->firstOrCreate(['code' => 'cash_at_school'], ['name_en' => 'Cash at School', 'name_ar' => 'نقدي (كاش) بالمدرسة', 'channel_type' => 'cash', 'gateway_driver' => 'cash_at_school', 'requires_verification' => false, 'requires_cash_drawer' => true, 'is_active' => true]);
+            $txCash = $ledger->recordManualPayment([
+                'branch_id' => $branch->id,
+                'student_financial_account_id' => $c1Charge->student_financial_account_id,
+                'guardian_id' => $guardian->id,
+                'payment_method_id' => $cashMethod->id,
+                'cash_drawer_session_id' => $drawer->id,
+                'payment_channel' => 'cash_at_school',
+                'amount' => '12000.00',
+                'currency_code' => 'EGP',
+                'idempotency_key' => 'demo_child1_cash_paid',
+            ], $admin->id);
+            $ledger->autoAllocateAndCheckUnlock($txCash, $admin->id);
+            $pdf->issueReceipt($txCash->fresh() ?? $txCash, $admin->id);
+        }
+
+        // Child 2: Overdue Installment + Partial POS Visa Payment (with real private PNG slip!) -> remains suspended
+        $c2Charge = $billing->createCharge('demo_seed', 'demo_child2_tuition', $child2->id, $guardian->id, $itemTuition->id, [
+            'academic_year_id' => $year->id,
+            'branch_id' => $branch->id,
+            'unit_amount' => '13000.00',
+            'currency_code' => 'EGP',
+            'due_date' => now()->subDays(15)->toDateString(),
+            'created_by' => $admin->id,
+            'bypass_module_check' => true,
+        ]);
+        if ($c2Charge !== null && ! PaymentTransaction::query()->where('idempotency_key', 'demo_child2_pos_partial')->exists()) {
+            $c2Invoice = $billing->createInvoice(['branch_id' => $branch->id, 'academic_year_id' => $year->id, 'student_id' => $child2->id, 'guardian_id' => $guardian->id, 'charge_ids' => [$c2Charge->id], 'due_date' => now()->subDays(15)->toDateString()], $admin->id);
+            $billing->createInstallmentPlan([
+                'student_financial_account_id' => $c2Charge->student_financial_account_id,
+                'invoice_id' => $c2Invoice->id,
+                'charge_id' => $c2Charge->id,
+                'academic_year_id' => $year->id,
+                'name_en' => 'Annual Tuition (3 Installments)',
+                'name_ar' => 'المصروفات السنوية (3 أقساط)',
+                'total_planned_amount' => '13000.00',
+                'installment_count' => 3,
+                'first_due_date' => now()->subDays(15)->toDateString(),
+                'interval_days' => 30,
+            ], $admin->id);
+
+            // Generate a real 1x1 PNG slip in private storage
+            $slipPath = 'finance/pos-slips/demo-pos-slip.png';
+            $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+            Storage::disk('local')->put($slipPath, $tinyPng);
+
+            $posMethod = PaymentMethod::query()->firstOrCreate(['code' => 'pos_visa_at_school'], ['name_en' => 'POS Visa at School', 'name_ar' => 'فيزا ماكينة POS بالمدرسة', 'channel_type' => 'pos_card', 'gateway_driver' => 'pos_visa_at_school', 'requires_verification' => false, 'requires_cash_drawer' => false, 'is_active' => true]);
+            $txPos = $ledger->recordManualPayment([
+                'branch_id' => $branch->id,
+                'student_financial_account_id' => $c2Charge->student_financial_account_id,
+                'guardian_id' => $guardian->id,
+                'payment_method_id' => $posMethod->id,
+                'payment_channel' => 'pos_visa_at_school',
+                'pos_receipt_path' => $slipPath,
+                'pos_reference_number' => 'POS-482910',
+                'amount' => '2000.00',
+                'currency_code' => 'EGP',
+                'idempotency_key' => 'demo_child2_pos_partial',
+            ], $admin->id);
+            $ledger->autoAllocateAndCheckUnlock($txPos, $admin->id);
+            $pdf->issueReceipt($txPos->fresh() ?? $txPos, $admin->id);
+
+            // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending)
+            if ($paymob !== null) {
+                PaymentAttempt::query()->firstOrCreate(
+                    ['attempt_reference' => 'ATT-DEMO-OK'],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 1, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
+                );
+                PaymentAttempt::query()->firstOrCreate(
+                    ['attempt_reference' => 'ATT-DEMO-FAIL'],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 2, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
+                );
+                PaymentAttempt::query()->firstOrCreate(
+                    ['attempt_reference' => 'ATT-DEMO-PEND'],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 3, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
+                );
+            }
+        }
+
+        // 6. Sample Admin Announcement & In-App Notifications
+        if (Schema::hasTable('admin_announcements') && ! \App\Models\AdminAnnouncement::query()->where('title_en', 'Welcome to Academic Year 2026-2027')->exists()) {
+            $ann = \App\Models\AdminAnnouncement::query()->create([
+                'title_en' => 'Welcome to Academic Year 2026-2027',
+                'title_ar' => 'أهلاً بكم في العام الدراسي 2026-2027',
+                'body_en' => 'Exam timetables and tuition schedules are now live across all portals.',
+                'body_ar' => 'تم نشر جداول الامتحانات والمصروفات الدراسية عبر جميع البوابات.',
+                'priority' => 'important',
+                'target_scope' => 'everyone',
+                'recipients_count' => 5,
+                'published_by' => $admin->id,
+                'published_at' => now()->subHours(2),
+            ]);
+            $notif = new \App\Notifications\SystemInAppNotification(
+                titleEn: $ann->title_en,
+                titleAr: $ann->title_ar,
+                bodyEn: $ann->body_en,
+                bodyAr: $ann->body_ar,
+                category: 'announcement',
+                priority: 'important',
+                actionUrl: '/notifications',
+                meta: ['announcement_id' => $ann->id],
+            );
+            foreach ([$admin, $teacherUser, $parentUser, $child1User] as $u) {
+                $u->notify($notif);
+            }
+        }
+
+        // Terminal Summary Table
+        if ($this->command !== null) {
+            $this->command->info('');
+            $this->command->info('=== CompleteDemoVerificationSeeder — Demo Accounts (Password: Password123!) ===');
+            $this->command->table(
+                ['Email', 'Role', 'What to Test'],
+                [
+                    ['admin@school.local', 'School Administrator', 'Finance 3-Channel Desk + POS Slip + Daily Closing PDF, Grade Matrix, Bulk Billing, Student Profile, Multi-Reason Suspension, Announcements'],
+                    ['teacher@school.local', 'Teacher (English G4-G6)', 'Teacher Portal, Subject-Scoped Exam Timetable + Live Countdown'],
+                    ['parent@school.local', 'Parent (3 Children)', 'Youssef (Active & Paid), Mariam (Financial Hold + Unblock Request), Hana (Missing Docs Hold + Upload)'],
+                    ['student@school.local', 'Student (Active)', 'Full Student Portal, Exam Timetable Countdown, Exam ID Card'],
+                    ['student2@school.local', 'Student (Financial Hold)', 'Immediate redirect to /portal/student/suspended (Financial Hold)'],
+                    ['student3@school.local', 'Student (Missing Docs Hold)', 'Immediate redirect to /portal/student/suspended (Missing Documents Hold)'],
+                ],
+            );
+        }
+    }
+}

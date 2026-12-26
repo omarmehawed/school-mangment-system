@@ -9,6 +9,12 @@ import { useLocale } from '@/lib/i18n';
 import { CatalogTab } from './components/catalog-tab';
 import { DashboardTab } from './components/dashboard-tab';
 import { DiscountsRefundsTab } from './components/discounts-refunds-tab';
+import { FinanceWorkflowStepper } from './components/finance-workflow-stepper';
+import {
+    GatewayMonitorTab,
+    type PaymentAttemptMonitorRow,
+    type PaymentGatewayRow,
+} from './components/gateway-monitor-tab';
 import { InvoicesTab } from './components/invoices-tab';
 import { PaymentsTab } from './components/payments-tab';
 import { ReportsTab } from './components/reports-tab';
@@ -31,10 +37,22 @@ import type {
 } from './types';
 
 type Props = {
-    activeTab: 'dashboard' | 'catalog' | 'invoices' | 'payments' | 'discounts_refunds' | 'reports';
+    activeTab: 'dashboard' | 'catalog' | 'invoices' | 'payments' | 'gateways' | 'discounts_refunds' | 'reports';
     filters: FinanceFilters;
     metrics: FinanceMetrics;
+    daily_closing?: {
+        date: string;
+        currency_code: string;
+        cash: { total: string; count: number };
+        pos_visa: { total: string; count: number };
+        online: { total: string; count: number };
+        grand_total: string;
+        total_count: number;
+    };
     lookups: FinanceLookups;
+    gateways?: PaymentGatewayRow[];
+    category_routes?: Record<number, number>;
+    payment_attempts?: PaymentAttemptMonitorRow[];
     catalog: {
         categories: BillableCategoryRow[];
         items: BillableItemRow[];
@@ -57,6 +75,7 @@ export default function FinanceHubPage({
     activeTab,
     filters,
     metrics,
+    daily_closing,
     lookups,
     catalog,
     invoices,
@@ -67,6 +86,9 @@ export default function FinanceHubPage({
     charge_discounts,
     refunds,
     report,
+    gateways = [],
+    category_routes = {},
+    payment_attempts = [],
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
@@ -100,6 +122,7 @@ export default function FinanceHubPage({
         { id: 'catalog', label: t('finance.tabs.catalog') },
         { id: 'invoices', label: t('finance.tabs.invoices') },
         { id: 'payments', label: t('finance.tabs.payments') },
+        { id: 'gateways', label: isAr ? 'بوابات الدفع والمحاولات' : 'Gateway & Attempts Monitor' },
         { id: 'discounts_refunds', label: t('finance.tabs.discounts_refunds') },
         { id: 'reports', label: t('finance.tabs.reports') },
     ] as const;
@@ -111,6 +134,15 @@ export default function FinanceHubPage({
             <PageHeader
                 title={t('finance.title')}
                 description={t('finance.subtitle')}
+            />
+
+            {/* Guided 3-Step Daily Finance Workflow */}
+            <FinanceWorkflowStepper
+                activeTab={activeTab}
+                onSelectTab={(tab) => navigateWithFilters({ tab, page: 1 })}
+                priceListsCount={catalog.price_lists.total}
+                invoicesCount={invoices.total}
+                hasOpenCashDrawer={cash_drawers.some((d) => d.status === 'open')}
             />
 
             {/* Tab Navigation */}
@@ -197,6 +229,16 @@ export default function FinanceHubPage({
                     cashDrawers={cash_drawers}
                     charges={charges}
                     lookups={lookups}
+                    dailyClosing={daily_closing}
+                />
+            )}
+
+            {activeTab === 'gateways' && (
+                <GatewayMonitorTab
+                    gateways={gateways}
+                    categories={catalog.categories}
+                    categoryRoutes={category_routes}
+                    attempts={payment_attempts}
                 />
             )}
 

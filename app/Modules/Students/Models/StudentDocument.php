@@ -54,6 +54,7 @@ class StudentDocument extends Model
         'file_size',
         'verification_status',
         'uploaded_by',
+        'updated_by',
         'uploaded_at',
         'verified_by',
         'verified_at',
@@ -89,6 +90,12 @@ class StudentDocument extends Model
     public function documentType(): BelongsTo
     {
         return $this->belongsTo(StudentDocumentType::class, 'document_type_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
     }
 
     /** @return BelongsTo<User, $this> */

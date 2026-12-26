@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useLocale } from '@/lib/i18n';
 import type { ExamFilters, ExamPermissions, Paginated } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type Props = {
     reportRows: Paginated<Record<string, unknown>>;

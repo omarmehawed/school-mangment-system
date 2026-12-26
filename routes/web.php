@@ -38,6 +38,23 @@ Route::middleware(['auth'])->group(function () {
 
         return Inertia::render('dashboard');
     })->name('dashboard');
+
+    // Central In-App Notification Center (All Workspaces — strictly user-scoped)
+    Route::get('/notifications', [\App\Http\Controllers\NotificationCenterController::class, 'index'])
+        ->name('notifications.index');
+    Route::post('/notifications/{id}/read', [\App\Http\Controllers\NotificationCenterController::class, 'markRead'])
+        ->name('notifications.read');
+    Route::post('/notifications/read-all', [\App\Http\Controllers\NotificationCenterController::class, 'markAllRead'])
+        ->name('notifications.read-all');
+
+    // Admin Broadcast Announcements (In-App Delivery Only)
+    Route::prefix('admin/announcements')
+        ->name('admin.announcements.')
+        ->middleware('permission:core.dashboard.view|users.view')
+        ->group(static function (): void {
+            Route::get('/', [\App\Http\Controllers\NotificationCenterController::class, 'announcementsIndex'])->name('index');
+            Route::post('/', [\App\Http\Controllers\NotificationCenterController::class, 'publishAnnouncement'])->name('store');
+        });
 });
 
 require __DIR__.'/settings.php';

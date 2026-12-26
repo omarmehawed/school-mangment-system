@@ -12,6 +12,7 @@ export const en = {
     'navigation.groups.reports': 'Reports',
     'navigation.groups.settings': 'School Setup & Settings',
     'navigation.dashboard': 'Dashboard',
+    'navigation.announcements': 'Announcements & Broadcasts',
     'navigation.users': 'Users',
     'navigation.roles': 'Roles & Permissions',
     'navigation.settings': 'Account Settings',
@@ -3488,6 +3489,11 @@ export const en = {
     'navigation.teachers_directory': 'Teachers Management',
     'navigation.sa_transfer_requests': 'Portal Transfer Requests',
     'navigation.sa_lost_and_found': 'Lost & Found Management',
+    'navigation.groups.daily_operations': 'Daily Operations',
+    'navigation.groups.academics_exams': 'Academics & Exams',
+    'navigation.groups.administration_setup': 'Administration & Setup',
+    'navigation.role_access_review': 'Role Access Review',
+    'navigation.exam_timetable': 'Exam Timetable',
 } as const;
 
 export type TranslationKey = keyof typeof en;

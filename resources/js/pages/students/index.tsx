@@ -27,6 +27,8 @@ type StudentRow = {
     last_name_ar: string | null;
     date_of_birth: string | null;
     status: string;
+    is_platform_suspended?: boolean;
+    platform_suspended_reason?: string | null;
     enrollments?: {
         branch?: { name_en: string; name_ar: string } | null;
         grade_level?: { name_en: string; name_ar: string } | null;
@@ -44,15 +46,19 @@ type Props = {
         academic_year_id?: number | null;
         grade_level_id?: number | null;
         school_class_id?: number | null;
+        financial_filter?: string | null;
+        unpaid_category_id?: number | null;
     };
     options?: {
         branches: NamedOption[];
         academicYears: AcademicYearOption[];
         grades: NamedOption[];
         classes: NamedOption[];
+        feeCategories?: NamedOption[];
     };
     can?: {
         bulk_update: boolean;
+        manage_platform_access?: boolean;
     };
 };
 
@@ -62,6 +68,31 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
     const [search, setSearch] = useState(filters.search ?? '');
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [bulkStatus, setBulkStatus] = useState<string>('');
+    const [suspendType, setSuspendType] = useState<string>('financial');
+    const [suspendReason, setSuspendReason] = useState<string>('');
+    const [suspendUntil, setSuspendUntil] = useState<string>('');
+
+    const executeBulkPlatformAccess = (suspend: boolean) => {
+        if (selectedIds.length === 0) return;
+        router.post(
+            '/students/bulk-platform-access',
+            {
+                student_ids: selectedIds,
+                suspend,
+                suspension_type: suspend ? suspendType : undefined,
+                reason: suspend ? suspendReason.trim() || undefined : undefined,
+                suspended_until: suspend && suspendUntil ? suspendUntil : undefined,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedIds([]);
+                    setSuspendReason('');
+                    setSuspendUntil('');
+                },
+            },
+        );
+    };
 
     useBreadcrumbs([
         { title: isAr ? 'شؤون الطلاب' : 'Student Affairs', href: '/student-affairs/dashboard' },
@@ -236,13 +267,43 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                                     ))}
                                 </SelectContent>
                             </Select>
+
+                            <Select
+                                value={filters.financial_filter || 'all'}
+                                onValueChange={(v) => applyFilters({ financial_filter: v, unpaid_category_id: v === 'unpaid_category' ? filters.unpaid_category_id : null })}
+                            >
+                                <SelectTrigger><SelectValue placeholder={isAr ? 'الموقف المالي / المنصة' : 'Financial / Platform Status'} /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{isAr ? 'كل الحالات المالية' : 'All Financial Statuses'}</SelectItem>
+                                    <SelectItem value="fully_paid">{isAr ? 'مسدد بالكامل' : 'Fully Paid'}</SelectItem>
+                                    <SelectItem value="unpaid_balance">{isAr ? 'عليه رصيد غير مسدد' : 'Has Unpaid Balance'}</SelectItem>
+                                    <SelectItem value="overdue_installment">{isAr ? 'عليه قسط متأخر' : 'Has Overdue Installment'}</SelectItem>
+                                    <SelectItem value="unpaid_category">{isAr ? 'غير مسدد لفئة رسوم محددة' : 'Unpaid Specific Fee Category'}</SelectItem>
+                                    <SelectItem value="platform_suspended">{isAr ? 'موقوف على المنصة' : 'Platform Suspended'}</SelectItem>
+                                    <SelectItem value="unblock_requested">{isAr ? 'طلب فك إيقاف معلق' : 'Unblock Requested'}</SelectItem>
+                                </SelectContent>
+                            </Select>
+
+                            {filters.financial_filter === 'unpaid_category' && options.feeCategories && options.feeCategories.length > 0 && (
+                                <Select
+                                    value={filters.unpaid_category_id ? String(filters.unpaid_category_id) : 'all'}
+                                    onValueChange={(v) => applyFilters({ unpaid_category_id: v })}
+                                >
+                                    <SelectTrigger><SelectValue placeholder={isAr ? 'اختر فئة الرسوم...' : 'Select fee category...'} /></SelectTrigger>
+                                    <SelectContent>
+                                        {options.feeCategories.map((fc) => (
+                                            <SelectItem key={fc.id} value={String(fc.id)}>{localized(fc)}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                         </div>
                     )}
                 </CardContent>
             </Card>
 
             {/* Bulk Selection Bar */}
-            {can?.bulk_update && selectedIds.length > 0 && (
+            {(can?.bulk_update || can?.manage_platform_access) && selectedIds.length > 0 && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
                     <div className="flex items-center gap-2 text-sm font-medium">
                         <CheckSquare className="h-4 w-4 text-primary" />
@@ -253,6 +314,53 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {can?.manage_platform_access && (
+                            <>
+                                <Select value={suspendType} onValueChange={setSuspendType}>
+                                    <SelectTrigger className="h-8 w-44 bg-white text-xs">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="financial">{isAr ? 'مالي (متأخرات)' : 'Financial'}</SelectItem>
+                                        <SelectItem value="disciplinary">{isAr ? 'سلوكي / تأديبي' : 'Disciplinary'}</SelectItem>
+                                        <SelectItem value="missing_documents">{isAr ? 'نقص مستندات' : 'Missing Documents'}</SelectItem>
+                                        <SelectItem value="administrative">{isAr ? 'إداري' : 'Administrative'}</SelectItem>
+                                        <SelectItem value="other">{isAr ? 'سبب آخر' : 'Other'}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <Input
+                                    value={suspendReason}
+                                    onChange={(e) => setSuspendReason(e.target.value)}
+                                    placeholder={isAr ? 'ملاحظة (اختياري)...' : 'Note (optional)...'}
+                                    className="h-8 w-40 bg-white text-xs"
+                                />
+                                {suspendType === 'disciplinary' && (
+                                    <Input
+                                        type="date"
+                                        value={suspendUntil}
+                                        onChange={(e) => setSuspendUntil(e.target.value)}
+                                        className="h-8 w-36 bg-white text-xs"
+                                        title={isAr ? 'ينتهي في' : 'Expires on'}
+                                    />
+                                )}
+                                <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => executeBulkPlatformAccess(true)}
+                                    data-test="bulk-suspend-platform-btn"
+                                >
+                                    {isAr ? 'إيقاف المنصة للمحددين' : 'Bulk Suspend Platform'}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => executeBulkPlatformAccess(false)}
+                                    data-test="bulk-reactivate-platform-btn"
+                                >
+                                    {isAr ? 'إعادة تفعيل المنصة' : 'Reactivate Platform'}
+                                </Button>
+                            </>
+                        )}
                         <Select value={bulkStatus} onValueChange={setBulkStatus}>
                             <SelectTrigger className="h-8 w-44 bg-white">
                                 <SelectValue placeholder={isAr ? 'تغيير الحالة إلى...' : 'Change status to...'} />
@@ -339,7 +447,7 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                                                 <td className="px-4 py-2.5 text-end">
                                                     <Button asChild variant="outline" size="sm">
                                                         <Link href={`/students/${s.id}`}>
-                                                            {isAr ? 'ملف 360' : 'Student 360'}
+                                                            {isAr ? 'ملف الطالب' : 'Student Profile'}
                                                         </Link>
                                                     </Button>
                                                 </td>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+use App\Models\User;
 use App\Modules\Finance\Enums\PaymentAttemptStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,8 +33,11 @@ class PaymentAttempt extends Model
     protected $fillable = [
         'attempt_reference',
         'payment_transaction_id',
+        'payment_gateway_id',
         'attempt_number',
         'gateway_code',
+        'payment_channel',
+        'initiated_by_user_id',
         'provider_reference',
         'idempotency_key',
         'checkout_url',
@@ -60,5 +64,17 @@ class PaymentAttempt extends Model
     public function transaction(): BelongsTo
     {
         return $this->belongsTo(PaymentTransaction::class, 'payment_transaction_id');
+    }
+
+    /** @return BelongsTo<PaymentGateway, $this> */
+    public function gateway(): BelongsTo
+    {
+        return $this->belongsTo(PaymentGateway::class, 'payment_gateway_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function initiator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'initiated_by_user_id');
     }
 }

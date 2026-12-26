@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useLocale } from '@/lib/i18n';
 import type { OptionItem, Paginated, TeacherRequestItem } from '../types';
 import { formatFileSize, priorityBadgeClass, statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type RequestsTabProps = {
     requests: Paginated<TeacherRequestItem>;

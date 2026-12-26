@@ -26,8 +26,8 @@ type TransferRow = {
     review_note: string | null;
     created_at: string;
     student: { id: number; student_number: string; first_name: string | null; father_full_name: string | null; first_name_en: string | null; last_name_en: string | null } | null;
-    from_class: { id: number; name_en: string; name_ar: string } | null;
-    requested_class: { id: number; name_en: string; name_ar: string } | null;
+    from_school_class: { id: number; name_en: string; name_ar: string } | null;
+    requested_school_class: { id: number; name_en: string; name_ar: string } | null;
     requester: { id: number; name: string; email: string | null } | null;
     reviewer: { id: number; name: string } | null;
 };
@@ -145,7 +145,7 @@ export default function PortalTransferRequestsPage({ kpis, requests, filters, ca
                                     <TableRow key={row.id}>
                                         <TableCell className="font-medium">{studentLabel(row.student)}</TableCell>
                                         <TableCell className="text-sm">
-                                            {row.from_class ? localized(row.from_class) : '—'} → {row.requested_class ? localized(row.requested_class) : '—'}
+                                            {row.from_school_class ? localized(row.from_school_class) : '—'} → {row.requested_school_class ? localized(row.requested_school_class) : '—'}
                                         </TableCell>
                                         <TableCell className="max-w-xs truncate text-sm text-muted-foreground">{row.reason}</TableCell>
                                         <TableCell>

@@ -8,8 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Modules\Finance\Adapters\FakeSandboxGatewayAdapter;
 use App\Modules\Finance\Adapters\PaymentGatewayManager;
 use App\Modules\Finance\Models\CashDrawerSession;
+use App\Modules\Finance\Models\PaymentMethod;
 use App\Modules\Finance\Models\PaymentTransaction;
 use App\Modules\Finance\Models\Refund;
+use App\Modules\Finance\Services\FinanceBillingService;
+use App\Modules\Finance\Services\FinancialDocumentPdfService;
 use App\Modules\Finance\Services\PaymentLedgerService;
 use App\Modules\Finance\Support\FinanceBranchScope;
 use App\Modules\Finance\Support\FinanceCurrency;
@@ -17,6 +20,8 @@ use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class FinancePaymentController extends Controller
 {
@@ -24,6 +29,222 @@ final class FinancePaymentController extends Controller
         private readonly PaymentLedgerService $ledgerService,
         private readonly PaymentGatewayManager $gateways,
     ) {}
+
+    /**
+     * Streamlined 2-option School Cashier Desk collection:
+     * - cash_at_school (requires open CashDrawerSession, counts toward physical cash)
+     * - pos_visa_at_school (requires POS slip image upload, tracked separately from physical cash)
+     */
+    public function collectDeskPayment(
+        Request $request,
+        FinanceBillingService $billingService,
+        FinancialDocumentPdfService $pdfService,
+    ): RedirectResponse {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'channel' => ['required', 'in:cash_at_school,pos_visa_at_school'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'pos_receipt_photo' => ['required_if:channel,pos_visa_at_school', 'nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'pos_reference_number' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $studentId = (int) $validated['student_id'];
+        $branchId = isset($validated['branch_id']) && is_numeric($validated['branch_id'])
+            ? (int) $validated['branch_id']
+            : (int) (\App\Modules\Students\Models\StudentEnrollment::query()
+                ->where('student_id', $studentId)
+                ->latest('id')
+                ->value('branch_id')
+                ?? \App\Modules\SchoolSetup\Models\Branch::query()->orderByDesc('is_default')->value('id'));
+
+        FinanceBranchScope::assertBranchAccess($user, $branchId);
+
+        $channel = (string) $validated['channel'];
+        $drawerSessionId = null;
+        $posReceiptPath = null;
+
+        if ($channel === 'cash_at_school') {
+            $openDrawer = CashDrawerSession::query()
+                ->where('branch_id', $branchId)
+                ->where('status', 'open')
+                ->latest('id')
+                ->first();
+
+            if ($openDrawer === null) {
+                return back()->withErrors([
+                    'channel' => __('Please open a Cash Drawer shift before collecting Cash at School.'),
+                ]);
+            }
+            $drawerSessionId = $openDrawer->id;
+        } else {
+            $file = $request->file('pos_receipt_photo');
+            if ($file === null) {
+                return back()->withErrors([
+                    'pos_receipt_photo' => __('A photo of the POS machine slip is required for POS Visa payments.'),
+                ]);
+            }
+            $posReceiptPath = $file->store('finance/pos-slips', 'local');
+        }
+
+        $method = PaymentMethod::query()->firstOrCreate(
+            ['code' => $channel],
+            [
+                'name_en' => $channel === 'cash_at_school' ? 'Cash at School' : 'POS Visa at School',
+                'name_ar' => $channel === 'cash_at_school' ? 'نقدي (كاش) بالمدرسة' : 'فيزا ماكينة POS بالمدرسة',
+                'channel_type' => $channel === 'cash_at_school' ? 'cash' : 'pos_card',
+                'gateway_driver' => $channel,
+                'requires_verification' => false,
+                'requires_cash_drawer' => $channel === 'cash_at_school',
+                'is_active' => true,
+            ],
+        );
+
+        $account = $billingService->getOrCreateAccount($studentId, $branchId);
+
+        $transaction = $this->ledgerService->recordManualPayment([
+            'branch_id' => $branchId,
+            'student_financial_account_id' => $account->id,
+            'payment_method_id' => $method->id,
+            'cash_drawer_session_id' => $drawerSessionId,
+            'payment_channel' => $channel,
+            'pos_receipt_path' => $posReceiptPath,
+            'pos_reference_number' => $validated['pos_reference_number'] ?? null,
+            'amount' => MoneyMath::normalize((string) $validated['amount']),
+            'currency_code' => $account->currency_code ?: FinanceCurrency::defaultCode(),
+        ], $user->id);
+
+        $this->ledgerService->autoAllocateAndCheckUnlock($transaction, $user->id);
+        $pdfService->issueReceipt($transaction->fresh() ?? $transaction, $user->id);
+
+        return back()
+            ->with('success', __('Payment recorded successfully.'))
+            ->with('last_receipt_url', "/finance/payments/{$transaction->id}/receipt.pdf")
+            ->with('last_payment_reference', $transaction->reference);
+    }
+
+    /**
+     * Guardrail #4: Serves archived POS machine slip inline from private storage.
+     */
+    public function showPosSlip(Request $request, PaymentTransaction $transaction): StreamedResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
+
+        if (empty($transaction->pos_receipt_path) || ! Storage::disk('local')->exists($transaction->pos_receipt_path)) {
+            abort(404, __('POS slip image not found.'));
+        }
+
+        $mime = Storage::disk('local')->mimeType($transaction->pos_receipt_path) ?: 'image/jpeg';
+        $filename = basename($transaction->pos_receipt_path);
+
+        return Storage::disk('local')->response($transaction->pos_receipt_path, $filename, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
+    public function dailyClosingReport(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $date = is_string($request->query('date')) && $request->query('date') !== ''
+            ? (string) $request->query('date')
+            : now()->toDateString();
+        $branchId = is_numeric($request->query('branch_id')) ? (int) $request->query('branch_id') : null;
+        $branchIds = FinanceBranchScope::resolveFilterBranchIds($user, $branchId);
+
+        return response()->json(self::buildDailyClosingSummary($date, $branchIds, $user->name));
+    }
+
+    public function dailyClosingPdf(Request $request, \App\Support\Pdf\ChromiumPdfService $pdfService): \Illuminate\Http\Response
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $date = is_string($request->query('date')) && $request->query('date') !== ''
+            ? (string) $request->query('date')
+            : now()->toDateString();
+        $branchId = is_numeric($request->query('branch_id')) ? (int) $request->query('branch_id') : null;
+        $branchIds = FinanceBranchScope::resolveFilterBranchIds($user, $branchId);
+
+        $summary = self::buildDailyClosingSummary($date, $branchIds, $user->name);
+        $locale = app()->getLocale();
+        $title = $locale === 'ar' ? 'تقرير الإغلاق اليومي للخزنة والتحصيل' : 'Daily Cashier Closing Report';
+
+        $pdfBytes = $pdfService->renderView('pdf.finance.daily-closing', [
+            'locale' => $locale,
+            'dir' => $locale === 'ar' ? 'rtl' : 'ltr',
+            'title' => $title,
+            'summary' => $summary,
+        ]);
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="daily-closing-'.$date.'.pdf"',
+        ]);
+    }
+
+    /**
+     * @param  list<int>|null  $branchIds
+     * @return array<string, mixed>
+     */
+    public static function buildDailyClosingSummary(string $date, ?array $branchIds, string $preparedBy = 'System'): array
+    {
+        $query = PaymentTransaction::query()
+            ->where('status', \App\Modules\Finance\Enums\PaymentStatus::Succeeded->value)
+            ->whereDate('confirmed_at', $date);
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+
+        $rows = $query->get(['amount', 'payment_channel', 'gateway_code', 'currency_code']);
+
+        $cashTotal = '0.00';
+        $cashCount = 0;
+        $posTotal = '0.00';
+        $posCount = 0;
+        $onlineTotal = '0.00';
+        $onlineCount = 0;
+
+        foreach ($rows as $row) {
+            $channel = (string) ($row->payment_channel ?: $row->gateway_code);
+            if (in_array($channel, ['cash_at_school', 'manual_cash', 'cash'], true)) {
+                $cashTotal = MoneyMath::add($cashTotal, (string) $row->amount);
+                $cashCount++;
+            } elseif ($channel === 'pos_visa_at_school') {
+                $posTotal = MoneyMath::add($posTotal, (string) $row->amount);
+                $posCount++;
+            } else {
+                $onlineTotal = MoneyMath::add($onlineTotal, (string) $row->amount);
+                $onlineCount++;
+            }
+        }
+
+        $grandTotal = MoneyMath::add(MoneyMath::add($cashTotal, $posTotal), $onlineTotal);
+
+        return [
+            'date' => $date,
+            'prepared_by' => $preparedBy,
+            'currency_code' => FinanceCurrency::defaultCode(),
+            'cash' => ['total' => $cashTotal, 'count' => $cashCount],
+            'pos_visa' => ['total' => $posTotal, 'count' => $posCount],
+            'online' => ['total' => $onlineTotal, 'count' => $onlineCount],
+            'grand_total' => $grandTotal,
+            'total_count' => $cashCount + $posCount + $onlineCount,
+        ];
+    }
 
     public function recordManual(Request $request): RedirectResponse
     {

@@ -10,23 +10,20 @@ import {
     ClipboardCheck,
     ClipboardList,
     Clock,
-    CreditCard,
     DoorOpen,
-    FileSpreadsheet,
     FileText,
     FolderOpen,
-    FolderTree,
     GitBranch,
     Globe,
     GraduationCap,
     HelpCircle,
-    History,
     Home,
     IdCard,
     Inbox,
     Layers,
     LayoutGrid,
     ListChecks,
+    Megaphone,
     MessageSquare,
     PackageSearch,
     Palette,
@@ -37,7 +34,6 @@ import {
     ShieldCheck,
     Sliders,
     Sparkles,
-    Tag,
     TrendingUp,
     User,
     UserCheck,
@@ -48,14 +44,10 @@ import type { TranslationKey } from '@/i18n/en';
 
 export type NavigationGroupId =
     | 'overview'
-    | 'administration'
-    | 'staff'
-    | 'student_affairs'
-    | 'academic'
-    | 'operations'
+    | 'daily_operations'
+    | 'academics_exams'
     | 'finance'
-    | 'reports'
-    | 'settings';
+    | 'administration_setup';
 
 export type NavigationItemConfig = {
     id: string;
@@ -68,7 +60,6 @@ export type NavigationItemConfig = {
     anyPermissions?: string[];
     moduleKey?: string;
     resolveHref?: (permissions: string[]) => string;
-    children?: NavigationItemConfig[];
     disabled?: boolean;
 };
 
@@ -89,21 +80,18 @@ const GROUP_ORDER: Array<{
     collapsible: boolean;
 }> = [
     { id: 'overview', labelKey: 'navigation.groups.overview', icon: LayoutGrid, order: 1, collapsible: false },
-    { id: 'administration', labelKey: 'navigation.groups.administration', icon: ShieldCheck, order: 2, collapsible: true },
-    { id: 'staff', labelKey: 'navigation.groups.staff', icon: Users, order: 3, collapsible: true },
-    { id: 'student_affairs', labelKey: 'navigation.groups.student_affairs', icon: ClipboardList, order: 4, collapsible: true },
-    { id: 'academic', labelKey: 'navigation.groups.academic', icon: Layers, order: 5, collapsible: true },
-    { id: 'operations', labelKey: 'navigation.groups.operations', icon: Building2, order: 6, collapsible: true },
-    { id: 'finance', labelKey: 'navigation.groups.finance', icon: Scale, order: 7, collapsible: true },
-    { id: 'reports', labelKey: 'navigation.groups.reports', icon: FileSpreadsheet, order: 8, collapsible: true },
-    { id: 'settings', labelKey: 'navigation.groups.settings', icon: Settings, order: 9, collapsible: true },
+    { id: 'daily_operations', labelKey: 'navigation.groups.daily_operations', icon: ClipboardList, order: 2, collapsible: true },
+    { id: 'academics_exams', labelKey: 'navigation.groups.academics_exams', icon: GraduationCap, order: 3, collapsible: true },
+    { id: 'finance', labelKey: 'navigation.groups.finance', icon: Scale, order: 4, collapsible: true },
+    { id: 'administration_setup', labelKey: 'navigation.groups.administration_setup', icon: Settings, order: 5, collapsible: true },
 ];
 
 /**
- * Centralized navigation registry organized into clean, collapsible domain categories.
+ * Single authoritative navigation registry for Administration (5 clean sections)
+ * and dedicated Student, Parent, and Teacher portals.
  */
 export const navigationItems: NavigationItemConfig[] = [
-    // Overview (pinned top-level items)
+    // 1. Overview
     {
         id: 'dashboard',
         labelKey: 'navigation.dashboard',
@@ -113,199 +101,96 @@ export const navigationItems: NavigationItemConfig[] = [
         order: 1,
     },
     {
-        id: 'teacher-portal',
-        labelKey: 'navigation.teacher_portal',
-        href: '/teacher',
-        icon: GraduationCap,
+        id: 'admin-announcements',
+        labelKey: 'navigation.announcements',
+        href: '/admin/announcements',
+        icon: Megaphone,
         group: 'overview',
         order: 2,
-        permission: 'teacher_portal.access',
-    },
-    {
-        id: 'portal-student',
-        labelKey: 'navigation.student_portal',
-        href: '/portal/student',
-        icon: GraduationCap,
-        group: 'overview',
-        order: 2,
-        permission: 'portal.student.access',
-    },
-    {
-        id: 'portal-parent',
-        labelKey: 'navigation.parent_portal',
-        href: '/portal/parent',
-        icon: Users,
-        group: 'overview',
-        order: 3,
-        permission: 'portal.parent.access',
-    },
-    {
-        id: 'guardian-summons',
-        labelKey: 'navigation.guardian_summons',
-        href: '/guardian/summons',
-        icon: Calendar,
-        group: 'overview',
-        order: 2,
-        permission: 'guardian_summons.access',
-    },
-    {
-        id: 'guardian-attendance',
-        labelKey: 'navigation.guardian_attendance',
-        href: '/guardian/attendance',
-        icon: CalendarClock,
-        group: 'overview',
-        order: 3,
-        permission: 'guardian_attendance.access',
-    },
-    {
-        id: 'guardian-learning',
-        labelKey: 'navigation.guardian_learning',
-        href: '/guardian/learning',
-        icon: BookOpen,
-        group: 'overview',
-        order: 4,
-        permission: 'guardian_learning.access',
-    },
-    {
-        id: 'student-learning',
-        labelKey: 'navigation.student_learning',
-        href: '/student/learning',
-        icon: GraduationCap,
-        group: 'overview',
-        order: 5,
-        permission: 'learning_student.access',
+        anyPermissions: ['core.dashboard.view', 'users.view'],
     },
 
-    // Administration
+    // 2. Daily Operations (Attendance, Student Affairs, Timetable)
     {
-        id: 'admin-users',
-        labelKey: 'navigation.users',
-        href: '/admin/users',
-        icon: Users,
-        group: 'administration',
-        order: 1,
-        permission: 'users.view',
-    },
-    {
-        id: 'admin-roles',
-        labelKey: 'navigation.roles',
-        href: '/admin/roles',
-        icon: ShieldCheck,
-        group: 'administration',
-        order: 2,
-        permission: 'roles.view',
-    },
-
-    // Staff & Teachers
-    {
-        id: 'staff-dashboard',
-        labelKey: 'navigation.staff_dashboard',
-        href: '/staff/dashboard',
-        icon: LayoutGrid,
-        group: 'staff',
-        order: 1,
-        permission: 'staff.view',
-    },
-    {
-        id: 'staff-directory',
-        labelKey: 'navigation.staff_directory',
-        href: '/staff',
-        icon: Users,
-        group: 'staff',
-        order: 2,
-        permission: 'staff.view',
-    },
-    {
-        id: 'teachers-directory',
-        labelKey: 'navigation.teachers_directory',
-        href: '/staff/teachers',
-        icon: GraduationCap,
-        group: 'staff',
-        order: 3,
-        permission: 'staff.view',
-    },
-    {
-        id: 'staff-self-service',
-        labelKey: 'navigation.staff_self_service',
-        href: '/staff/self-service',
+        id: 'attendance-hub',
+        labelKey: 'navigation.attendance_hub',
+        href: '/attendance',
         icon: UserCheck,
-        group: 'staff',
-        order: 4,
-        permission: 'staff_self_service.access',
+        group: 'daily_operations',
+        order: 1,
+        permission: 'attendance.view',
     },
-
-    // Student Affairs (consolidated with Admissions Applications, Student Directory & Class Timetable)
     {
         id: 'sa-dashboard',
         labelKey: 'navigation.sa_dashboard',
         href: '/student-affairs/dashboard',
         icon: LayoutGrid,
-        group: 'student_affairs',
-        order: 1,
-        permission: 'student_affairs.view',
-    },
-    {
-        id: 'sa-incidents',
-        labelKey: 'navigation.sa_incidents',
-        href: '/student-affairs/behavior-hub',
-        icon: ShieldCheck,
-        group: 'student_affairs',
+        group: 'daily_operations',
         order: 2,
-        permission: 'behavioral_incidents.view',
-    },
-    {
-        id: 'sa-transfer-requests',
-        labelKey: 'navigation.sa_transfer_requests',
-        href: '/student-affairs/transfer-requests',
-        icon: ClipboardList,
-        group: 'student_affairs',
-        order: 3,
         permission: 'student_affairs.view',
-    },
-    {
-        id: 'sa-lost-and-found',
-        labelKey: 'navigation.sa_lost_and_found',
-        href: '/student-affairs/lost-and-found',
-        icon: Layers,
-        group: 'student_affairs',
-        order: 4,
-        permission: 'student_affairs.view',
-    },
-    {
-        id: 'students-applications',
-        labelKey: 'navigation.admission_applications',
-        href: '/students/applications',
-        icon: ListChecks,
-        group: 'student_affairs',
-        order: 3,
-        permission: 'admission_applications.view',
     },
     {
         id: 'students-directory',
         labelKey: 'navigation.students_directory',
         href: '/students',
         icon: GraduationCap,
-        group: 'student_affairs',
-        order: 4,
+        group: 'daily_operations',
+        order: 3,
         permission: 'students.view',
     },
     {
-        id: 'timetable-student',
-        labelKey: 'navigation.class_timetable',
-        href: '/timetable/student',
-        icon: Calendar,
-        group: 'student_affairs',
+        id: 'students-applications',
+        labelKey: 'navigation.admission_applications',
+        href: '/students/applications',
+        icon: ListChecks,
+        group: 'daily_operations',
+        order: 4,
+        permission: 'admission_applications.view',
+    },
+    {
+        id: 'sa-incidents',
+        labelKey: 'navigation.sa_incidents',
+        href: '/student-affairs/behavior-hub',
+        icon: ShieldCheck,
+        group: 'daily_operations',
         order: 5,
-        permission: 'timetable.view',
+        permission: 'behavioral_incidents.view',
+    },
+    {
+        id: 'sa-transfer-requests',
+        labelKey: 'navigation.sa_transfer_requests',
+        href: '/student-affairs/transfer-requests',
+        icon: ArrowLeftRight,
+        group: 'daily_operations',
+        order: 6,
+        permission: 'student_affairs.view',
+    },
+    {
+        id: 'sa-lost-and-found',
+        labelKey: 'navigation.sa_lost_and_found',
+        href: '/student-affairs/lost-and-found',
+        icon: PackageSearch,
+        group: 'daily_operations',
+        order: 7,
+        permission: 'student_affairs.view',
+    },
+    {
+        id: 'timetable-management',
+        labelKey: 'navigation.timetable_management',
+        href: '/timetable',
+        icon: CalendarClock,
+        group: 'daily_operations',
+        order: 8,
+        permission: 'timetables.view',
     },
 
-    // Academic Structure (clean 5-item sidebar; Years/Stages/Grades/Branches/Categories/Offerings/Curricula/Plans live in parent pages)
+    // 3. Academics & Exams (Classes/Subjects, Examinations, Results, Learning)
     {
         id: 'academic-dashboard',
         labelKey: 'navigation.academic_structure',
         href: '/academic',
         icon: Layers,
-        group: 'academic',
+        group: 'academics_exams',
         order: 1,
         permission: 'educational_stages.view',
     },
@@ -314,7 +199,7 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.academic_departments',
         href: '/academic/departments',
         icon: Sliders,
-        group: 'academic',
+        group: 'academics_exams',
         order: 2,
         permission: 'academic_departments.view',
     },
@@ -323,7 +208,7 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.subjects',
         href: '/academic/subjects',
         icon: BookOpen,
-        group: 'academic',
+        group: 'academics_exams',
         order: 3,
         permission: 'subjects.view',
     },
@@ -332,34 +217,34 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.classes_and_rooms',
         href: '/academic/classes',
         icon: DoorOpen,
-        group: 'academic',
+        group: 'academics_exams',
         order: 4,
         permission: 'academic_classes.view',
-    },
-    {
-        id: 'timetable-management',
-        labelKey: 'navigation.timetable_management',
-        href: '/timetable',
-        icon: CalendarClock,
-        group: 'academic',
-        order: 5,
-        permission: 'timetables.view',
     },
     {
         id: 'learning-hub',
         labelKey: 'navigation.learning_hub',
         href: '/learning',
         icon: BookOpen,
-        group: 'academic',
-        order: 6,
+        group: 'academics_exams',
+        order: 5,
         permission: 'learning_spaces.view',
+    },
+    {
+        id: 'examinations-timetable',
+        labelKey: 'navigation.exam_timetable',
+        href: '/examinations/timetable',
+        icon: Calendar,
+        group: 'academics_exams',
+        order: 6,
+        permission: 'examinations.view',
     },
     {
         id: 'examinations-hub',
         labelKey: 'navigation.examinations_hub',
         href: '/examinations',
         icon: ClipboardCheck,
-        group: 'academic',
+        group: 'academics_exams',
         order: 7,
         anyPermissions: ['examinations.view', 'examinations.invigilate', 'examinations.online.take'],
         resolveHref: (perms) => {
@@ -377,80 +262,85 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.results_hub',
         href: '/results',
         icon: Award,
-        group: 'academic',
-        order: 8,
+        group: 'academics_exams',
+        order: 7,
         permission: 'results.view',
     },
 
-    // Operations — single unified Attendance & Floor Supervision entry
-    {
-        id: 'attendance-hub',
-        labelKey: 'navigation.attendance_hub',
-        href: '/attendance',
-        icon: UserCheck,
-        group: 'operations',
-        order: 1,
-        permission: 'attendance.view',
-    },
-
-    // Finance — single unified Finance Hub entry
+    // 4. Finance (Billing, Installments, Payments, Cash Drawer)
     {
         id: 'finance-hub',
         labelKey: 'navigation.finance_hub',
         href: '/finance',
-        icon: Scale,
+        icon: Wallet,
         group: 'finance',
         order: 1,
         permission: 'finance.view',
         moduleKey: 'finance',
     },
 
-    // Teacher Personal Timetable
+    // 5. Administration & Setup (Staff & Teachers, Users, Roles, School Setup)
     {
-        id: 'timetable-my',
-        labelKey: 'navigation.my_timetable',
-        href: '/timetable/my',
-        icon: Calendar,
-        group: 'staff',
-        order: 9,
-        permission: 'timetable.view',
-    },
-
-    // School Setup & Settings
-    {
-        id: 'school-wizard',
-        labelKey: 'navigation.setup_wizard',
-        href: '/school-setup/wizard',
-        icon: Sparkles,
-        group: 'settings',
+        id: 'teachers-directory',
+        labelKey: 'navigation.teachers_directory',
+        href: '/staff/teachers',
+        icon: GraduationCap,
+        group: 'administration_setup',
         order: 1,
-        permission: 'school_setup.wizard',
+        permission: 'staff.view',
+    },
+    {
+        id: 'staff-directory',
+        labelKey: 'navigation.staff_directory',
+        href: '/staff',
+        icon: Users,
+        group: 'administration_setup',
+        order: 2,
+        permission: 'staff.view',
+    },
+    {
+        id: 'admin-users',
+        labelKey: 'navigation.users',
+        href: '/admin/users',
+        icon: Users,
+        group: 'administration_setup',
+        order: 3,
+        permission: 'users.view',
+    },
+    {
+        id: 'admin-roles',
+        labelKey: 'navigation.roles',
+        href: '/admin/roles',
+        icon: ShieldCheck,
+        group: 'administration_setup',
+        order: 4,
+        permission: 'roles.view',
+    },
+    {
+        id: 'admin-role-access-review',
+        labelKey: 'navigation.role_access_review',
+        href: '/admin/roles/access-review',
+        icon: ShieldCheck,
+        group: 'administration_setup',
+        order: 5,
+        permission: 'roles.view',
     },
     {
         id: 'school-profile',
         labelKey: 'navigation.school_profile',
         href: '/school-setup/profile',
         icon: Building2,
-        group: 'settings',
-        order: 2,
+        group: 'administration_setup',
+        order: 6,
         permission: 'school_profile.view',
-    },
-    {
-        id: 'school-branding',
-        labelKey: 'navigation.school_branding',
-        href: '/school-setup/branding',
-        icon: Palette,
-        group: 'settings',
-        order: 3,
-        permission: 'school_branding.view',
     },
     {
         id: 'school-branches',
         labelKey: 'navigation.branches',
         href: '/school-setup/branches',
         icon: GitBranch,
-        group: 'settings',
-        order: 4,
+        group: 'administration_setup',
+        order: 7,
         permission: 'branches.view',
     },
     {
@@ -458,26 +348,17 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.departments',
         href: '/school-setup/departments',
         icon: Sliders,
-        group: 'settings',
-        order: 5,
+        group: 'administration_setup',
+        order: 8,
         permission: 'departments.view',
-    },
-    {
-        id: 'school-localization',
-        labelKey: 'navigation.localization',
-        href: '/school-setup/localization',
-        icon: Globe,
-        group: 'settings',
-        order: 6,
-        permission: 'school.settings.view',
     },
     {
         id: 'school-calendar',
         labelKey: 'navigation.school_calendar',
         href: '/school-setup/calendar',
         icon: Calendar,
-        group: 'settings',
-        order: 7,
+        group: 'administration_setup',
+        order: 9,
         permission: 'school_calendar.view',
     },
     {
@@ -485,8 +366,26 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.school_schedule',
         href: '/school-setup/schedule',
         icon: Clock,
-        group: 'settings',
-        order: 8,
+        group: 'administration_setup',
+        order: 10,
+        permission: 'school.settings.view',
+    },
+    {
+        id: 'school-branding',
+        labelKey: 'navigation.school_branding',
+        href: '/school-setup/branding',
+        icon: Palette,
+        group: 'administration_setup',
+        order: 11,
+        permission: 'school_branding.view',
+    },
+    {
+        id: 'school-localization',
+        labelKey: 'navigation.localization',
+        href: '/school-setup/localization',
+        icon: Globe,
+        group: 'administration_setup',
+        order: 12,
         permission: 'school.settings.view',
     },
     {
@@ -494,8 +393,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.grading_policies',
         href: '/school-setup/grading',
         icon: Scale,
-        group: 'settings',
-        order: 9,
+        group: 'administration_setup',
+        order: 13,
         permission: 'grading_policies.view',
     },
     {
@@ -503,8 +402,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.attendance_policies',
         href: '/school-setup/attendance',
         icon: UserCheck,
-        group: 'settings',
-        order: 10,
+        group: 'administration_setup',
+        order: 14,
         permission: 'attendance_policies.view',
     },
     {
@@ -512,9 +411,18 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.system_modules',
         href: '/school-setup/modules',
         icon: Puzzle,
-        group: 'settings',
-        order: 11,
+        group: 'administration_setup',
+        order: 15,
         permission: 'modules.view',
+    },
+    {
+        id: 'school-wizard',
+        labelKey: 'navigation.setup_wizard',
+        href: '/school-setup/wizard',
+        icon: Sparkles,
+        group: 'administration_setup',
+        order: 16,
+        permission: 'school_setup.wizard',
     },
 ];
 
@@ -526,12 +434,13 @@ const STUDENT_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
     { id: 'student-timetable', labelKey: 'navigation.student_timetable', href: '/portal/student/timetable', icon: CalendarClock, group: 'overview', order: 5 },
     { id: 'student-attendance', labelKey: 'navigation.student_attendance', href: '/portal/student/attendance', icon: UserCheck, group: 'overview', order: 6 },
     { id: 'student-exam-card', labelKey: 'navigation.student_exam_card', href: '/portal/student/exam-card', icon: IdCard, group: 'overview', order: 7 },
-    { id: 'student-results', labelKey: 'navigation.student_results', href: '/portal/student/results', icon: Award, group: 'overview', order: 8 },
+    { id: 'student-exam-timetable', labelKey: 'navigation.exam_timetable', href: '/portal/student/exam-timetable', icon: Calendar, group: 'overview', order: 8 },
+    { id: 'student-results', labelKey: 'navigation.student_results', href: '/portal/student/results', icon: Award, group: 'overview', order: 9 },
     { id: 'student-teachers', labelKey: 'navigation.student_teachers', href: '/portal/student/teachers', icon: GraduationCap, group: 'overview', order: 9 },
     { id: 'student-transfers', labelKey: 'navigation.student_transfers', href: '/portal/student/transfers', icon: ArrowLeftRight, group: 'overview', order: 10 },
     { id: 'student-lost-and-found', labelKey: 'navigation.student_lost_and_found', href: '/portal/student/lost-and-found', icon: PackageSearch, group: 'overview', order: 11 },
     { id: 'student-notifications', labelKey: 'navigation.student_notifications', href: '/portal/student/notifications', icon: Bell, group: 'overview', order: 12 },
-    { id: 'student-profile', labelKey: 'navigation.student_profile', href: '/portal/student/profile', icon: User, group: 'overview', order: 13 },
+    { id: 'student-profile', labelKey: 'navigation.student_profile', href: '/settings/profile', icon: User, group: 'overview', order: 13 },
 ];
 
 const TEACHER_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
@@ -548,11 +457,12 @@ const TEACHER_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
     { id: 'teacher-question-bank', labelKey: 'navigation.teacher_question_bank', href: '/teacher/question-bank', icon: HelpCircle, group: 'overview', order: 11, permission: 'teacher_portal.access' },
     { id: 'teacher-quizzes', labelKey: 'navigation.teacher_quizzes', href: '/teacher/quizzes', icon: ListChecks, group: 'overview', order: 12, permission: 'teacher_portal.access' },
     { id: 'teacher-examinations', labelKey: 'navigation.teacher_examinations', href: '/teacher/examinations', icon: ClipboardCheck, group: 'overview', order: 13, permission: 'teacher_portal.access' },
+    { id: 'teacher-exam-timetable', labelKey: 'navigation.exam_timetable', href: '/teacher/exam-timetable', icon: Calendar, group: 'overview', order: 14, permission: 'teacher_portal.access' },
     { id: 'teacher-gradebook', labelKey: 'navigation.teacher_gradebook', href: '/teacher/gradebook', icon: Award, group: 'overview', order: 14, permission: 'teacher_portal.access' },
     { id: 'teacher-progress', labelKey: 'navigation.teacher_progress', href: '/teacher/progress', icon: TrendingUp, group: 'overview', order: 15, permission: 'teacher_portal.access' },
     { id: 'teacher-notes', labelKey: 'navigation.teacher_notes', href: '/teacher/notes', icon: MessageSquare, group: 'overview', order: 16, permission: 'teacher_portal.access' },
     { id: 'teacher-requests', labelKey: 'navigation.teacher_requests', href: '/teacher/requests', icon: Inbox, group: 'overview', order: 17, permission: 'teacher_portal.access' },
-    { id: 'teacher-profile', labelKey: 'navigation.teacher_profile', href: '/teacher/profile', icon: User, group: 'overview', order: 18, permission: 'teacher_portal.access' },
+    { id: 'teacher-profile', labelKey: 'navigation.teacher_profile', href: '/settings/profile', icon: User, group: 'overview', order: 18, permission: 'teacher_portal.access' },
 ];
 
 const PARENT_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
@@ -571,11 +481,12 @@ const PARENT_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
     { id: 'parent-summons', labelKey: 'navigation.parent_summons', href: '/portal/parent/summons', icon: Calendar, group: 'overview', order: 13 },
     { id: 'parent-lost-and-found', labelKey: 'navigation.parent_lost_and_found', href: '/portal/parent/lost-and-found', icon: PackageSearch, group: 'overview', order: 14 },
     { id: 'parent-notifications', labelKey: 'navigation.parent_notifications', href: '/portal/parent/notifications', icon: Bell, group: 'overview', order: 15 },
-    { id: 'parent-profile', labelKey: 'navigation.parent_profile', href: '/portal/parent/profile', icon: User, group: 'overview', order: 16 },
+    { id: 'parent-profile', labelKey: 'navigation.parent_profile', href: '/settings/profile', icon: User, group: 'overview', order: 16 },
 ];
 
 export type NavigationVisibilityOptions = {
     isSchoolAdministrator?: boolean;
+    roleType?: 'student' | 'parent' | 'teacher' | 'administrator' | 'staff';
     enabledModules?: string[] | null;
 };
 
@@ -584,13 +495,21 @@ export function getVisibleNavigationGroups(
     options: NavigationVisibilityOptions = {},
 ): NavigationGroupConfig[] {
     const isAdmin = Boolean(options.isSchoolAdministrator);
-    const isStudentOnly = !isAdmin && permissions.includes('portal.student.access') && !permissions.includes('portal.parent.access');
-    const isParentOnly = !isAdmin && permissions.includes('portal.parent.access') && !permissions.includes('portal.student.access');
+    const roleType = options.roleType;
+    const isStudentOnly =
+        !isAdmin &&
+        (roleType === 'student' ||
+            (permissions.includes('portal.student.access') && !permissions.includes('portal.parent.access')));
+    const isParentOnly =
+        !isAdmin &&
+        (roleType === 'parent' ||
+            (permissions.includes('portal.parent.access') && !permissions.includes('portal.student.access')));
     const isTeacherOnly =
         !isAdmin &&
-        permissions.includes('teacher_portal.access') &&
-        !permissions.includes('portal.student.access') &&
-        !permissions.includes('portal.parent.access');
+        (roleType === 'teacher' ||
+            (permissions.includes('teacher_portal.access') &&
+                !permissions.includes('portal.student.access') &&
+                !permissions.includes('portal.parent.access')));
     const enabledModules = options.enabledModules;
 
     const canSeeItem = (item: NavigationItemConfig): boolean => {

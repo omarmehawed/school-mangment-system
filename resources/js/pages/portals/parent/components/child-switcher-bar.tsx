@@ -12,9 +12,17 @@ type ChildSwitcherBarProps = {
     childrenList: ChildSwitcherItem[];
     selectedChild: ChildSwitcherItem | null;
     extraParams?: Record<string, string | number | undefined>;
+    allowAll?: boolean;
+    isAllSelected?: boolean;
 };
 
-export function ChildSwitcherBar({ childrenList, selectedChild, extraParams }: ChildSwitcherBarProps) {
+export function ChildSwitcherBar({
+    childrenList,
+    selectedChild,
+    extraParams,
+    allowAll = false,
+    isAllSelected = false,
+}: ChildSwitcherBarProps) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
     const page = usePage();
@@ -44,7 +52,7 @@ export function ChildSwitcherBar({ childrenList, selectedChild, extraParams }: C
     const handleChildChange = (nextChildId: string) => {
         const pathname = page.url.split('?')[0] || '/portal/parent';
         const query: Record<string, string | number> = {
-            child_id: Number(nextChildId),
+            child_id: nextChildId === 'all' ? 'all' : Number(nextChildId),
         };
         if (extraParams) {
             for (const [k, v] of Object.entries(extraParams)) {
@@ -100,11 +108,16 @@ export function ChildSwitcherBar({ childrenList, selectedChild, extraParams }: C
                         <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">
                             {t('portal.parent.switch_child')}
                         </span>
-                        <Select value={String(activeChild.id)} onValueChange={handleChildChange}>
+                        <Select value={isAllSelected ? 'all' : String(activeChild.id)} onValueChange={handleChildChange}>
                             <SelectTrigger className="bg-background">
                                 <SelectValue placeholder={t('portal.parent.select_child_placeholder')} />
                             </SelectTrigger>
                             <SelectContent>
+                                {allowAll && (
+                                    <SelectItem value="all">
+                                        {isAr ? 'جميع الأبناء' : 'All Children'}
+                                    </SelectItem>
+                                )}
                                 {childrenList.map((child) => {
                                     const name = pickLocale(isAr, child.full_name_en, child.full_name_ar);
                                     const grade = pickLocale(isAr, child.grade_level_en, child.grade_level_ar);

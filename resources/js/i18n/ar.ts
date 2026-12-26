@@ -14,6 +14,7 @@ export const ar: Record<TranslationKey, string> = {
     'navigation.groups.reports': 'التقارير',
     'navigation.groups.settings': 'إعداد المدرسة والنظام',
     'navigation.dashboard': 'لوحة التحكم',
+    'navigation.announcements': 'الإعلانات والتنبيهات',
     'navigation.users': 'المستخدمون',
     'navigation.roles': 'الأدوار والصلاحيات',
     'navigation.settings': 'إعدادات الحساب',
@@ -3490,4 +3491,9 @@ export const ar: Record<TranslationKey, string> = {
     'navigation.teachers_directory': 'إدارة المعلمين',
     'navigation.sa_transfer_requests': 'طلبات نقل الفصول',
     'navigation.sa_lost_and_found': 'إدارة المفقودات',
+    'navigation.groups.daily_operations': 'العمليات اليومية',
+    'navigation.groups.academics_exams': 'الأكاديميات والامتحانات',
+    'navigation.groups.administration_setup': 'الإدارة والإعدادات',
+    'navigation.role_access_review': 'مراجعة الصلاحيات',
+    'navigation.exam_timetable': 'جدول الامتحانات',
 };

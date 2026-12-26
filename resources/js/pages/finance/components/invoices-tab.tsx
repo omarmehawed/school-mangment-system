@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Ban, FileText, Percent, Plus } from 'lucide-react';
+import { Ban, FileText, Percent, Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
@@ -25,6 +25,8 @@ import type {
     Paginated,
 } from '../types';
 import { studentDisplayName } from '../types';
+import { AssignFeesDialog } from './assign-fees-dialog';
+import { StudentPicker } from './student-picker';
 
 type Props = {
     charges: Paginated<ChargeRow>;
@@ -37,9 +39,11 @@ const SELECT_CLASS =
     'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
 export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Props) {
-    const { t, locale } = useLocale();
+    const { t, locale, localization } = useLocale();
     const isAr = locale === 'ar';
+    const defaultCurrency = lookups.default_currency ?? localization?.currency_code ?? 'EGP';
 
+    const [assignOpen, setAssignOpen] = useState(false);
     const [chargeOpen, setChargeOpen] = useState(false);
     const [invoiceOpen, setInvoiceOpen] = useState(false);
     const [planOpen, setPlanOpen] = useState(false);
@@ -54,7 +58,7 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
         billable_item_id: String(lookups.billable_items[0]?.id ?? ''),
         quantity: '1',
         unit_amount: '',
-        currency_code: 'USD',
+        currency_code: defaultCurrency,
         due_date: '',
     });
 
@@ -68,8 +72,10 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
     });
 
     const planForm = useForm({
-        student_financial_account_id: '',
-        academic_year_id: String(lookups.academic_years[0]?.id ?? ''),
+        student_id: '',
+        academic_year_id: String(
+            lookups.academic_years.find((y) => y.is_current)?.id ?? lookups.academic_years[0]?.id ?? '',
+        ),
         name_en: '',
         name_ar: '',
         total_planned_amount: '',
@@ -77,6 +83,14 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
         first_due_date: new Date().toISOString().slice(0, 10),
         interval_days: '30',
     });
+
+    const handlePlanStudentChange = (studentId: string) => {
+        planForm.setData('student_id', studentId);
+        const stu = lookups.students.find((s) => String(s.id) === studentId);
+        if (stu?.outstanding_balance && Number.parseFloat(stu.outstanding_balance) > 0) {
+            planForm.setData('total_planned_amount', stu.outstanding_balance);
+        }
+    };
 
     const applyDiscountForm = useForm({
         discount_id: String(lookups.discounts[0]?.id ?? ''),
@@ -93,20 +107,46 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => setChargeOpen(true)}>
-                    <Plus className="me-1.5 size-4" />
-                    {t('finance.billing.create_charge')}
-                </Button>
-                <Button size="sm" onClick={() => setInvoiceOpen(true)}>
-                    <Plus className="me-1.5 size-4" />
-                    {t('finance.billing.create_invoice')}
+            {lookups.billable_items.length === 0 && (
+                <div className="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-4 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <p className="font-semibold">
+                            {isAr ? 'الخطوة الأولى: إعداد المصروفات وقوائم الأسعار' : 'Step 1 First: Set Up Fee Items & Price Lists'}
+                        </p>
+                        <p className="text-xs text-sky-900/80">
+                            {isAr
+                                ? 'قبل إسناد مصروفات أو إصدار فواتير للطلاب، أنشئ فئة وبند مصروفات في تبويب "إعداد المصروفات".'
+                                : 'Before billing students or creating installment plans, create at least one Fee Item and Price List in Step 1 (Fee Setup).'}
+                        </p>
+                    </div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.get('/finance', { tab: 'catalog' }, { preserveState: true })}
+                    >
+                        {isAr ? 'الانتقال لإعداد المصروفات' : 'Go to Fee Setup'}
+                    </Button>
+                </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => setAssignOpen(true)} data-test="assign-fees-unified-btn">
+                    <Sparkles className="me-1.5 size-4" />
+                    {isAr ? 'إسناد مصروفات وإصدار فاتورة' : 'Assign Fees & Generate Invoice'}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)}>
                     <Plus className="me-1.5 size-4" />
-                    {t('finance.billing.create_installment_plan')}
+                    {isAr ? 'إنشاء خطة تقسيط' : 'Create Installment Plan'}
                 </Button>
             </div>
+
+            <AssignFeesDialog
+                open={assignOpen}
+                onOpenChange={setAssignOpen}
+                lookups={lookups}
+                defaultCurrency={defaultCurrency}
+                isAr={isAr}
+            />
 
             {/* Invoices */}
             <Card>
@@ -514,13 +554,18 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
                 }}
             >
                 <div className="space-y-3">
+                    {Object.keys(planForm.errors).length > 0 && (
+                        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+                            {Object.values(planForm.errors).join(' ')}
+                        </div>
+                    )}
                     <div>
-                        <Label>{t('finance.billing.account_id')}</Label>
-                        <Input
-                            type="number"
-                            min="1"
-                            value={planForm.data.student_financial_account_id}
-                            onChange={(e) => planForm.setData('student_financial_account_id', e.target.value)}
+                        <Label className="mb-1 block">{isAr ? 'الطالب' : 'Student'}</Label>
+                        <StudentPicker
+                            students={lookups.students}
+                            value={planForm.data.student_id}
+                            onChange={handlePlanStudentChange}
+                            isAr={isAr}
                             required
                         />
                     </div>
@@ -539,31 +584,26 @@ export function InvoicesTab({ charges, invoices, installmentPlans, lookups }: Pr
                             ))}
                         </select>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <Label>{t('finance.common.name_en')}</Label>
-                            <Input
-                                value={planForm.data.name_en}
-                                onChange={(e) => planForm.setData('name_en', e.target.value)}
-                                required
-                            />
-                        </div>
-                        <div>
-                            <Label>{t('finance.common.name_ar')}</Label>
-                            <Input
-                                value={planForm.data.name_ar}
-                                onChange={(e) => planForm.setData('name_ar', e.target.value)}
-                                required
-                            />
-                        </div>
+                    <div>
+                        <Label>{isAr ? 'اسم الخطة (اختياري)' : 'Plan Name (Optional)'}</Label>
+                        <Input
+                            placeholder={isAr ? 'خطة تقسيط' : 'Installment Plan'}
+                            value={isAr ? planForm.data.name_ar : planForm.data.name_en}
+                            onChange={(e) =>
+                                isAr
+                                    ? planForm.setData('name_ar', e.target.value)
+                                    : planForm.setData('name_en', e.target.value)
+                            }
+                        />
                     </div>
                     <div className="grid grid-cols-3 gap-3">
                         <div>
-                            <Label>{t('finance.common.total')}</Label>
+                            <Label>{t('finance.common.total')} ({defaultCurrency})</Label>
                             <Input
                                 type="number"
                                 step="0.01"
                                 min="0.01"
+                                dir="ltr"
                                 value={planForm.data.total_planned_amount}
                                 onChange={(e) => planForm.setData('total_planned_amount', e.target.value)}
                                 required

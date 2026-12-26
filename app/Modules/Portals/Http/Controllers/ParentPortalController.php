@@ -129,10 +129,22 @@ final class ParentPortalController extends Controller
         $guardian = $this->accessService->resolveGuardianForUser($user);
         $childId = $this->resolveRequestedChildId($request);
 
-        return Inertia::render(
-            'portals/parent/exam-schedule',
-            $this->dataService->buildExamSchedulePage($user, $guardian, $childId),
-        );
+        $props = $this->dataService->buildExamSchedulePage($user, $guardian, $childId);
+        $timetableService = app(\App\Modules\Examinations\Services\ExamTimetableService::class);
+        $tz = $timetableService->schoolTimezone();
+
+        $linkedStudents = \App\Modules\Students\Models\Student::query()->visibleToGuardianUser($user)->get();
+        $selectedStudent = $childId !== null
+            ? $linkedStudents->firstWhere('id', $childId)
+            : null;
+
+        $props['exam_timetable'] = $selectedStudent !== null
+            ? $timetableService->forStudent($selectedStudent)
+            : $timetableService->forStudents($linkedStudents);
+        $props['timezone'] = $tz;
+        $props['serverTime'] = now($tz)->toIso8601String();
+
+        return Inertia::render('portals/parent/exam-schedule', $props);
     }
 
     public function results(Request $request): InertiaResponse
@@ -153,12 +165,33 @@ final class ParentPortalController extends Controller
         /** @var User $user */
         $user = $request->user();
         $guardian = $this->accessService->resolveGuardianForUser($user);
-        $childId = $this->resolveRequestedChildId($request);
+        $isAllChildren = $request->query('child_id') === 'all';
+        $childId = $isAllChildren ? null : $this->resolveRequestedChildId($request);
 
-        return Inertia::render(
-            'portals/parent/fees',
-            $this->dataService->buildFeesPage($user, $guardian, $childId),
-        );
+        $props = $this->dataService->buildFeesPage($user, $guardian, $childId);
+        $props['is_all_children'] = $isAllChildren;
+
+        if ($isAllChildren) {
+            $linkedStudents = \App\Modules\Students\Models\Student::query()->visibleToGuardianUser($user)->get();
+            $combinedInstallments = [];
+            foreach ($linkedStudents as $st) {
+                $childProps = $this->dataService->buildFeesPage($user, $guardian, $st->id);
+                $childNameEn = trim(($st->first_name_en ?? $st->first_name ?? '').' '.($st->last_name_en ?? $st->father_full_name ?? ''));
+                $childNameAr = trim(($st->first_name_ar ?? $st->first_name ?? '').' '.($st->last_name_ar ?? $st->father_full_name ?? ''));
+                foreach ($childProps['installments'] ?? [] as $inst) {
+                    $combinedInstallments[] = array_merge($inst, [
+                        'child_name_en' => $childNameEn,
+                        'child_name_ar' => $childNameAr,
+                    ]);
+                }
+            }
+            usort($combinedInstallments, static fn (array $a, array $b): int => strcmp((string) ($a['due_date'] ?? ''), (string) ($b['due_date'] ?? '')));
+            $props['all_children_installments'] = $combinedInstallments;
+        } else {
+            $props['all_children_installments'] = [];
+        }
+
+        return Inertia::render('portals/parent/fees', $props);
     }
 
     public function payments(Request $request): InertiaResponse
@@ -315,6 +348,129 @@ final class ParentPortalController extends Controller
         );
 
         return back()->with('success', 'Reschedule request submitted to Student Affairs.');
+    }
+
+    public function requestUnblock(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $guardian = $this->accessService->resolveGuardianForUser($user);
+
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $link = $this->accessService->assertGuardianCanAccessStudent($guardian, (int) $validated['student_id']);
+        $student = $link->student;
+
+        if ($student === null || ! $student->is_platform_suspended) {
+            return back()->with('error', __('This student is not currently suspended.'));
+        }
+
+        $student->forceFill([
+            'unblock_requested_at' => now(),
+            'unblock_request_note' => $validated['note'] ?? null,
+        ])->save();
+
+        // Notify authorized Admins & Student Affairs staff
+        $recipients = User::query()
+            ->whereHas('roles', static fn ($q) => $q->where('name', 'School Administrator'))
+            ->orWhereHas('roles.permissions', static fn ($q) => $q->where('name', 'students.platform_access.manage'))
+            ->orWhereHas('permissions', static fn ($q) => $q->where('name', 'students.platform_access.manage'))
+            ->get()
+            ->unique('id');
+
+        $studentName = $student->fullName('en');
+        $notification = new \App\Notifications\SystemInAppNotification(
+            titleEn: 'Platform Unblock Request',
+            titleAr: 'طلب فك إيقاف المنصة',
+            bodyEn: "Guardian {$user->name} requested platform reactivation for {$studentName}.".(isset($validated['note']) && $validated['note'] !== '' ? " Note: {$validated['note']}" : ''),
+            bodyAr: "قام ولي الأمر {$user->name} بطلب إعادة تفعيل المنصة للطالب {$studentName}.".(isset($validated['note']) && $validated['note'] !== '' ? " ملاحظة: {$validated['note']}" : ''),
+            category: 'platform_suspension',
+            priority: 'important',
+            actionUrl: "/students/{$student->id}",
+            meta: ['student_id' => $student->id, 'guardian_user_id' => $user->id],
+        );
+
+        foreach ($recipients as $recipient) {
+            $recipient->notify($notification);
+        }
+
+        return back()->with('success', __('Unblock request sent to school administration for review.'));
+    }
+
+    public function uploadMissingDocument(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $guardian = $this->accessService->resolveGuardianForUser($user);
+
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer'],
+            'title' => ['required', 'string', 'max:200'],
+            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $link = $this->accessService->assertGuardianCanAccessStudent($guardian, (int) $validated['student_id']);
+        $student = $link->student;
+
+        if ($student === null || ! $student->is_platform_suspended || $student->platform_suspension_type !== 'missing_documents') {
+            abort(403, __('Missing document upload is only available for missing-document suspensions.'));
+        }
+
+        $file = $request->file('file');
+        $path = $file->store("private/students/{$student->id}/documents", 'local');
+
+        $docType = \App\Modules\Students\Models\StudentDocumentType::query()->firstOrCreate(
+            ['code' => 'MISSING_DOC'],
+            ['name_en' => 'Missing Official Document', 'name_ar' => 'مستند رسمي مستكمل', 'status' => 'active'],
+        );
+
+        \App\Modules\Students\Models\StudentDocument::query()->create([
+            'student_id' => $student->id,
+            'document_type_id' => $docType->id,
+            'title' => $validated['title'],
+            'storage_disk' => 'local',
+            'storage_path' => $path,
+            'original_filename' => $file->getClientOriginalName(),
+            'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+            'file_size' => (int) $file->getSize(),
+            'verification_status' => \App\Modules\Students\Enums\StudentDocumentStatus::Uploaded,
+            'uploaded_by' => $user->id,
+            'uploaded_at' => now(),
+            'notes' => 'Uploaded by guardian during missing-documents hold (originals to be delivered to school).',
+        ]);
+
+        $student->forceFill([
+            'unblock_requested_at' => now(),
+            'unblock_request_note' => 'Uploaded missing document: '.$validated['title'],
+        ])->save();
+
+        // Notify Student Affairs & Admins
+        $recipients = User::query()
+            ->whereHas('roles', static fn ($q) => $q->whereIn('name', ['School Administrator', 'Student Affairs Officer']))
+            ->orWhereHas('roles.permissions', static fn ($q) => $q->where('name', 'students.platform_access.manage'))
+            ->get()
+            ->unique('id');
+
+        $studentName = $student->fullName('en');
+        $notification = new \App\Notifications\SystemInAppNotification(
+            titleEn: 'Missing Document Uploaded by Guardian',
+            titleAr: 'تم رفع مستند ناقص بواسطة ولي الأمر',
+            bodyEn: "Guardian {$user->name} uploaded '{$validated['title']}' for {$studentName}. Please verify and reactivate platform access.",
+            bodyAr: "قام ولي الأمر {$user->name} برفع '{$validated['title']}' للطالب {$studentName}. يرجى المراجعة وإعادة تفعيل المنصة.",
+            category: 'missing_documents',
+            priority: 'important',
+            actionUrl: "/students/{$student->id}",
+            meta: ['student_id' => $student->id],
+        );
+
+        foreach ($recipients as $recipient) {
+            $recipient->notify($notification);
+        }
+
+        return back()->with('success', __('Document uploaded successfully. Please also deliver the original copy to Student Affairs for reactivation.'));
     }
 
     public function lostAndFound(Request $request): InertiaResponse

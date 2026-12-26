@@ -42,12 +42,37 @@ export type AcademicYearLookup = {
     is_current?: boolean;
 };
 
+export type GradeLevelLookup = {
+    id: number;
+    educational_stage_id?: number | null;
+    name_en: string;
+    name_ar: string;
+};
+
+export type SchoolClassLookup = {
+    id: number;
+    grade_level_id: number;
+    branch_id?: number | null;
+    name_en: string;
+    name_ar: string;
+};
+
 export type StudentLookup = {
     id: number;
-    first_name_en: string;
-    last_name_en: string;
-    first_name_ar: string;
-    last_name_ar: string;
+    first_name_en?: string | null;
+    last_name_en?: string | null;
+    first_name_ar?: string | null;
+    last_name_ar?: string | null;
+    first_name?: string | null;
+    father_full_name?: string | null;
+    full_four_part_name?: string | null;
+    display_name_en?: string | null;
+    display_name_ar?: string | null;
+    grade_level_id?: number | null;
+    school_class_id?: number | null;
+    grade_label_en?: string | null;
+    grade_label_ar?: string | null;
+    outstanding_balance?: string | null;
     student_number?: string | null;
 };
 
@@ -190,12 +215,20 @@ export type PaymentTransactionRow = {
     student_financial_account_id?: number | null;
     payment_method_id: number;
     cash_drawer_session_id?: number | null;
+    payment_channel?: string | null;
+    pos_receipt_path?: string | null;
+    pos_reference_number?: string | null;
     amount: string;
     allocated_amount?: string;
     currency_code: string;
     status: string;
     paid_at?: string | null;
+    confirmed_at?: string | null;
     created_at?: string | null;
+    recorder?: {
+        id: number;
+        name: string;
+    } | null;
     financial_account?: {
         id: number;
         student?: StudentLookup | null;
@@ -277,8 +310,12 @@ export type FinanceReportPayload = {
 };
 
 export type FinanceLookups = {
+    default_currency?: string;
     branches: BranchLookup[];
     academic_years: AcademicYearLookup[];
+    grade_levels?: GradeLevelLookup[];
+    school_classes?: SchoolClassLookup[];
+    grade_fee_matrix?: Record<string, Record<string, string>>;
     categories: BillableCategoryRow[];
     billable_items: BillableItemRow[];
     payment_methods: PaymentMethodLookup[];
@@ -292,7 +329,25 @@ export function studentDisplayName(student: StudentLookup | null | undefined, is
     if (!student) {
         return '—';
     }
-    const first = isAr ? student.first_name_ar || student.first_name_en : student.first_name_en || student.first_name_ar;
-    const last = isAr ? student.last_name_ar || student.last_name_en : student.last_name_en || student.last_name_ar;
-    return `${first} ${last}`.trim() || `#${student.id}`;
+    const precomputed = isAr
+        ? student.display_name_ar || student.display_name_en
+        : student.display_name_en || student.display_name_ar;
+    if (precomputed && precomputed.trim() !== '') {
+        return precomputed.trim();
+    }
+    const first = (isAr ? student.first_name_ar || student.first_name_en : student.first_name_en || student.first_name_ar) ?? '';
+    const last = (isAr ? student.last_name_ar || student.last_name_en : student.last_name_en || student.last_name_ar) ?? '';
+    const combined = `${first} ${last}`.trim();
+    if (combined !== '') {
+        return combined;
+    }
+    const rawFallback = [student.first_name, student.father_full_name].filter(Boolean).join(' ').trim();
+    return student.full_four_part_name || rawFallback || student.student_number || `#${student.id}`;
+}
+
+export function studentOptionLabel(student: StudentLookup, isAr: boolean): string {
+    const name = studentDisplayName(student, isAr);
+    const grade = isAr ? student.grade_label_ar || student.grade_label_en : student.grade_label_en || student.grade_label_ar;
+    const code = student.student_number ? ` (${student.student_number})` : '';
+    return grade ? `${name} — ${grade}${code}` : `${name}${code}`;
 }

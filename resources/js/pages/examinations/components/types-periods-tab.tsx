@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { useLocale } from '@/lib/i18n';
 import type { ExamLookups, ExamPeriodRow, ExamPermissions, ExamTypeRow, Paginated } from '../types';
 import { statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type Props = {
     examTypes: Paginated<ExamTypeRow>;

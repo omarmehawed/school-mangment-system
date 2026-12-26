@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
-import { useEffect } from 'react';
-import { messages, type LocaleCode } from '@/i18n/messages';
+import { useEffect, useState } from 'react';
+import { isLocaleLoaded, loadLocaleMessages, messages, type LocaleCode } from '@/i18n/messages';
 
 export type { LocaleCode };
 
@@ -72,6 +72,13 @@ export function useLocale() {
 
     const locale: LocaleCode = page.props.locale === 'ar' ? 'ar' : 'en';
     const direction: 'ltr' | 'rtl' = locale === 'ar' ? 'rtl' : 'ltr';
+    const [, setLocaleVersion] = useState(0);
+
+    useEffect(() => {
+        if (!isLocaleLoaded(locale)) {
+            void loadLocaleMessages(locale).then(() => setLocaleVersion((v) => v + 1));
+        }
+    }, [locale]);
     const branding = page.props.school?.branding;
     const localization = page.props.school?.localization;
 

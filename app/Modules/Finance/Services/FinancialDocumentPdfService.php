@@ -22,23 +22,47 @@ final class FinancialDocumentPdfService
 
     public function issueReceipt(PaymentTransaction $transaction, ?int $issuedBy = null, ?string $locale = null): FinancialDocument
     {
-        $transaction->loadMissing(['financialAccount.student', 'paymentMethod', 'allocations.charge']);
+        $transaction->loadMissing(['financialAccount.student.enrollments.gradeLevel', 'financialAccount.student.enrollments.schoolClass', 'paymentMethod', 'allocations.charge', 'recorder:id,name', 'guardian']);
         $resolvedLocale = $locale ?? app()->getLocale();
         $docNumber = $this->nextDocumentNumber('RCP');
         $account = $transaction->financialAccount;
         $method = $transaction->paymentMethod;
+        $student = $account?->student;
+        $latestEnr = $student?->enrollments->sortByDesc('id')->first();
+        $gradeClass = trim(implode(' / ', array_filter([
+            $resolvedLocale === 'ar' ? ($latestEnr?->gradeLevel?->name_ar ?? $latestEnr?->gradeLevel?->name_en) : ($latestEnr?->gradeLevel?->name_en ?? $latestEnr?->gradeLevel?->name_ar),
+            $resolvedLocale === 'ar' ? ($latestEnr?->schoolClass?->name_ar ?? $latestEnr?->schoolClass?->name_en) : ($latestEnr?->schoolClass?->name_en ?? $latestEnr?->schoolClass?->name_ar),
+        ])));
+        $guardian = $transaction->guardian;
+        $guardianName = $guardian !== null
+            ? trim(implode(' ', array_filter([$guardian->first_name_en ?? $guardian->first_name_ar, $guardian->last_name_en ?? $guardian->last_name_ar])))
+            : null;
+
+        $channel = $transaction->payment_channel
+            ?? ($method?->code === 'cash_at_school' || $method?->requires_cash_drawer ? 'cash_at_school' : null)
+            ?? ($method?->code === 'pos_visa_at_school' ? 'pos_visa_at_school' : null)
+            ?? 'online_gateway';
 
         $snapshot = [
             'document_number' => $docNumber,
             'reference' => $transaction->reference,
+            'provider_reference' => $transaction->provider_reference,
             'amount' => (string) $transaction->amount,
+            'remaining_balance' => (string) ($account?->balance ?? '0.00'),
             'currency_code' => $transaction->currency_code,
             'status' => $transaction->status->value,
             'gateway_code' => $transaction->gateway_code,
+            'payment_channel' => $channel,
+            'pos_reference_number' => $transaction->pos_reference_number,
+            'has_pos_slip' => ! empty($transaction->pos_receipt_path),
+            'cashier_name' => $transaction->recorder?->name,
             'payment_method' => $method !== null ? $method->name_en : $transaction->gateway_code,
             'payment_method_ar' => $method !== null ? $method->name_ar : $transaction->gateway_code,
             'confirmed_at' => $transaction->confirmed_at !== null ? $transaction->confirmed_at->format('Y-m-d H:i') : now()->format('Y-m-d H:i'),
-            'student_name' => $this->studentName($account?->student),
+            'student_name' => $this->studentName($student),
+            'student_number' => $student?->student_number,
+            'grade_class' => $gradeClass !== '' ? $gradeClass : null,
+            'guardian_name' => $guardianName !== '' ? $guardianName : null,
             'account_number' => $account !== null ? $account->account_number : '-',
             'allocations' => $transaction->allocations->map(static function ($a): array {
                 $charge = $a->charge;

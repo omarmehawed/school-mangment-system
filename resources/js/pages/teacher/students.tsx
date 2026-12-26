@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useInstantSearch } from '@/hooks/use-instant-search';
 import { useLocale } from '@/lib/i18n';
-import { PaginationBar } from './components/pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 import type { ScopedStudentProfile, TeacherStudentsProps } from './types';
 import { priorityBadgeClass, statusBadgeClass } from './types';
 

@@ -142,7 +142,7 @@ final class GuardianLearningController extends Controller
             }
         }
 
-        return Inertia::render('guardian/learning', [
+        return Inertia::render('portals/parent/guardian-learning', [
             'children' => $children->map(static fn ($c): array => [
                 'id' => $c->id,
                 'name' => trim(($c->first_name ?? '').' '.($c->father_full_name ?? '')),

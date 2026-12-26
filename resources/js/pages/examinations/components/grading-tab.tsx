@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useLocale } from '@/lib/i18n';
 import type { ExamPermissions, ExamRow, Paginated } from '../types';
 import { statusBadgeClass } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type Props = {
     exams: Paginated<ExamRow>;

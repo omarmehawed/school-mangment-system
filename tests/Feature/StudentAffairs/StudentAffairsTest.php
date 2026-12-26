@@ -601,7 +601,7 @@ test('guardian summons screen isolates own children, hides internal notes, and e
         ->get('/guardian/summons')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('guardian/summons')
+            ->component('portals/parent/guardian-summons')
             ->has('summons', 1)
             ->where('summons.0.summons_number', 'SUM-2026-0101')
             ->where('summons.0.instructions_to_guardian', 'Please bring student notebook.')

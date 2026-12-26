@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Finance\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Finance\Adapters\ConfigurableOnlineGatewayAdapter;
+use App\Modules\Finance\Enums\PaymentAttemptStatus;
+use App\Modules\Finance\Enums\PaymentStatus;
+use App\Modules\Finance\Models\Charge;
+use App\Modules\Finance\Models\PaymentAttempt;
+use App\Modules\Finance\Models\PaymentEvent;
+use App\Modules\Finance\Models\PaymentMethod;
+use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Services\PaymentGatewayRouterService;
+use App\Modules\Finance\Support\FinanceCurrency;
+use App\Modules\Students\Models\Student;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class ParentCheckoutController extends Controller
+{
+    public function __construct(
+        private readonly PaymentGatewayRouterService $router,
+    ) {}
+
+    public function initiate(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer'],
+            'charge_id' => ['nullable', 'integer'],
+            'amount' => ['required', 'numeric', 'min:1'],
+            'method' => ['required', 'string', 'in:card,wallet'],
+        ]);
+
+        // Guardrail #2 (No IDOR): Verify guardian owns / has financial visibility to this student
+        $student = Student::query()
+            ->visibleToGuardianUser($user, 'can_view_financial')
+            ->find($validated['student_id']);
+
+        abort_if($student === null, 403, __('You are not authorized to pay for this student.'));
+
+        $categoryIds = [];
+        if (! empty($validated['charge_id'])) {
+            $charge = Charge::query()
+                ->with('billableItem')
+                ->where('id', (int) $validated['charge_id'])
+                ->whereHas('financialAccount', static fn ($q) => $q->where('student_id', $student->id))
+                ->first();
+
+            if ($charge?->billableItem?->billable_category_id !== null) {
+                $categoryIds[] = (int) $charge->billableItem->billable_category_id;
+            }
+        }
+
+        $gateway = $this->router->resolveForCategoryIds($categoryIds);
+
+        if ($gateway === null || ! $gateway->hasLiveCredentials()) {
+            return response()->json([
+                'configured' => false,
+                'message' => __('Online payment gateway is not configured yet.'),
+            ], 422);
+        }
+
+        if (! $gateway->supportsMethod($validated['method'])) {
+            return response()->json([
+                'configured' => true,
+                'message' => __('The selected payment method is not enabled for this gateway.'),
+            ], 422);
+        }
+
+        $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
+        $branchId = $account?->branch_id
+            ?? $student->enrollments()->latest('id')->value('branch_id')
+            ?? \App\Modules\SchoolSetup\Models\Branch::query()->orderByDesc('is_default')->value('id');
+        $currency = $account?->currency_code ?? FinanceCurrency::defaultCode();
+
+        $reference = 'PAY-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));
+        $channel = $validated['method'] === 'wallet' ? 'parent_portal_wallet' : 'parent_portal_card';
+
+        $paymentMethod = PaymentMethod::query()->firstOrCreate(
+            ['code' => $channel],
+            [
+                'name_en' => $validated['method'] === 'wallet' ? 'Online Wallet' : 'Online Card',
+                'name_ar' => $validated['method'] === 'wallet' ? 'محفظة إلكترونية' : 'بطاقة إلكترونية',
+                'channel_type' => 'online',
+                'gateway_driver' => $gateway->code,
+                'requires_verification' => false,
+                'requires_cash_drawer' => false,
+                'is_active' => true,
+            ],
+        );
+
+        $transaction = PaymentTransaction::query()->create([
+            'reference' => $reference,
+            'student_financial_account_id' => $account?->id,
+            'branch_id' => $branchId,
+            'payment_method_id' => $paymentMethod->id,
+            'gateway_code' => $gateway->code,
+            'amount' => number_format((float) $validated['amount'], 2, '.', ''),
+            'currency_code' => $currency,
+            'status' => PaymentStatus::Pending,
+            'recorded_by' => $user->id,
+        ]);
+
+        $attempt = PaymentAttempt::query()->create([
+            'attempt_reference' => 'ATT-'.Str::upper(Str::random(10)),
+            'payment_transaction_id' => $transaction->id,
+            'payment_gateway_id' => $gateway->id,
+            'attempt_number' => 1,
+            'gateway_code' => $gateway->code,
+            'payment_channel' => $channel,
+            'initiated_by_user_id' => $user->id,
+            'idempotency_key' => Str::uuid()->toString(),
+            'status' => PaymentAttemptStatus::Initiated,
+            'initiated_at' => now(),
+        ]);
+
+        $adapter = new ConfigurableOnlineGatewayAdapter($gateway);
+        $init = $adapter->createPayment($transaction, $attempt, ['method' => $validated['method']]);
+
+        $attempt->update([
+            'provider_reference' => $init['provider_reference'] ?: null,
+            'checkout_url' => $init['checkout_url'],
+            'safe_metadata' => $init['metadata'],
+        ]);
+
+        PaymentEvent::query()->create([
+            'payment_transaction_id' => $transaction->id,
+            'payment_attempt_id' => $attempt->id,
+            'gateway_code' => $gateway->code,
+            'event_type' => 'checkout.initiated',
+            'signature_verified' => true,
+            'payload' => ['channel' => $channel, 'gateway' => $gateway->code],
+            'processed_at' => now(),
+        ]);
+
+        return response()->json([
+            'configured' => true,
+            'attempt_id' => $attempt->id,
+            'reference' => $reference,
+            'gateway_code' => $gateway->code,
+            'checkout_url' => $init['checkout_url'],
+            'callback_url' => route('portal.parent.payments.callback', ['attempt' => $attempt->id]),
+        ]);
+    }
+
+    public function callback(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $attemptId = $request->integer('attempt');
+
+        $attempt = PaymentAttempt::query()
+            ->with(['transaction.financialAccount.student', 'gateway:id,code,name_en,name_ar'])
+            ->find($attemptId);
+
+        if ($attempt !== null) {
+            $this->assertOwnsAttempt($user, $attempt);
+        }
+
+        return Inertia::render('portals/parent/payment-callback', [
+            'attemptId' => $attempt?->id,
+            'initialStatus' => $attempt?->status->value ?? 'pending',
+            'reference' => $attempt?->transaction?->reference,
+            'amount' => $attempt?->transaction?->amount,
+            'currency' => $attempt?->transaction?->currency_code,
+            'failureReason' => $attempt?->failure_reason,
+            'receiptUrl' => $attempt?->transaction !== null ? "/finance/payments/{$attempt->transaction->id}/receipt.pdf" : null,
+        ]);
+    }
+
+    public function attemptStatus(Request $request, PaymentAttempt $attempt): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->assertOwnsAttempt($user, $attempt);
+
+        $attempt->load('transaction');
+
+        return response()->json([
+            'attempt_id' => $attempt->id,
+            'status' => $attempt->status->value,
+            'transaction_status' => $attempt->transaction?->status->value,
+            'reference' => $attempt->transaction?->reference,
+            'failure_reason' => $attempt->failure_reason,
+            'completed_at' => $attempt->completed_at?->toIso8601String(),
+        ]);
+    }
+
+    private function assertOwnsAttempt(User $user, PaymentAttempt $attempt): void
+    {
+        if ($attempt->initiated_by_user_id === $user->id) {
+            return;
+        }
+
+        $studentId = $attempt->transaction?->financialAccount?->student_id;
+        if ($studentId !== null && Student::query()->visibleToGuardianUser($user)->whereKey($studentId)->exists()) {
+            return;
+        }
+
+        abort(403, __('Unauthorized access to payment attempt.'));
+    }
+}

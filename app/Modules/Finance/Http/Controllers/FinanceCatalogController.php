@@ -18,6 +18,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class FinanceCatalogController extends Controller
 {
@@ -28,13 +30,21 @@ final class FinanceCatalogController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'code' => ['required', 'string', 'max:60', 'unique:billable_categories,code'],
-            'name_en' => ['required', 'string', 'max:255'],
-            'name_ar' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:60', 'unique:billable_categories,code'],
+            'name_en' => ['nullable', 'string', 'max:255', 'required_without:name_ar'],
+            'name_ar' => ['nullable', 'string', 'max:255', 'required_without:name_en'],
             'category_type' => ['sometimes', 'string', 'max:40'],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        $validated['name_en'] = $nameEn !== '' ? $nameEn : $nameAr;
+        $validated['name_ar'] = $nameAr !== '' ? $nameAr : $nameEn;
+        $validated['code'] = ! empty($validated['code'])
+            ? strtoupper(trim((string) $validated['code']))
+            : 'CAT-'.Str::upper(Str::random(6));
 
         BillableCategory::query()->create($validated);
 
@@ -45,9 +55,9 @@ final class FinanceCatalogController extends Controller
     {
         $validated = $request->validate([
             'billable_category_id' => ['required', 'integer', 'exists:billable_categories,id'],
-            'code' => ['required', 'string', 'max:80', 'unique:billable_items,code'],
-            'name_en' => ['required', 'string', 'max:255'],
-            'name_ar' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:80', 'unique:billable_items,code'],
+            'name_en' => ['nullable', 'string', 'max:255', 'required_without:name_ar'],
+            'name_ar' => ['nullable', 'string', 'max:255', 'required_without:name_en'],
             'description_en' => ['nullable', 'string'],
             'description_ar' => ['nullable', 'string'],
             'billing_frequency' => ['sometimes', 'string', 'max:30'],
@@ -57,6 +67,14 @@ final class FinanceCatalogController extends Controller
             'allow_discounts' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        $validated['name_en'] = $nameEn !== '' ? $nameEn : $nameAr;
+        $validated['name_ar'] = $nameAr !== '' ? $nameAr : $nameEn;
+        $validated['code'] = ! empty($validated['code'])
+            ? strtoupper(trim((string) $validated['code']))
+            : 'FEE-'.Str::upper(Str::random(6));
 
         BillableItem::query()->create($validated);
 
@@ -71,9 +89,9 @@ final class FinanceCatalogController extends Controller
             'educational_stage_id' => ['nullable', 'integer', 'exists:educational_stages,id'],
             'grade_level_id' => ['nullable', 'integer', 'exists:grade_levels,id'],
             'study_system' => ['nullable', 'string', 'max:60'],
-            'code' => ['required', 'string', 'max:80', 'unique:price_lists,code'],
-            'name_en' => ['required', 'string', 'max:255'],
-            'name_ar' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:80', 'unique:price_lists,code'],
+            'name_en' => ['nullable', 'string', 'max:255', 'required_without:name_ar'],
+            'name_ar' => ['nullable', 'string', 'max:255', 'required_without:name_en'],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'currency_code' => ['sometimes', 'string', 'size:3'],
@@ -87,14 +105,118 @@ final class FinanceCatalogController extends Controller
         $branchId = isset($validated['branch_id']) ? (int) $validated['branch_id'] : null;
         FinanceBranchScope::assertBranchAccess($user, $branchId);
 
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        $code = ! empty($validated['code'])
+            ? strtoupper(trim((string) $validated['code']))
+            : 'PL-'.now()->format('Y').'-'.Str::upper(Str::random(5));
+
         PriceList::query()->create([
             ...$validated,
+            'code' => $code,
+            'name_en' => $nameEn !== '' ? $nameEn : $nameAr,
+            'name_ar' => $nameAr !== '' ? $nameAr : $nameEn,
             'currency_code' => strtoupper($validated['currency_code'] ?? FinanceCurrency::defaultCode()),
             'status' => PriceListStatus::Draft,
             'created_by' => $user->id,
         ]);
 
         return back()->with('success', 'Price list created.');
+    }
+
+    /**
+     * Saves per-grade prices for a BillableItem in an AcademicYear in one shot,
+     * automatically creating/updating published PriceLists and PriceListItems.
+     */
+    public function saveGradeFeeMatrix(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
+            'billable_item_id' => ['required', 'integer', 'exists:billable_items,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'grades' => ['required', 'array', 'min:1'],
+            'grades.*.grade_level_id' => ['required', 'integer', 'exists:grade_levels,id'],
+            'grades.*.price' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $branchId = isset($validated['branch_id']) ? (int) $validated['branch_id'] : null;
+        FinanceBranchScope::assertBranchAccess($user, $branchId);
+
+        $academicYear = \App\Modules\SchoolSetup\Models\AcademicYear::query()->findOrFail((int) $validated['academic_year_id']);
+        $billableItem = BillableItem::query()->findOrFail((int) $validated['billable_item_id']);
+        $currency = FinanceCurrency::defaultCode();
+        $savedCount = 0;
+
+        DB::transaction(static function () use ($validated, $academicYear, $billableItem, $branchId, $currency, $user, &$savedCount): void {
+            foreach ($validated['grades'] as $entry) {
+                $rawPrice = $entry['price'] ?? null;
+                if ($rawPrice === null || $rawPrice === '') {
+                    continue;
+                }
+
+                $gradeLevelId = (int) $entry['grade_level_id'];
+                $gradeLevel = \App\Modules\Academic\Models\GradeLevel::query()->findOrFail($gradeLevelId);
+
+                $priceList = PriceList::query()
+                    ->where('academic_year_id', $academicYear->id)
+                    ->where('grade_level_id', $gradeLevelId)
+                    ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId), static fn ($q) => $q->whereNull('branch_id'))
+                    ->whereNull('study_system')
+                    ->first();
+
+                if ($priceList === null) {
+                    $code = sprintf('PL-%d-G%d%s', $academicYear->id, $gradeLevelId, $branchId !== null ? "-B{$branchId}" : '');
+                    if (PriceList::query()->where('code', $code)->exists()) {
+                        $code .= '-'.Str::upper(Str::random(4));
+                    }
+
+                    $priceList = PriceList::query()->create([
+                        'academic_year_id' => $academicYear->id,
+                        'branch_id' => $branchId,
+                        'educational_stage_id' => $gradeLevel->educational_stage_id,
+                        'grade_level_id' => $gradeLevelId,
+                        'code' => $code,
+                        'name_en' => "{$gradeLevel->name_en} ({$academicYear->name_en})",
+                        'name_ar' => "{$gradeLevel->name_ar} ({$academicYear->name_ar})",
+                        'status' => PriceListStatus::Published,
+                        'effective_from' => $academicYear->start_date?->toDateString() ?? now()->toDateString(),
+                        'effective_to' => $academicYear->end_date?->toDateString(),
+                        'currency_code' => $currency,
+                        'created_by' => $user->id,
+                        'published_by' => $user->id,
+                        'published_at' => Carbon::now(),
+                    ]);
+                } elseif ($priceList->status !== PriceListStatus::Published) {
+                    $priceList->update([
+                        'status' => PriceListStatus::Published,
+                        'published_by' => $user->id,
+                        'published_at' => Carbon::now(),
+                    ]);
+                }
+
+                PriceListItem::query()->updateOrCreate(
+                    [
+                        'price_list_id' => $priceList->id,
+                        'billable_item_id' => $billableItem->id,
+                        'student_category_code' => null,
+                    ],
+                    [
+                        'price' => MoneyMath::normalize((string) $rawPrice),
+                    ],
+                );
+                $savedCount++;
+            }
+        });
+
+        return back()->with('success', __('Saved :count grade price(s) for :item.', [
+            'count' => $savedCount,
+            'item' => $billableItem->name_en,
+        ]));
     }
 
     public function publishPriceList(Request $request, PriceList $priceList): RedirectResponse

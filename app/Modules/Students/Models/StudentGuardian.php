@@ -47,6 +47,8 @@ class StudentGuardian extends Model
         'portal_blocked_by',
         'portal_blocked_at',
         'portal_block_reason',
+        'created_by',
+        'updated_by',
     ];
 
     /** @return array<string, string> */
@@ -78,6 +80,18 @@ class StudentGuardian extends Model
     public function guardian(): BelongsTo
     {
         return $this->belongsTo(Guardian::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
     }
 
     /** @return BelongsTo<User, $this> */

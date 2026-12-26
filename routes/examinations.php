@@ -11,6 +11,7 @@ use App\Modules\Examinations\Http\Controllers\ExamPaperBuilderController;
 use App\Modules\Examinations\Http\Controllers\ExamPeriodController;
 use App\Modules\Examinations\Http\Controllers\ExamPrintController;
 use App\Modules\Examinations\Http\Controllers\ExamReportController;
+use App\Modules\Examinations\Http\Controllers\ExamTimetableController;
 use App\Modules\Examinations\Http\Controllers\ExamTypeController;
 use App\Modules\Examinations\Http\Controllers\InvigilatorExamDayController;
 use App\Modules\Examinations\Http\Controllers\OnlineExamController;
@@ -23,6 +24,20 @@ Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->grou
     Route::get('/', [ExaminationsHubController::class, 'index'])
         ->middleware('permission:examinations.view')
         ->name('index');
+
+    // Exam Timetable (Admin / Student Affairs)
+    Route::get('/timetable', [ExamTimetableController::class, 'index'])
+        ->middleware('permission:examinations.view')
+        ->name('timetable.index');
+    Route::post('/timetable', [ExamTimetableController::class, 'store'])
+        ->middleware('permission:examinations.manage')
+        ->name('timetable.store');
+    Route::patch('/timetable/{entry}', [ExamTimetableController::class, 'update'])
+        ->middleware('permission:examinations.manage')
+        ->name('timetable.update');
+    Route::delete('/timetable/{entry}', [ExamTimetableController::class, 'destroy'])
+        ->middleware('permission:examinations.manage')
+        ->name('timetable.destroy');
 
     // Exam Types
     Route::post('/types', [ExamTypeController::class, 'store'])
@@ -221,36 +236,38 @@ Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->grou
         ->name('print.seat-slips');
 
     // Stage 13B: Student Online Examination Engine
-    Route::get('/online', [OnlineExamController::class, 'index'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.index');
-    Route::get('/online/ping', [OnlineExamController::class, 'ping'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.ping');
-    Route::get('/online/attempts/{attempt}', [OnlineExamController::class, 'take'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.take');
-    Route::post('/online/attempts/{attempt}/autosave', [OnlineExamController::class, 'autosave'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.autosave');
-    Route::post('/online/attempts/{attempt}/event', [OnlineExamController::class, 'event'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.event');
-    Route::post('/online/attempts/{attempt}/events', [OnlineExamController::class, 'event'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.events');
-    Route::post('/online/attempts/{attempt}/sync-offline', [OnlineExamController::class, 'syncOffline'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.sync-offline');
-    Route::post('/online/attempts/{attempt}/submit', [OnlineExamController::class, 'submit'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.submit');
-    Route::get('/online/{exam}/readiness', [OnlineExamController::class, 'readiness'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.readiness');
-    Route::post('/online/{exam}/start', [OnlineExamController::class, 'start'])
-        ->middleware('permission:examinations.online.take')
-        ->name('online.start');
+    Route::middleware([\App\Modules\Portals\Http\Middleware\EnsureStudentPlatformNotSuspended::class])->group(static function (): void {
+        Route::get('/online', [OnlineExamController::class, 'index'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.index');
+        Route::get('/online/ping', [OnlineExamController::class, 'ping'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.ping');
+        Route::get('/online/attempts/{attempt}', [OnlineExamController::class, 'take'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.take');
+        Route::post('/online/attempts/{attempt}/autosave', [OnlineExamController::class, 'autosave'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.autosave');
+        Route::post('/online/attempts/{attempt}/event', [OnlineExamController::class, 'event'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.event');
+        Route::post('/online/attempts/{attempt}/events', [OnlineExamController::class, 'event'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.events');
+        Route::post('/online/attempts/{attempt}/sync-offline', [OnlineExamController::class, 'syncOffline'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.sync-offline');
+        Route::post('/online/attempts/{attempt}/submit', [OnlineExamController::class, 'submit'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.submit');
+        Route::get('/online/{exam}/readiness', [OnlineExamController::class, 'readiness'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.readiness');
+        Route::post('/online/{exam}/start', [OnlineExamController::class, 'start'])
+            ->middleware('permission:examinations.online.take')
+            ->name('online.start');
+    });
 
     // Stage 13B: Online Exam Live Monitor & Audited Controls
     Route::get('/exams/{exam}/live-monitor', [OnlineExamMonitorController::class, 'show'])

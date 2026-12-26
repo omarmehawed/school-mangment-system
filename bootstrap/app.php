@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale']);
+        $middleware->validateCsrfTokens(except: ['webhooks/payments/*']);
 
         $middleware->web(append: [
             ApplyUserLocale::class,
@@ -54,5 +55,28 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return null;
+        });
+
+        // Deliverable 5: Branded Bilingual Inertia Error Pages (403, 404, 419, 429, 500, 503)
+        $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $exception, Request $request) {
+            $status = $response->getStatusCode();
+            if (
+                in_array($status, [403, 404, 419, 429, 500, 503], true)
+                && ! $request->is('api/*')
+                && (! $request->expectsJson() || $request->header('X-Inertia'))
+                && ! (app()->environment('local') && $status === 500 && config('app.debug'))
+            ) {
+                $safeMessage = in_array($status, [403, 404], true) && $exception->getMessage() !== ''
+                    ? $exception->getMessage()
+                    : null;
+
+                return \Inertia\Inertia::render('errors/error-page', [
+                    'status' => $status,
+                    'message' => $safeMessage,
+                    'homeUrl' => '/dashboard',
+                ])->toResponse($request)->setStatusCode($status);
+            }
+
+            return $response;
         });
     })->create();

@@ -100,6 +100,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                'last_receipt_url' => $request->session()->get('last_receipt_url'),
+                'last_payment_reference' => $request->session()->get('last_payment_reference'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'sidebarBadges' => app(SidebarBadgeService::class)->forUser($user),

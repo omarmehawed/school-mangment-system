@@ -94,14 +94,17 @@ final class PaymentLedgerService
                 'payment_method_id' => $method->id,
                 'cash_drawer_session_id' => $drawerSessionId,
                 'gateway_code' => $method->gateway_driver,
-                'provider_reference' => $data['external_bank_reference'] ?? ($method->gateway_driver.'-'.$reference),
+                'payment_channel' => $data['payment_channel'] ?? ($method->requires_cash_drawer ? 'cash_at_school' : $method->code),
+                'provider_reference' => $data['pos_reference_number'] ?? $data['external_bank_reference'] ?? ($method->gateway_driver.'-'.$reference),
                 'amount' => $amount,
                 'allocated_amount' => '0.00',
                 'refunded_amount' => '0.00',
                 'currency_code' => strtoupper($data['currency_code'] ?? FinanceCurrency::defaultCode()),
                 'status' => $status,
                 'verification_source' => $requiresVerification ? 'none' : 'manual_cashier',
-                'external_bank_reference' => $data['external_bank_reference'] ?? null,
+                'external_bank_reference' => $data['external_bank_reference'] ?? $data['pos_reference_number'] ?? null,
+                'pos_receipt_path' => $data['pos_receipt_path'] ?? null,
+                'pos_reference_number' => $data['pos_reference_number'] ?? null,
                 'confirmed_at' => $requiresVerification ? null : now(),
                 'recorded_by' => $recordedBy,
                 'verified_by' => $requiresVerification ? null : $recordedBy,
@@ -939,9 +942,117 @@ final class PaymentLedgerService
         $invoice->save();
     }
 
+    /**
+     * Automatically allocates a confirmed payment to the student's oldest open charges & installments,
+     * then checks Guardrail #1 (Installment-Aware Smart Auto-Unlock).
+     */
+    public function autoAllocateAndCheckUnlock(PaymentTransaction $transaction, int $actorId): void
+    {
+        if ($transaction->student_financial_account_id === null) {
+            return;
+        }
+
+        $account = StudentFinancialAccount::query()->find($transaction->student_financial_account_id);
+        if ($account === null) {
+            return;
+        }
+
+        $remainingToAllocate = MoneyMath::sub((string) $transaction->amount, (string) $transaction->allocated_amount);
+        if (MoneyMath::isPositive($remainingToAllocate)) {
+            $openCharges = Charge::query()
+                ->where('student_financial_account_id', $account->id)
+                ->whereIn('status', [ChargeStatus::Open->value, ChargeStatus::PartiallyPaid->value])
+                ->orderBy('due_date')
+                ->orderBy('id')
+                ->get();
+
+            $allocItems = [];
+            foreach ($openCharges as $charge) {
+                if (! MoneyMath::isPositive($remainingToAllocate)) {
+                    break;
+                }
+                $chargeRemaining = (string) $charge->remaining_amount;
+                if (! MoneyMath::isPositive($chargeRemaining)) {
+                    continue;
+                }
+                $take = MoneyMath::min($remainingToAllocate, $chargeRemaining);
+                $invoiceId = \App\Modules\Finance\Models\InvoiceItem::query()
+                    ->where('charge_id', $charge->id)
+                    ->value('invoice_id');
+                $installmentId = Installment::query()
+                    ->where('charge_id', $charge->id)
+                    ->whereIn('status', [InstallmentStatus::Overdue->value, InstallmentStatus::Upcoming->value, InstallmentStatus::PartiallyPaid->value])
+                    ->orderBy('due_date')
+                    ->orderBy('sequence_number')
+                    ->value('id');
+
+                $allocItems[] = [
+                    'charge_id' => $charge->id,
+                    'amount' => $take,
+                    'invoice_id' => $invoiceId ? (int) $invoiceId : null,
+                    'installment_id' => $installmentId ? (int) $installmentId : null,
+                ];
+                $remainingToAllocate = MoneyMath::sub($remainingToAllocate, $take);
+            }
+
+            if ($allocItems !== []) {
+                $this->allocatePayment($transaction, $allocItems, $actorId);
+            }
+        }
+
+        $this->billingService->recalculateAccount($account->fresh() ?? $account);
+        $this->tryAutoUnlockSuspendedStudent($account->fresh() ?? $account);
+
+        // Deliverable 4 Trigger: Notify linked guardian(s) in-app with link to PDF receipt
+        $student = $account->student;
+        if ($student !== null) {
+            $guardianUsers = \App\Modules\Students\Models\StudentGuardian::query()
+                ->with('guardian.user')
+                ->where('student_id', $student->id)
+                ->get()
+                ->map(static fn ($link) => $link->guardian?->user)
+                ->filter()
+                ->unique('id');
+
+            foreach ($guardianUsers as $gUser) {
+                $gUser->notify(new \App\Notifications\SystemInAppNotification(
+                    titleEn: 'Payment Confirmed — Receipt Ready',
+                    titleAr: 'تم تأكيد الدفعة — الإيصال جاهز',
+                    bodyEn: "Payment {$transaction->reference} of {$transaction->amount} {$transaction->currency_code} has been confirmed.",
+                    bodyAr: "تم تأكيد الدفعة {$transaction->reference} بمبلغ {$transaction->amount} {$transaction->currency_code}.",
+                    category: 'finance',
+                    priority: 'normal',
+                    actionUrl: '/portal/parent/payments',
+                    meta: ['payment_transaction_id' => $transaction->id, 'receipt_url' => "/finance/payments/{$transaction->id}/receipt.pdf"],
+                ));
+            }
+        }
+    }
+
+    /**
+     * Deliverable 2 Policy:
+     * Financial payments NEVER auto-unlock a suspended student — payment succeeds and
+     * generates the PDF receipt immediately, while Admin / Student Affairs reviews and
+     * manually approves reactivation (triggered via the parent's "Request Platform Unblock").
+     */
+    public function tryAutoUnlockSuspendedStudent(StudentFinancialAccount $account): bool
+    {
+        return false;
+    }
+
     private function incrementCashDrawerIfOpen(PaymentTransaction $transaction): void
     {
         if ($transaction->cash_drawer_session_id === null) {
+            return;
+        }
+
+        // POS Visa payments must NEVER inflate physical cash drawer totals
+        if ($transaction->payment_channel === 'pos_visa_at_school') {
+            return;
+        }
+
+        $method = $transaction->paymentMethod;
+        if ($method !== null && ! $method->requires_cash_drawer) {
             return;
         }
 

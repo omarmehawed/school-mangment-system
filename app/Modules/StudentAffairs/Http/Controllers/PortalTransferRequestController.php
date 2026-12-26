@@ -30,8 +30,8 @@ final class PortalTransferRequestController extends Controller
         $baseQuery = StudentTransferRequest::query()
             ->with([
                 'student:id,student_number,first_name,father_full_name,first_name_en,last_name_en',
-                'fromClass:id,name_en,name_ar',
-                'requestedClass:id,name_en,name_ar',
+                'fromSchoolClass:id,name_en,name_ar',
+                'requestedSchoolClass:id,name_en,name_ar',
                 'requester:id,name,email',
                 'reviewer:id,name',
             ])

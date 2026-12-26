@@ -103,6 +103,14 @@ class Student extends Model
         'wants_bus_service',
         'bus_pickup_point',
         'heard_about_school',
+        'is_platform_suspended',
+        'platform_suspension_type',
+        'platform_suspended_reason',
+        'platform_suspended_until',
+        'platform_suspended_at',
+        'platform_suspended_by',
+        'unblock_requested_at',
+        'unblock_request_note',
         'created_by',
         'updated_by',
     ];
@@ -125,6 +133,10 @@ class Student extends Model
             'has_chronic_conditions' => 'boolean',
             'requires_special_support' => 'boolean',
             'wants_bus_service' => 'boolean',
+            'is_platform_suspended' => 'boolean',
+            'platform_suspended_until' => 'datetime',
+            'platform_suspended_at' => 'datetime',
+            'unblock_requested_at' => 'datetime',
             'medical_emergency_notes' => 'encrypted',
             'status' => StudentStatus::class,
         ];
@@ -243,5 +255,53 @@ class Student extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function platformSuspender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'platform_suspended_by');
+    }
+
+    public const array SUSPENSION_TYPES = [
+        'financial',
+        'disciplinary',
+        'missing_documents',
+        'administrative',
+        'other',
+    ];
+
+    /**
+     * Auto-expires ONLY timed suspensions (e.g., temporary disciplinary suspensions)
+     * whose `platform_suspended_until` timestamp has passed.
+     */
+    public function checkAndClearExpiredSuspension(): bool
+    {
+        if (! $this->is_platform_suspended || $this->platform_suspended_until === null) {
+            return false;
+        }
+
+        if ($this->platform_suspended_until->isPast()) {
+            $this->forceFill([
+                'is_platform_suspended' => false,
+                'platform_suspension_type' => null,
+                'platform_suspended_reason' => null,
+                'platform_suspended_until' => null,
+                'platform_suspended_at' => null,
+                'platform_suspended_by' => null,
+                'unblock_requested_at' => null,
+                'unblock_request_note' => null,
+            ])->save();
+
+            return true;
+        }
+
+        return false;
     }
 }

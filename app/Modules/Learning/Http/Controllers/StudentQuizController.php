@@ -96,7 +96,7 @@ final class StudentQuizController extends Controller
                 ->all();
         }
 
-        return Inertia::render('student/learning/quizzes/index', [
+        return Inertia::render('portals/student/learning/quizzes/index', [
             'quizzes' => $quizzes,
             'attempts' => $attempts,
             'server_time' => $now->toIso8601String(),
@@ -151,7 +151,7 @@ final class StudentQuizController extends Controller
             ? max(0, (int) $now->diffInSeconds($attempt->deadline_at, false))
             : 0;
 
-        return Inertia::render('student/learning/quizzes/take', [
+        return Inertia::render('portals/student/learning/quizzes/take', [
             'quiz' => [
                 'id' => $quiz->id,
                 'title' => $quiz->title,

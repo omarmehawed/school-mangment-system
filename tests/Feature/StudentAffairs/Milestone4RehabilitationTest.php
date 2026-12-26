@@ -105,6 +105,10 @@ test('portal transfer request approval executes via EnrollmentService and preven
     ]);
 
     $this->actingAs($admin)
+        ->get('/student-affairs/transfer-requests')
+        ->assertOk();
+
+    $this->actingAs($admin)
         ->post("/student-affairs/transfer-requests/{$transferReq->id}/approve", ['review_note' => 'Approved'])
         ->assertRedirect();
 

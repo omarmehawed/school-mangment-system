@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useLocale } from '@/lib/i18n';
 import type { OptionItem, Paginated, StudentRosterItem, TeacherNoteItem } from '../types';
-import { PaginationBar } from './pagination-bar';
+import { PaginationBar } from '@/components/shared/pagination-bar';
 
 type NotesTabProps = {
     notes: Paginated<TeacherNoteItem>;

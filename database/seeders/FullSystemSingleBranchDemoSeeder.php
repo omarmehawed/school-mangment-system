@@ -105,10 +105,10 @@ final class FullSystemSingleBranchDemoSeeder extends Seeder
             'currency_code' => 'EGP',
         ]);
 
-        foreach (array_keys(ModuleRegistry::all()) as $moduleKey) {
+        foreach (ModuleRegistry::all() as $moduleDef) {
             SchoolModuleSetting::query()->firstOrCreate(
-                ['school_profile_id' => $school->id, 'module_key' => $moduleKey],
-                ['is_enabled' => true],
+                ['school_profile_id' => $school->id, 'module_key' => $moduleDef['key']],
+                ['is_enabled' => $moduleDef['availability'] === 'available'],
             );
         }
 

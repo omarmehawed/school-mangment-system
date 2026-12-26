@@ -11,7 +11,7 @@ final class StudentPolicy
 {
     public function view(User $user, Student $student): bool
     {
-        if (! $user->can('students.view')) {
+        if (! $user->can('students.view') && ! $user->can('students.profile.view')) {
             return false;
         }
 
@@ -20,7 +20,7 @@ final class StudentPolicy
 
     public function update(User $user, Student $student): bool
     {
-        if (! $user->can('students.update')) {
+        if (! $user->can('students.update') && ! $user->can('students.profile.edit')) {
             return false;
         }
 

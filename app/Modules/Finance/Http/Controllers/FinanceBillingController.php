@@ -12,6 +12,7 @@ use App\Modules\Finance\Models\Discount;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\StudentFinancialAccount;
 use App\Modules\Finance\Services\FinanceBillingService;
+use App\Modules\Finance\Services\UnifiedFeeAssignmentService;
 use App\Modules\Finance\Support\FinanceBranchScope;
 use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
@@ -133,14 +134,66 @@ final class FinanceBillingController extends Controller
         return back()->with('success', 'Invoice voided.');
     }
 
+    public function assignFees(Request $request, UnifiedFeeAssignmentService $assignmentService): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'scope' => ['required', 'in:single,grade'],
+            'student_id' => ['nullable', 'integer', 'exists:students,id', 'required_if:scope,single'],
+            'grade_level_id' => ['nullable', 'integer', 'exists:grade_levels,id', 'required_if:scope,grade'],
+            'school_class_id' => ['nullable', 'integer', 'exists:school_classes,id'],
+            'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'billable_item_id' => ['required', 'integer', 'exists:billable_items,id'],
+            'override_amount' => ['nullable', 'numeric', 'gt:0'],
+            'due_date' => ['nullable', 'date'],
+            'discount_mode' => ['sometimes', 'in:none,rule,custom'],
+            'discount_id' => ['nullable', 'integer', 'exists:discounts,id'],
+            'custom_discount_type' => ['nullable', 'in:fixed,percentage'],
+            'custom_discount_value' => ['nullable', 'numeric', 'min:0'],
+            'discount_reason' => ['nullable', 'string', 'max:255'],
+            'payment_plan' => ['sometimes', 'in:full,installments'],
+            'installment_count' => ['nullable', 'integer', 'min:2', 'max:24'],
+            'first_due_date' => ['nullable', 'date'],
+            'interval_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        if (! empty($validated['branch_id'])) {
+            FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
+        }
+
+        try {
+            $result = $assignmentService->assignFees($validated, $user->id);
+        } catch (\InvalidArgumentException|\RuntimeException $e) {
+            return back()->withErrors(['assign_fees' => $e->getMessage()]);
+        }
+
+        $summary = $result['skipped_count'] > 0
+            ? __('Billed :billed student(s), skipped :skipped already billed.', [
+                'billed' => $result['billed_count'],
+                'skipped' => $result['skipped_count'],
+            ])
+            : __('Billed :billed student(s) and generated invoice(s) successfully.', [
+                'billed' => $result['billed_count'],
+            ]);
+
+        return back()->with('success', $summary);
+    }
+
     public function storeInstallmentPlan(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'student_financial_account_id' => ['required', 'integer', 'exists:student_financial_accounts,id'],
+            'student_financial_account_id' => ['nullable', 'integer', 'exists:student_financial_accounts,id', 'required_without:student_id'],
+            'student_id' => ['nullable', 'integer', 'exists:students,id', 'required_without:student_financial_account_id'],
             'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],
             'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
-            'name_en' => ['required', 'string', 'max:255'],
-            'name_ar' => ['required', 'string', 'max:255'],
+            'name_en' => ['nullable', 'string', 'max:255'],
+            'name_ar' => ['nullable', 'string', 'max:255'],
             'total_planned_amount' => ['required', 'numeric', 'gt:0'],
             'installment_count' => ['required', 'integer', 'min:1', 'max:24'],
             'first_due_date' => ['required', 'date'],
@@ -152,15 +205,38 @@ final class FinanceBillingController extends Controller
         if ($user === null) {
             abort(403);
         }
-        $account = StudentFinancialAccount::query()->findOrFail((int) $validated['student_financial_account_id']);
+
+        if (! empty($validated['student_financial_account_id'])) {
+            $account = StudentFinancialAccount::query()->findOrFail((int) $validated['student_financial_account_id']);
+        } else {
+            $studentId = (int) $validated['student_id'];
+            $branchId = (int) (\App\Modules\Students\Models\StudentEnrollment::query()
+                ->where('student_id', $studentId)
+                ->latest('id')
+                ->value('branch_id')
+                ?? \App\Modules\SchoolSetup\Models\Branch::query()->orderByDesc('is_default')->value('id'));
+            $account = $this->billingService->getOrCreateAccount($studentId, $branchId);
+        }
+
         FinanceBranchScope::assertBranchAccess($user, $account->branch_id);
 
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        if ($nameEn === '' && $nameAr === '') {
+            $nameEn = 'Installment Plan';
+            $nameAr = 'خطة تقسيط';
+        } elseif ($nameEn === '') {
+            $nameEn = $nameAr;
+        } elseif ($nameAr === '') {
+            $nameAr = $nameEn;
+        }
+
         $this->billingService->createInstallmentPlan([
-            'student_financial_account_id' => (int) $validated['student_financial_account_id'],
+            'student_financial_account_id' => $account->id,
             'invoice_id' => isset($validated['invoice_id']) ? (int) $validated['invoice_id'] : null,
             'academic_year_id' => (int) $validated['academic_year_id'],
-            'name_en' => $validated['name_en'],
-            'name_ar' => $validated['name_ar'],
+            'name_en' => $nameEn,
+            'name_ar' => $nameAr,
             'total_planned_amount' => MoneyMath::normalize((string) $validated['total_planned_amount']),
             'installment_count' => (int) $validated['installment_count'],
             'first_due_date' => $validated['first_due_date'],
@@ -174,9 +250,9 @@ final class FinanceBillingController extends Controller
     public function storeDiscount(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'code' => ['required', 'string', 'max:60', 'unique:discounts,code'],
-            'name_en' => ['required', 'string', 'max:255'],
-            'name_ar' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:60', 'unique:discounts,code'],
+            'name_en' => ['nullable', 'string', 'max:255', 'required_without:name_ar'],
+            'name_ar' => ['nullable', 'string', 'max:255', 'required_without:name_en'],
             'discount_type' => ['required', 'in:fixed,percentage'],
             'category' => ['sometimes', 'string', 'max:40'],
             'value' => ['required', 'numeric', 'gt:0'],
@@ -185,8 +261,17 @@ final class FinanceBillingController extends Controller
             'requires_approval' => ['sometimes', 'boolean'],
         ]);
 
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        $code = ! empty($validated['code'])
+            ? strtoupper(trim((string) $validated['code']))
+            : 'DSC-'.Str::upper(Str::random(6));
+
         Discount::query()->create([
             ...$validated,
+            'code' => $code,
+            'name_en' => $nameEn !== '' ? $nameEn : $nameAr,
+            'name_ar' => $nameAr !== '' ? $nameAr : $nameEn,
             'discount_type' => DiscountType::from($validated['discount_type']),
             'value' => MoneyMath::normalize((string) $validated['value']),
             'max_amount' => isset($validated['max_amount']) ? MoneyMath::normalize((string) $validated['max_amount']) : null,

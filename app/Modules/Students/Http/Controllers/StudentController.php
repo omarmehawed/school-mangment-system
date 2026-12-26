@@ -25,6 +25,7 @@ use App\Modules\Students\Models\StudentDocumentType;
 use App\Modules\Students\Models\StudentEmergencyContact;
 use App\Modules\Students\Models\StudentGuardian;
 use App\Modules\Students\Models\StudentPreviousSchool;
+use App\Modules\Students\Services\IdentityUniquenessService;
 use App\Modules\Students\Services\StudentNumberService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +52,9 @@ final class StudentController extends Controller
         $academicYearId = $request->filled('academic_year_id') ? $request->integer('academic_year_id') : null;
         $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
         $schoolClassId = $request->filled('school_class_id') ? $request->integer('school_class_id') : null;
+        $financialFilter = (string) $request->query('financial_filter', 'all');
+        $unpaidCategoryId = $request->filled('unpaid_category_id') ? $request->integer('unpaid_category_id') : null;
+        $suspensionTypeFilter = (string) $request->query('suspension_type', '');
 
         $students = Student::query()
             ->visibleTo($actor)
@@ -67,6 +71,35 @@ final class StudentController extends Controller
                 });
             })
             ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
+            ->when($financialFilter === 'platform_suspended', static fn ($q) => $q->where('is_platform_suspended', true))
+            ->when($financialFilter === 'unblock_requested', static fn ($q) => $q->where('is_platform_suspended', true)->whereNotNull('unblock_requested_at'))
+            ->when($suspensionTypeFilter !== '' && in_array($suspensionTypeFilter, Student::SUSPENSION_TYPES, true), static fn ($q) => $q->where('is_platform_suspended', true)->where('platform_suspension_type', $suspensionTypeFilter))
+            ->when($financialFilter === 'unpaid_balance' && Schema::hasTable('student_financial_accounts'), static function ($q): void {
+                $ids = \App\Modules\Finance\Models\StudentFinancialAccount::query()->where('balance', '>', 0)->pluck('student_id');
+                $q->whereIn('id', $ids);
+            })
+            ->when($financialFilter === 'fully_paid' && Schema::hasTable('student_financial_accounts'), static function ($q): void {
+                $unpaidIds = \App\Modules\Finance\Models\StudentFinancialAccount::query()->where('balance', '>', 0)->pluck('student_id');
+                $q->whereNotIn('id', $unpaidIds);
+            })
+            ->when($financialFilter === 'overdue_installment' && Schema::hasTable('installments'), static function ($q): void {
+                $today = now()->toDateString();
+                $accountIds = \App\Modules\Finance\Models\Installment::query()
+                    ->where('remaining_amount', '>', 0)
+                    ->where(static fn ($sq) => $sq->where('status', 'overdue')->orWhereDate('due_date', '<', $today))
+                    ->join('installment_plans', 'installment_plans.id', '=', 'installments.installment_plan_id')
+                    ->pluck('installment_plans.student_financial_account_id');
+                $studentIds = \App\Modules\Finance\Models\StudentFinancialAccount::query()->whereIn('id', $accountIds)->pluck('student_id');
+                $q->whereIn('id', $studentIds);
+            })
+            ->when($financialFilter === 'unpaid_category' && $unpaidCategoryId !== null && Schema::hasTable('charges'), static function ($q) use ($unpaidCategoryId): void {
+                $studentIds = \App\Modules\Finance\Models\Charge::query()
+                    ->where('remaining_amount', '>', 0)
+                    ->whereNotIn('status', ['cancelled', 'waived'])
+                    ->whereHas('billableItem', static fn ($iq) => $iq->where('billable_category_id', $unpaidCategoryId))
+                    ->pluck('student_id');
+                $q->whereIn('id', $studentIds);
+            })
             ->when($branchId !== null || $academicYearId !== null || $gradeLevelId !== null || $schoolClassId !== null, static function ($q) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
                 $q->whereHas('enrollments', static function ($e) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
                     if ($branchId !== null) {
@@ -97,6 +130,9 @@ final class StudentController extends Controller
                 'academic_year_id' => $academicYearId,
                 'grade_level_id' => $gradeLevelId,
                 'school_class_id' => $schoolClassId,
+                'financial_filter' => $financialFilter,
+                'unpaid_category_id' => $unpaidCategoryId,
+                'suspension_type' => $suspensionTypeFilter,
             ],
             'options' => [
                 'branches' => Branch::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
@@ -108,9 +144,13 @@ final class StudentController extends Controller
                     ->when($gradeLevelId !== null, static fn ($q) => $q->where('grade_level_id', $gradeLevelId))
                     ->orderBy('name_en')
                     ->get(['id', 'name_en', 'name_ar']),
+                'feeCategories' => Schema::hasTable('billable_categories')
+                    ? \App\Modules\Finance\Models\BillableCategory::query()->orderBy('sort_order')->get(['id', 'name_en', 'name_ar'])
+                    : [],
             ],
             'can' => [
                 'bulk_update' => $actor->can('students.update') || $actor->isSchoolAdministrator(),
+                'manage_platform_access' => $actor->can('students.platform_access.manage') || $actor->isSchoolAdministrator(),
             ],
         ]);
     }
@@ -133,6 +173,96 @@ final class StudentController extends Controller
             ->update(['status' => $validated['status']]);
 
         return back()->with('success', __(':count student(s) updated.', ['count' => $updated]));
+    }
+
+    public function bulkPlatformAccess(Request $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $validated = $request->validate([
+            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'student_ids.*' => ['integer'],
+            'suspend' => ['required', 'boolean'],
+            'suspension_type' => ['nullable', 'string', Rule::in(Student::SUSPENSION_TYPES)],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'suspended_until' => ['nullable', 'date'],
+        ]);
+
+        $suspend = (bool) $validated['suspend'];
+        $type = $validated['suspension_type'] ?? 'financial';
+        $payload = $suspend
+            ? [
+                'is_platform_suspended' => true,
+                'platform_suspension_type' => $type,
+                'platform_suspended_reason' => $validated['reason'] ?: null,
+                'platform_suspended_until' => ! empty($validated['suspended_until']) ? Carbon::parse((string) $validated['suspended_until']) : null,
+                'platform_suspended_at' => now(),
+                'platform_suspended_by' => $actor->id,
+                'unblock_requested_at' => null,
+                'unblock_request_note' => null,
+            ]
+            : [
+                'is_platform_suspended' => false,
+                'platform_suspension_type' => null,
+                'platform_suspended_reason' => null,
+                'platform_suspended_until' => null,
+                'platform_suspended_at' => null,
+                'platform_suspended_by' => null,
+                'unblock_requested_at' => null,
+                'unblock_request_note' => null,
+            ];
+
+        $updated = Student::query()
+            ->visibleTo($actor)
+            ->whereIn('id', $validated['student_ids'])
+            ->update($payload);
+
+        return back()->with('success', $suspend
+            ? __('Suspended platform access for :count student(s).', ['count' => $updated])
+            : __('Reactivated platform access for :count student(s).', ['count' => $updated]));
+    }
+
+    public function togglePlatformAccess(Request $request, Student $student): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->authorize('view', $student);
+
+        $validated = $request->validate([
+            'suspend' => ['required', 'boolean'],
+            'suspension_type' => ['nullable', 'string', Rule::in(Student::SUSPENSION_TYPES)],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'suspended_until' => ['nullable', 'date'],
+        ]);
+
+        $suspend = (bool) $validated['suspend'];
+        $type = $validated['suspension_type'] ?? 'financial';
+        $student->forceFill($suspend
+            ? [
+                'is_platform_suspended' => true,
+                'platform_suspension_type' => $type,
+                'platform_suspended_reason' => $validated['reason'] ?: null,
+                'platform_suspended_until' => ! empty($validated['suspended_until']) ? Carbon::parse((string) $validated['suspended_until']) : null,
+                'platform_suspended_at' => now(),
+                'platform_suspended_by' => $actor->id,
+                'unblock_requested_at' => null,
+                'unblock_request_note' => null,
+            ]
+            : [
+                'is_platform_suspended' => false,
+                'platform_suspension_type' => null,
+                'platform_suspended_reason' => null,
+                'platform_suspended_until' => null,
+                'platform_suspended_at' => null,
+                'platform_suspended_by' => null,
+                'unblock_requested_at' => null,
+                'unblock_request_note' => null,
+            ])->save();
+
+        return back()->with('success', $suspend
+            ? __('Platform access suspended for this student.')
+            : __('Platform access reactivated for this student.'));
     }
 
     public function checkDuplicates(Request $request): JsonResponse
@@ -190,6 +320,12 @@ final class StudentController extends Controller
 
         $studentNumber = trim((string) ($validated['student_number'] ?? ''));
 
+        app(IdentityUniquenessService::class)->assertUniqueForStudent(
+            nationalId: $validated['identification_number'] ?? null,
+            email: $validated['personal_email'] ?? null,
+            phone: $validated['primary_phone'] ?? null,
+        );
+
         $student = Student::query()->create([
             ...$validated,
             'student_number' => $studentNumber !== '' ? $studentNumber : null,
@@ -208,27 +344,79 @@ final class StudentController extends Controller
         $actor = $request->user();
         $this->authorize('view', $student);
 
-        $student->load([
-            'guardianLinks.guardian',
-            'emergencyContacts',
-            'previousSchools',
-            'admissionApplications.admissionPeriod:id,name_en,name_ar',
-            'admissionApplications.requestedGradeLevel:id,name_en,name_ar',
-            'documents.documentType:id,name_en,name_ar,code,is_sensitive',
+        $isAdmin = $actor->isSchoolAdministrator();
+
+        $can = [
+            'overview_view' => $isAdmin || $actor->can('students.profile.view') || $actor->can('students.view'),
+            'profile_edit' => $isAdmin || $actor->can('students.profile.edit') || $actor->can('students.update'),
+            'academic_view' => $isAdmin || $actor->can('students.academic.view') || $actor->can('results.view') || $actor->can('learning_progress.view') || $actor->can('learning_progress.view_student'),
+            'finance_view' => $isAdmin || $actor->can('students.finance.view') || $actor->can('finance.view'),
+            'affairs_view' => $isAdmin || $actor->can('students.affairs.view') || $actor->can('attendance.view') || $actor->can('student_affairs.cases.view') || $actor->can('student_affairs.incidents.view'),
+            'documents_view' => $isAdmin || $actor->can('students.documents.view') || $actor->can('student_documents.view'),
+            'documents_create' => $isAdmin || $actor->can('students.documents.create') || $actor->can('student_documents.upload'),
+            'documents_edit' => $isAdmin || $actor->can('students.documents.edit') || $actor->can('student_documents.verify') || $actor->can('student_documents.manage'),
+            'documents_delete' => $isAdmin || $actor->can('students.documents.delete') || $actor->can('student_documents.manage'),
+            'guardians_view' => $isAdmin || $actor->can('students.guardians.view') || $actor->can('guardians.view') || $actor->can('student_guardians.manage'),
+            'guardians_create' => $isAdmin || $actor->can('students.guardians.create') || $actor->can('student_guardians.manage'),
+            'guardians_edit' => $isAdmin || $actor->can('students.guardians.edit') || $actor->can('student_guardians.manage'),
+            'guardians_delete' => $isAdmin || $actor->can('students.guardians.delete') || $actor->can('student_guardians.manage'),
+            'manage_platform_access' => $isAdmin || $actor->can('students.platform_access.manage'),
+        ];
+
+        // Load only relations permitted for this actor (Zero Data Leakage)
+        $relations = [
+            'creator:id,name',
+            'updater:id,name',
+            'platformSuspender:id,name',
             'enrollments.academicYear:id,name_en,name_ar',
             'enrollments.branch:id,name_en,name_ar',
             'enrollments.gradeLevel:id,name_en,name_ar',
             'enrollments.schoolClass:id,name_en,name_ar,code',
-            'enrollments.movements.fromBranch:id,name_en,name_ar',
-            'enrollments.movements.toBranch:id,name_en,name_ar',
-            'enrollments.movements.fromSchoolClass:id,name_en,name_ar',
-            'enrollments.movements.toSchoolClass:id,name_en,name_ar',
-            'statusHistories.actor:id,name,username',
-        ]);
+        ];
+        if ($can['guardians_view']) {
+            $relations[] = 'guardianLinks.guardian';
+            $relations[] = 'guardianLinks.creator:id,name';
+            $relations[] = 'guardianLinks.updater:id,name';
+            $relations[] = 'emergencyContacts';
+        }
+        if ($can['documents_view']) {
+            $relations[] = 'documents.documentType:id,name_en,name_ar,code,is_sensitive';
+            $relations[] = 'documents.uploader:id,name';
+            $relations[] = 'documents.verifier:id,name';
+            $relations[] = 'documents.updater:id,name';
+        }
+        if ($can['affairs_view']) {
+            $relations[] = 'previousSchools';
+            $relations[] = 'admissionApplications.admissionPeriod:id,name_en,name_ar';
+            $relations[] = 'admissionApplications.requestedGradeLevel:id,name_en,name_ar';
+            $relations[] = 'enrollments.movements.fromBranch:id,name_en,name_ar';
+            $relations[] = 'enrollments.movements.toBranch:id,name_en,name_ar';
+            $relations[] = 'enrollments.movements.fromSchoolClass:id,name_en,name_ar';
+            $relations[] = 'enrollments.movements.toSchoolClass:id,name_en,name_ar';
+            $relations[] = 'statusHistories.actor:id,name,username';
+        }
+        $student->load($relations);
 
-        $canViewSensitive = $actor->can('students.view_sensitive');
-        $canViewMedical = $actor->can('students.view_medical');
+        $enParts = trim(implode(' ', array_filter([$student->first_name_en, $student->middle_name_en, $student->last_name_en])));
+        $arParts = trim(implode(' ', array_filter([$student->first_name_ar, $student->middle_name_ar, $student->last_name_ar])));
+        $primaryName = trim(implode(' ', array_filter([$student->first_name, $student->father_full_name])));
+        $fallbackName = $student->full_four_part_name ?: ($primaryName !== '' ? $primaryName : ($student->student_number ?: "#{$student->id}"));
+        $displayEn = $enParts !== '' ? $enParts : ($arParts !== '' ? $arParts : $fallbackName);
+        $displayAr = $arParts !== '' ? $arParts : ($enParts !== '' ? $enParts : $fallbackName);
+
+        $canViewSensitive = $isAdmin || $actor->can('students.view_sensitive');
+        $canViewMedical = $isAdmin || $actor->can('students.view_medical');
+
+        $ageYears = $student->date_of_birth !== null ? (int) $student->date_of_birth->age : null;
+
         $studentData = $student->toArray();
+        $studentData['display_name_en'] = $displayEn;
+        $studentData['display_name_ar'] = $displayAr;
+        $studentData['age_years'] = $ageYears;
+        $studentData['is_legal_id_age'] = $ageYears !== null && $ageYears >= 15;
+        $studentData['avatar_url'] = $student->profile_photo_path
+            ? \Illuminate\Support\Facades\Storage::url($student->profile_photo_path)
+            : null;
         $studentData['identification_number_masked'] = $student->identification_number !== null
             ? ($canViewSensitive
                 ? $student->identification_number
@@ -241,11 +429,35 @@ final class StudentController extends Controller
                 'emergency_notes' => $student->medical_emergency_notes,
             ]
             : null;
+        $studentData['audit_attribution'] = [
+            'created_by' => $student->creator ? ['id' => $student->creator->id, 'name' => $student->creator->name] : null,
+            'created_at' => $student->created_at?->toIso8601String(),
+            'updated_by' => $student->updater ? ['id' => $student->updater->id, 'name' => $student->updater->name] : null,
+            'updated_at' => $student->updated_at?->toIso8601String(),
+            'suspended_by' => $student->platformSuspender ? ['id' => $student->platformSuspender->id, 'name' => $student->platformSuspender->name] : null,
+            'suspended_at' => $student->platform_suspended_at?->toIso8601String(),
+        ];
 
-        $canViewAttendance = $actor->can('attendance.view');
-        $attendanceMonth = $request->string('attendance_month')->toString() ?: now()->format('Y-m');
+        // Explicitly strip unauthorized nested arrays so they are never leaked
+        if (! $can['guardians_view']) {
+            $studentData['guardian_links'] = [];
+            $studentData['emergency_contacts'] = [];
+        }
+        if (! $can['documents_view']) {
+            $studentData['documents'] = [];
+        }
+        if (! $can['affairs_view']) {
+            $studentData['previous_schools'] = [];
+            $studentData['admission_applications'] = [];
+            $studentData['status_histories'] = [];
+        }
+
+        // Attendance & Affairs data (strictly gated)
         $attendanceData = null;
-        if ($canViewAttendance) {
+        $attendanceRate = null;
+        $affairsIncidents = [];
+        if ($can['affairs_view']) {
+            $attendanceMonth = $request->string('attendance_month')->toString() ?: now()->format('Y-m');
             $mStart = Carbon::parse($attendanceMonth.'-01')->startOfMonth();
             $mEnd = $mStart->copy()->endOfMonth();
             $attRecords = AttendanceRecord::query()
@@ -258,6 +470,12 @@ final class StudentController extends Controller
                 })
                 ->orderByDesc('id')
                 ->get();
+
+            $totalDaily = $attRecords->count();
+            if ($totalDaily > 0) {
+                $presentCount = $attRecords->filter(static fn ($r): bool => in_array((string) ($r->status->value ?? $r->status), ['present', 'late'], true))->count();
+                $attendanceRate = (int) round(($presentCount / $totalDaily) * 100);
+            }
 
             $leftEarlyDates = EarlyDepartureRequest::query()
                 ->where('student_id', $student->id)
@@ -277,47 +495,179 @@ final class StudentController extends Controller
 
             $attendanceData = [
                 'month' => $attendanceMonth,
+                'attendance_rate' => $attendanceRate,
                 'records' => $attRecords,
                 'left_early_dates' => $leftEarlyDates,
                 'authorized_pickups' => $pickups,
-                'can_manage_pickups' => $actor->can('attendance.pickups.manage'),
+                'can_manage_pickups' => $isAdmin || $actor->can('attendance.pickups.manage'),
             ];
+
+            if (Schema::hasTable('behavioral_incidents') && Schema::hasTable('behavioral_incident_students') && class_exists(\App\Modules\StudentAffairs\Models\BehavioralIncident::class)) {
+                $affairsIncidents = \App\Modules\StudentAffairs\Models\BehavioralIncident::query()
+                    ->with('reporter:id,name')
+                    ->whereHas('students', static fn ($q) => $q->where('students.id', $student->id))
+                    ->orderByDesc('id')
+                    ->limit(25)
+                    ->get()
+                    ->map(static function ($inc): array {
+                        $actorUser = $inc->reporter;
+
+                        return [
+                            'id' => $inc->id,
+                            'incident_number' => $inc->incident_number ?? "#{$inc->id}",
+                            'severity' => is_object($inc->severity) ? $inc->severity->value : (string) ($inc->severity ?? 'low'),
+                            'status' => is_object($inc->status) ? $inc->status->value : (string) ($inc->status ?? 'open'),
+                            'description' => $inc->description ?? '',
+                            'incident_date' => $inc->incident_date ? Carbon::parse($inc->incident_date)->toDateString() : null,
+                            'actor' => $actorUser ? ['id' => $actorUser->id, 'name' => $actorUser->name] : null,
+                            'updated_at' => $inc->updated_at?->toIso8601String(),
+                        ];
+                    })
+                    ->values()
+                    ->all();
+            }
         }
 
+        // Academic & Exams data (strictly gated)
         $learningData = null;
-        if (($actor->can('learning_progress.view_student') || $actor->can('learning_progress.view')) && Schema::hasTable('learning_spaces')) {
-            $activeEnr = $student->enrollments->firstWhere('enrollment_status', 'active');
-            $subjectsProgress = [];
-            if ($activeEnr !== null) {
-                $progService = app(LearningProgressService::class);
-                $spaces = LearningSpace::query()
-                    ->with('subject')
-                    ->where('school_class_id', $activeEnr->school_class_id)
-                    ->where('academic_year_id', $activeEnr->academic_year_id)
-                    ->where('status', 'active')
+        $examResultsData = null;
+        $latestExamAverage = null;
+        if ($can['academic_view']) {
+            if (Schema::hasTable('learning_spaces')) {
+                $activeEnr = $student->enrollments->firstWhere('enrollment_status', 'active');
+                $subjectsProgress = [];
+                if ($activeEnr !== null) {
+                    $progService = app(LearningProgressService::class);
+                    $spaces = LearningSpace::query()
+                        ->with('subject')
+                        ->where('school_class_id', $activeEnr->school_class_id)
+                        ->where('academic_year_id', $activeEnr->academic_year_id)
+                        ->where('status', 'active')
+                        ->get();
+                    foreach ($spaces as $sp) {
+                        $subjectsProgress[] = [
+                            'space_id' => $sp->id,
+                            'subject_name_en' => $sp->subject->name_en ?? '',
+                            'subject_name_ar' => $sp->subject->name_ar ?? '',
+                            'progress' => $progService->spaceProgressForStudent($sp, $student),
+                        ];
+                    }
+                }
+                $learningData = ['subjects' => $subjectsProgress];
+            }
+
+            $examResultsData = [];
+            if (Schema::hasTable('student_subject_results') && class_exists(\App\Modules\Results\Models\StudentSubjectResult::class)) {
+                $rows = \App\Modules\Results\Models\StudentSubjectResult::query()
+                    ->with(['subject:id,name_en,name_ar'])
+                    ->where('student_id', $student->id)
+                    ->orderByDesc('id')
+                    ->limit(30)
                     ->get();
-                foreach ($spaces as $sp) {
-                    $subjectsProgress[] = [
-                        'space_id' => $sp->id,
-                        'subject_name_en' => $sp->subject->name_en ?? '',
-                        'subject_name_ar' => $sp->subject->name_ar ?? '',
-                        'progress' => $progService->spaceProgressForStudent($sp, $student),
+
+                $percentages = [];
+                foreach ($rows as $row) {
+                    $pct = $row->percentage !== null ? (float) $row->percentage : null;
+                    if ($pct !== null) {
+                        $percentages[] = $pct;
+                    }
+                    $updatedById = $row->updated_by ?? $row->created_by ?? null;
+                    $actorUser = $updatedById !== null ? User::query()->find($updatedById, ['id', 'name']) : null;
+                    $examResultsData[] = [
+                        'id' => $row->id,
+                        'subject_name_en' => $row->subject?->name_en ?? '—',
+                        'subject_name_ar' => $row->subject?->name_ar ?? '—',
+                        'obtained_score' => (string) ($row->total_score ?? $row->final_score ?? '0'),
+                        'max_score' => (string) ($row->max_score ?? '100'),
+                        'percentage' => $pct,
+                        'grade_band' => $row->grade_band ?? null,
+                        'actor' => $actorUser ? ['id' => $actorUser->id, 'name' => $actorUser->name] : null,
+                        'updated_at' => $row->updated_at?->toIso8601String(),
                     ];
                 }
+                if ($percentages !== []) {
+                    $latestExamAverage = round(array_sum($percentages) / count($percentages), 1);
+                }
             }
-            $learningData = [
-                'subjects' => $subjectsProgress,
+        }
+
+        // Finance data (strictly gated — omitted completely if user lacks finance permission)
+        $financeData = null;
+        if ($can['finance_view'] && Schema::hasTable('student_financial_accounts')) {
+            $account = \App\Modules\Finance\Models\StudentFinancialAccount::query()
+                ->where('student_id', $student->id)
+                ->first();
+
+            $invoices = \App\Modules\Finance\Models\Invoice::query()
+                ->where('student_id', $student->id)
+                ->orderByDesc('id')
+                ->limit(20)
+                ->get(['id', 'invoice_number', 'total_amount', 'paid_amount', 'outstanding_amount', 'currency_code', 'status', 'issue_date', 'due_date']);
+
+            $plans = $account !== null
+                ? \App\Modules\Finance\Models\InstallmentPlan::query()
+                    ->with('installments:id,installment_plan_id,sequence_number,due_date,amount_due,paid_amount,remaining_amount,status')
+                    ->where('student_financial_account_id', $account->id)
+                    ->orderByDesc('id')
+                    ->limit(10)
+                    ->get(['id', 'plan_number', 'name_en', 'name_ar', 'total_planned_amount', 'installment_count', 'status'])
+                : collect();
+
+            $discounts = \App\Modules\Finance\Models\ChargeDiscount::query()
+                ->whereHas('charge', static fn ($q) => $q->where('student_id', $student->id))
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get(['id', 'discount_name_en_snapshot', 'discount_name_ar_snapshot', 'calculated_amount', 'status', 'reason']);
+
+            $payments = $account !== null
+                ? \App\Modules\Finance\Models\PaymentTransaction::query()
+                    ->with('paymentMethod:id,name_en,name_ar')
+                    ->where('student_financial_account_id', $account->id)
+                    ->orderByDesc('id')
+                    ->limit(20)
+                    ->get(['id', 'reference', 'amount', 'currency_code', 'status', 'payment_method_id', 'confirmed_at', 'created_at'])
+                : collect();
+
+            $financeData = [
+                'currency_code' => $account?->currency_code ?? \App\Modules\Finance\Support\FinanceCurrency::defaultCode(),
+                'account' => $account ? [
+                    'account_number' => $account->account_number,
+                    'total_charged' => (string) $account->total_charged,
+                    'total_discounted' => (string) $account->total_discounted,
+                    'total_paid' => (string) $account->total_paid,
+                    'balance' => (string) $account->balance,
+                ] : null,
+                'invoices' => $invoices,
+                'installment_plans' => $plans,
+                'discounts' => $discounts,
+                'payments' => $payments,
             ];
         }
 
         return Inertia::render('students/show', [
             'student' => $studentData,
+            'can' => $can,
+            'kpis' => [
+                'attendance_rate' => $can['affairs_view'] ? $attendanceRate : null,
+                'fee_balance' => $can['finance_view'] ? ($financeData['account']['balance'] ?? '0.00') : null,
+                'fee_currency' => $can['finance_view'] ? ($financeData['currency_code'] ?? 'EGP') : null,
+                'latest_exam_average' => $can['academic_view'] ? $latestExamAverage : null,
+            ],
             'attendanceData' => $attendanceData,
+            'affairsIncidents' => $can['affairs_view'] ? $affairsIncidents : null,
             'learningData' => $learningData,
-            'allowedTransitions' => array_map(static fn (StudentStatus $s): string => $s->value, $student->status->allowedTransitions()),
-            'guardians' => Guardian::query()->orderBy('first_name_en')->limit(200)->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'primary_phone']),
-            'documentTypes' => StudentDocumentType::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code', 'requires_expiry_date', 'is_sensitive']),
-            'documentStatuses' => StudentDocumentStatus::values(),
+            'examResultsData' => $examResultsData,
+            'financeData' => $financeData,
+            'allowedTransitions' => $can['profile_edit']
+                ? array_map(static fn (StudentStatus $s): string => $s->value, $student->status->allowedTransitions())
+                : [],
+            'guardians' => $can['guardians_view']
+                ? Guardian::query()->orderBy('first_name_en')->limit(200)->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'primary_phone'])
+                : [],
+            'documentTypes' => $can['documents_view']
+                ? StudentDocumentType::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code', 'requires_expiry_date', 'is_sensitive'])
+                : [],
+            'documentStatuses' => $can['documents_view'] ? StudentDocumentStatus::values() : [],
             'academicYears' => AcademicYear::query()->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar']),
             'branches' => Branch::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
             'gradeLevels' => GradeLevel::query()->where('status', 'active')->orderBy('display_order')->get(['id', 'name_en', 'name_ar']),
@@ -356,6 +706,14 @@ final class StudentController extends Controller
         if (($validated['identification_number'] ?? '') === '') {
             unset($validated['identification_number']);
         }
+
+        app(IdentityUniquenessService::class)->assertUniqueForStudent(
+            nationalId: $validated['identification_number'] ?? null,
+            email: $validated['personal_email'] ?? null,
+            phone: $validated['primary_phone'] ?? null,
+            ignoreStudentId: $student->id,
+            ignoreUserId: $student->user_id,
+        );
 
         $student->update([
             ...$validated,

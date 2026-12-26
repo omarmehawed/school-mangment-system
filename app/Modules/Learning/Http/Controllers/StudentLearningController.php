@@ -44,7 +44,7 @@ final class StudentLearningController extends Controller
         $enrollment = $this->scopeService->activeStudentEnrollmentForUser($user);
 
         if ($enrollment === null || $enrollment->student === null) {
-            return Inertia::render('student/learning/index', [
+            return Inertia::render('portals/student/learning/index', [
                 'hasActiveEnrollment' => false,
                 'spaces' => [],
                 'thisWeekHomework' => [],
@@ -163,7 +163,7 @@ final class StudentLearningController extends Controller
             ])
             ->values();
 
-        return Inertia::render('student/learning/index', [
+        return Inertia::render('portals/student/learning/index', [
             'hasActiveEnrollment' => true,
             'spaces' => $spaces->map(fn (LearningSpace $sp): array => [
                 'id' => $sp->id,
@@ -209,7 +209,7 @@ final class StudentLearningController extends Controller
             ->get()
             ->keyBy('lesson_id');
 
-        return Inertia::render('student/learning/space-show', [
+        return Inertia::render('portals/student/learning/space-show', [
             'space' => [
                 'id' => $space->id,
                 'subject_name_en' => $space->subject->name_en ?? '',
@@ -259,7 +259,7 @@ final class StudentLearningController extends Controller
         $progress = $this->progressService->recordLessonView($enrollment->student, $lesson);
         $lesson->load('resources');
 
-        return Inertia::render('student/learning/lesson-show', [
+        return Inertia::render('portals/student/learning/lesson-show', [
             'lesson' => [
                 'id' => $lesson->id,
                 'title' => $lesson->title,
