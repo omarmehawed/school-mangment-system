@@ -200,6 +200,13 @@ final class UnifiedFeeAssignmentService
                     'issue_immediately' => true,
                 ], $actorId);
 
+                if (! empty($payload['payment_gateway_id']) || ! empty($payload['allowed_online_methods'])) {
+                    $invoice->update([
+                        'payment_gateway_id' => ! empty($payload['payment_gateway_id']) ? (int) $payload['payment_gateway_id'] : null,
+                        'allowed_online_methods' => ! empty($payload['allowed_online_methods']) ? (string) $payload['allowed_online_methods'] : null,
+                    ]);
+                }
+
                 // Optional inline Installment Plan (Guardrail #3: exact MoneyMath split with remainder on last installment)
                 if (
                     ($payload['payment_plan'] ?? 'full') === 'installments'

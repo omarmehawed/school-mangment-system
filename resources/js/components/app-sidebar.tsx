@@ -75,7 +75,7 @@ export function AppSidebar() {
     };
 
     return (
-        <Sidebar side={isRtl ? 'right' : 'left'} collapsible="icon" variant="inset">
+        <Sidebar side={isRtl ? 'right' : 'left'} collapsible="icon" variant="inset" className="hidden lg:flex">
             <SidebarHeader className="border-b border-sidebar-border/60 pb-2">
                 <SidebarMenu>
                     <SidebarMenuItem>
@@ -88,7 +88,7 @@ export function AppSidebar() {
                 </SidebarMenu>
             </SidebarHeader>
 
-            <SidebarContent className="gap-1 py-2">
+            <SidebarContent className="gap-1 overflow-x-hidden py-2">
                 {/* Pinned groups (Dashboard for Admin, or full dedicated sidebar for Student/Teacher/Parent portals) */}
                 {pinnedGroups.map((group) => (
                     <SidebarGroup key={group.id} className="px-2 py-0.5">

@@ -66,6 +66,7 @@ class Student extends Model
         'middle_name_en',
         'last_name_en',
         'profile_photo_path',
+        'photo_path',
         'date_of_birth',
         'gender',
         'nationality',
@@ -121,6 +122,45 @@ class Student extends Model
         'medical_allergies',
         'medical_emergency_notes',
     ];
+
+    /** @var list<string> */
+    protected $appends = ['photo_url', 'photo_thumb_url', 'avatar_url', 'avatar_thumb_url'];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        $raw = $this->photo_path ?: $this->profile_photo_path;
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://') || str_starts_with($raw, '/')) {
+            return $raw;
+        }
+
+        return '/storage/'.ltrim($raw, '/');
+    }
+
+    public function getPhotoThumbUrlAttribute(): ?string
+    {
+        $raw = $this->photo_path ?: $this->profile_photo_path;
+        if (is_string($raw) && str_starts_with($raw, 'official-photos/')) {
+            $thumb = \App\Services\OfficialPhotoValidatorService::thumbPathFor($raw);
+            if ($thumb !== null) {
+                return '/storage/'.ltrim($thumb, '/');
+            }
+        }
+
+        return $this->photo_url;
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->photo_url;
+    }
+
+    public function getAvatarThumbUrlAttribute(): ?string
+    {
+        return $this->photo_thumb_url;
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

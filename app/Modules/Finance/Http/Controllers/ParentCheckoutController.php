@@ -10,6 +10,8 @@ use App\Modules\Finance\Adapters\ConfigurableOnlineGatewayAdapter;
 use App\Modules\Finance\Enums\PaymentAttemptStatus;
 use App\Modules\Finance\Enums\PaymentStatus;
 use App\Modules\Finance\Models\Charge;
+use App\Modules\Finance\Models\Installment;
+use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\PaymentAttempt;
 use App\Modules\Finance\Models\PaymentEvent;
 use App\Modules\Finance\Models\PaymentMethod;
@@ -37,8 +39,11 @@ final class ParentCheckoutController extends Controller
 
         $validated = $request->validate([
             'student_id' => ['required', 'integer'],
+            'invoice_id' => ['nullable', 'integer'],
+            'installment_id' => ['nullable', 'integer'],
+            'other_fee_id' => ['nullable', 'integer'],
             'charge_id' => ['nullable', 'integer'],
-            'amount' => ['required', 'numeric', 'min:1'],
+            'amount' => ['nullable', 'numeric', 'min:0.01'],
             'method' => ['required', 'string', 'in:card,wallet'],
         ]);
 
@@ -49,24 +54,98 @@ final class ParentCheckoutController extends Controller
 
         abort_if($student === null, 403, __('You are not authorized to pay for this student.'));
 
-        $categoryIds = [];
-        if (! empty($validated['charge_id'])) {
-            $charge = Charge::query()
-                ->with('billableItem')
-                ->where('id', (int) $validated['charge_id'])
-                ->whereHas('financialAccount', static fn ($q) => $q->where('student_id', $student->id))
+        $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
+        $invoice = null;
+        $installment = null;
+        $payableAmount = 0.0;
+
+        // Deliverable 1: Compute exact fixed payable amount SERVER-SIDE (never trust arbitrary client amounts)
+        if (! empty($validated['other_fee_id'])) {
+            $otherFee = \App\Modules\Finance\Models\SchoolOtherFee::query()->find((int) $validated['other_fee_id']);
+            if ($otherFee === null || $otherFee->isExpired()) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __('This optional fee is no longer available or has expired.'),
+                ], 422);
+            }
+            $invoice = app(\App\Modules\Finance\Services\ThreePillarFinanceService::class)
+                ->materializeOptionalFeeInvoiceForStudent($student, $otherFee, $user->id);
+            $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
+            $payableAmount = round((float) $invoice->outstanding_amount, 2);
+        } elseif (! empty($validated['installment_id'])) {
+            $installment = Installment::query()
+                ->with(['plan.invoice.items.charge.billableItem'])
+                ->where('id', (int) $validated['installment_id'])
+                ->whereHas('plan', static fn ($q) => $q->where('student_financial_account_id', $account?->id ?? -1))
                 ->first();
 
-            if ($charge?->billableItem?->billable_category_id !== null) {
-                $categoryIds[] = (int) $charge->billableItem->billable_category_id;
+            if ($installment === null || (float) $installment->remaining_amount <= 0.00) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __('The selected installment is already paid or invalid.'),
+                ], 422);
             }
+
+            $payableAmount = round((float) $installment->remaining_amount, 2);
+            $invoice = $installment->plan?->invoice;
+        } elseif (! empty($validated['invoice_id'])) {
+            $invoice = Invoice::query()
+                ->with(['items.charge.billableItem'])
+                ->where('id', (int) $validated['invoice_id'])
+                ->where('student_id', $student->id)
+                ->first();
+
+            if ($invoice === null || (float) $invoice->outstanding_amount <= 0.00) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __('The selected invoice is already paid or invalid.'),
+                ], 422);
+            }
+
+            $payableAmount = round((float) $invoice->outstanding_amount, 2);
+        } else {
+            // Require explicit invoice_id or installment_id (fallback to student's single unpaid balance ONLY if amount wasn't tampered)
+            if ($account === null || (float) $account->balance <= 0.00) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __('Please select an unpaid invoice or installment to pay.'),
+                ], 422);
+            }
+            $payableAmount = round((float) $account->balance, 2);
+            $invoice = Invoice::query()
+                ->with(['items.charge.billableItem'])
+                ->where('student_id', $student->id)
+                ->where('outstanding_amount', '>', 0)
+                ->orderBy('due_date')
+                ->orderBy('id')
+                ->first();
         }
 
-        $gateway = $this->router->resolveForCategoryIds($categoryIds);
+        // Reject any tampered/arbitrary client-supplied partial or mismatched amount
+        if (isset($validated['amount']) && abs(round((float) $validated['amount'], 2) - $payableAmount) > 0.01) {
+            return response()->json([
+                'configured' => true,
+                'message' => __('Custom or partial payment amounts are not permitted. Please pay the exact scheduled amount.'),
+            ], 422);
+        }
+
+        $policyResolution = $this->router->resolvePolicyForInvoice($invoice);
+        $gateway = $policyResolution['gateway'];
+        $allowedPolicy = $policyResolution['allowed_online_methods'];
+
+        // Deliverable 2: Strict server-side enforcement of Admin-controlled payment method policy
+        if (! PaymentGatewayRouterService::isMethodAllowedByPolicy($validated['method'], $allowedPolicy)) {
+            return response()->json([
+                'configured' => true,
+                'allowed_online_methods' => $allowedPolicy,
+                'message' => __('The selected payment method is not permitted for this fee category or invoice.'),
+            ], 422);
+        }
 
         if ($gateway === null || ! $gateway->hasLiveCredentials()) {
             return response()->json([
                 'configured' => false,
+                'allowed_online_methods' => $allowedPolicy,
                 'message' => __('Online payment gateway is not configured yet.'),
             ], 422);
         }
@@ -74,11 +153,11 @@ final class ParentCheckoutController extends Controller
         if (! $gateway->supportsMethod($validated['method'])) {
             return response()->json([
                 'configured' => true,
+                'allowed_online_methods' => $allowedPolicy,
                 'message' => __('The selected payment method is not enabled for this gateway.'),
             ], 422);
         }
 
-        $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
         $branchId = $account?->branch_id
             ?? $student->enrollments()->latest('id')->value('branch_id')
             ?? \App\Modules\SchoolSetup\Models\Branch::query()->orderByDesc('is_default')->value('id');
@@ -106,10 +185,16 @@ final class ParentCheckoutController extends Controller
             'branch_id' => $branchId,
             'payment_method_id' => $paymentMethod->id,
             'gateway_code' => $gateway->code,
-            'amount' => number_format((float) $validated['amount'], 2, '.', ''),
+            'payment_channel' => 'online_gateway',
+            'amount' => number_format($payableAmount, 2, '.', ''),
             'currency_code' => $currency,
             'status' => PaymentStatus::Pending,
             'recorded_by' => $user->id,
+            'metadata' => array_filter([
+                'invoice_id' => $invoice?->id,
+                'installment_id' => $installment?->id,
+                'allowed_online_methods' => $allowedPolicy,
+            ]),
         ]);
 
         $attempt = PaymentAttempt::query()->create([

@@ -45,6 +45,7 @@ export function AssignFeesDialog({ open, onOpenChange, lookups, defaultCurrency,
         installment_count: '3',
         first_due_date: new Date().toISOString().slice(0, 10),
         interval_days: '30',
+        allowed_online_methods: '',
         notes: '',
     });
 
@@ -425,6 +426,23 @@ export function AssignFeesDialog({ open, onOpenChange, lookups, defaultCurrency,
                             />
                         </div>
                     )}
+                </div>
+
+                {/* Optional Online Payment Method Policy Override */}
+                <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+                    <Label className="text-xs font-medium">
+                        {isAr ? 'طريقة الدفع الأونلاين لهذه الفاتورة (اختياري)' : 'Online Payment Method Policy (Optional Override)'}
+                    </Label>
+                    <select
+                        className={SELECT_CLASS}
+                        value={form.data.allowed_online_methods}
+                        onChange={(e) => form.setData('allowed_online_methods', e.target.value)}
+                    >
+                        <option value="">{isAr ? 'الافتراضي حسب فئة المصروفات' : 'Inherit from Fee Category'}</option>
+                        <option value="both">{isAr ? 'كلاهما — يختار ولي الأمر (بطاقة أو محفظة)' : 'Both — Parent Chooses (Card or Wallet)'}</option>
+                        <option value="card_only">{isAr ? 'بطاقة بنكية فقط' : 'Bank Card Only'}</option>
+                        <option value="wallet_only">{isAr ? 'محفظة إلكترونية فقط' : 'Mobile Wallet Only'}</option>
+                    </select>
                 </div>
 
                 {/* Live Net Payable Summary */}

@@ -4,12 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Modules\Attendance\Services\SidebarBadgeService;
 use App\Modules\Auth\Services\UserAccountSummaryService;
-use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
-use App\Modules\SchoolSetup\Models\SchoolProfile;
+use App\Modules\Core\Services\ReferenceDataCacheService;
 use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Enums\Locale;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -44,43 +42,10 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $locale = Locale::tryFrom(app()->getLocale()) ?? Locale::En;
+        $refCache = app(ReferenceDataCacheService::class);
 
-        $schoolContext = null;
-        if (Schema::hasTable('school_profiles')) {
-            $profile = SchoolProfile::query()->with(['branding', 'localization', 'branches' => fn ($q) => $q->where('status', 'active')])->first();
-            if ($profile !== null) {
-                $schoolContext = [
-                    'name_en' => $profile->name_en,
-                    'name_ar' => $profile->name_ar,
-                    'display_name' => $profile->display_name,
-                    'setup_completed' => $profile->setup_completed_at !== null,
-                    'branch_count' => $profile->branches->count(),
-                    'branding' => $profile->branding !== null ? [
-                        'primary_color' => $profile->branding->primary_color,
-                        'secondary_color' => $profile->branding->secondary_color,
-                        'accent_color' => $profile->branding->accent_color,
-                        'main_logo_path' => $profile->branding->main_logo_path,
-                    ] : null,
-                    'localization' => $profile->localization !== null ? [
-                        'timezone' => $profile->localization->timezone,
-                        'date_format' => $profile->localization->date_format,
-                        'time_format' => $profile->localization->time_format,
-                        'week_start_day' => $profile->localization->week_start_day,
-                        'number_format' => $profile->localization->number_format,
-                        'currency_code' => $profile->localization->currency_code,
-                    ] : null,
-                ];
-            }
-        }
-
-        $enabledModules = null;
-        if (Schema::hasTable('school_module_settings') && SchoolModuleSetting::query()->exists()) {
-            $enabledModules = SchoolModuleSetting::query()
-                ->where('is_enabled', true)
-                ->pluck('module_key')
-                ->values()
-                ->all();
-        }
+        $schoolContext = $refCache->schoolContext();
+        $enabledModules = $refCache->enabledModules();
 
         return [
             ...parent::share($request),

@@ -160,6 +160,8 @@ final class FinanceBillingController extends Controller
             'installment_count' => ['nullable', 'integer', 'min:2', 'max:24'],
             'first_due_date' => ['nullable', 'date'],
             'interval_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'payment_gateway_id' => ['nullable', 'integer', 'exists:payment_gateways,id'],
+            'allowed_online_methods' => ['nullable', 'string', 'in:card_only,wallet_only,both'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 

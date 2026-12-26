@@ -89,7 +89,8 @@ final class FinancePaymentController extends Controller
                     'pos_receipt_photo' => __('A photo of the POS machine slip is required for POS Visa payments.'),
                 ]);
             }
-            $posReceiptPath = $file->store('finance/pos-slips', 'local');
+            $posReceiptPath = app(\App\Services\OfficialPhotoValidatorService::class)
+                ->optimizeGeneralImage($file, 'local', 'finance/pos-slips', 1600);
         }
 
         $method = PaymentMethod::query()->firstOrCreate(

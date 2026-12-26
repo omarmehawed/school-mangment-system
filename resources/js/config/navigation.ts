@@ -47,7 +47,8 @@ export type NavigationGroupId =
     | 'daily_operations'
     | 'academics_exams'
     | 'finance'
-    | 'administration_setup';
+    | 'staff_access'
+    | 'school_settings';
 
 export type NavigationItemConfig = {
     id: string;
@@ -83,7 +84,8 @@ const GROUP_ORDER: Array<{
     { id: 'daily_operations', labelKey: 'navigation.groups.daily_operations', icon: ClipboardList, order: 2, collapsible: true },
     { id: 'academics_exams', labelKey: 'navigation.groups.academics_exams', icon: GraduationCap, order: 3, collapsible: true },
     { id: 'finance', labelKey: 'navigation.groups.finance', icon: Scale, order: 4, collapsible: true },
-    { id: 'administration_setup', labelKey: 'navigation.groups.administration_setup', icon: Settings, order: 5, collapsible: true },
+    { id: 'staff_access', labelKey: 'navigation.groups.staff_access', icon: Users, order: 5, collapsible: true },
+    { id: 'school_settings', labelKey: 'navigation.groups.school_settings', icon: Settings, order: 6, collapsible: true },
 ];
 
 /**
@@ -279,13 +281,13 @@ export const navigationItems: NavigationItemConfig[] = [
         moduleKey: 'finance',
     },
 
-    // 5. Administration & Setup (Staff & Teachers, Users, Roles, School Setup)
+    // 5. Staff & Access (Teachers, Staff, Users, Roles & Permissions, Access Review)
     {
         id: 'teachers-directory',
         labelKey: 'navigation.teachers_directory',
         href: '/staff/teachers',
         icon: GraduationCap,
-        group: 'administration_setup',
+        group: 'staff_access',
         order: 1,
         permission: 'staff.view',
     },
@@ -294,7 +296,7 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.staff_directory',
         href: '/staff',
         icon: Users,
-        group: 'administration_setup',
+        group: 'staff_access',
         order: 2,
         permission: 'staff.view',
     },
@@ -303,7 +305,7 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.users',
         href: '/admin/users',
         icon: Users,
-        group: 'administration_setup',
+        group: 'staff_access',
         order: 3,
         permission: 'users.view',
     },
@@ -312,7 +314,7 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.roles',
         href: '/admin/roles',
         icon: ShieldCheck,
-        group: 'administration_setup',
+        group: 'staff_access',
         order: 4,
         permission: 'roles.view',
     },
@@ -321,17 +323,19 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.role_access_review',
         href: '/admin/roles/access-review',
         icon: ShieldCheck,
-        group: 'administration_setup',
+        group: 'staff_access',
         order: 5,
         permission: 'roles.view',
     },
+
+    // 6. School & System Settings
     {
         id: 'school-profile',
         labelKey: 'navigation.school_profile',
         href: '/school-setup/profile',
         icon: Building2,
-        group: 'administration_setup',
-        order: 6,
+        group: 'school_settings',
+        order: 1,
         permission: 'school_profile.view',
     },
     {
@@ -339,8 +343,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.branches',
         href: '/school-setup/branches',
         icon: GitBranch,
-        group: 'administration_setup',
-        order: 7,
+        group: 'school_settings',
+        order: 2,
         permission: 'branches.view',
     },
     {
@@ -348,17 +352,26 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.departments',
         href: '/school-setup/departments',
         icon: Sliders,
-        group: 'administration_setup',
-        order: 8,
+        group: 'school_settings',
+        order: 3,
         permission: 'departments.view',
+    },
+    {
+        id: 'school-academic-years',
+        labelKey: 'navigation.academic_years',
+        href: '/school-setup/academic-years',
+        icon: Calendar,
+        group: 'school_settings',
+        order: 4,
+        anyPermissions: ['academic_years.view', 'academics.years.view', 'school.settings.view'],
     },
     {
         id: 'school-calendar',
         labelKey: 'navigation.school_calendar',
         href: '/school-setup/calendar',
         icon: Calendar,
-        group: 'administration_setup',
-        order: 9,
+        group: 'school_settings',
+        order: 5,
         permission: 'school_calendar.view',
     },
     {
@@ -366,8 +379,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.school_schedule',
         href: '/school-setup/schedule',
         icon: Clock,
-        group: 'administration_setup',
-        order: 10,
+        group: 'school_settings',
+        order: 6,
         permission: 'school.settings.view',
     },
     {
@@ -375,8 +388,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.school_branding',
         href: '/school-setup/branding',
         icon: Palette,
-        group: 'administration_setup',
-        order: 11,
+        group: 'school_settings',
+        order: 7,
         permission: 'school_branding.view',
     },
     {
@@ -384,8 +397,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.localization',
         href: '/school-setup/localization',
         icon: Globe,
-        group: 'administration_setup',
-        order: 12,
+        group: 'school_settings',
+        order: 8,
         permission: 'school.settings.view',
     },
     {
@@ -393,8 +406,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.grading_policies',
         href: '/school-setup/grading',
         icon: Scale,
-        group: 'administration_setup',
-        order: 13,
+        group: 'school_settings',
+        order: 9,
         permission: 'grading_policies.view',
     },
     {
@@ -402,8 +415,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.attendance_policies',
         href: '/school-setup/attendance',
         icon: UserCheck,
-        group: 'administration_setup',
-        order: 14,
+        group: 'school_settings',
+        order: 10,
         permission: 'attendance_policies.view',
     },
     {
@@ -411,8 +424,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.system_modules',
         href: '/school-setup/modules',
         icon: Puzzle,
-        group: 'administration_setup',
-        order: 15,
+        group: 'school_settings',
+        order: 11,
         permission: 'modules.view',
     },
     {
@@ -420,8 +433,8 @@ export const navigationItems: NavigationItemConfig[] = [
         labelKey: 'navigation.setup_wizard',
         href: '/school-setup/wizard',
         icon: Sparkles,
-        group: 'administration_setup',
-        order: 16,
+        group: 'school_settings',
+        order: 12,
         permission: 'school_setup.wizard',
     },
 ];
@@ -573,4 +586,45 @@ export function getVisibleNavigationGroups(
             }))
             .sort((a, b) => a.order - b.order),
     })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * Pick the first 4 primary permitted items for the Mobile/Tablet Bottom Navigation Bar
+ * directly from the permission-filtered `groups` (single source of truth).
+ */
+export function getMobileBottomPrimaryItems(
+    groups: NavigationGroupConfig[],
+    roleType?: 'student' | 'parent' | 'teacher' | 'administrator' | 'staff',
+): NavigationItemConfig[] {
+    const allItems = groups.flatMap((g) => g.items);
+    if (allItems.length <= 4) {
+        return allItems;
+    }
+
+    const preferredIds: Record<string, string[]> = {
+        administrator: ['dashboard', 'attendance-hub', 'students-directory', 'finance-hub'],
+        staff: ['dashboard', 'attendance-hub', 'students-directory', 'finance-hub'],
+        parent: ['parent-home', 'parent-fees', 'parent-exam-schedule', 'parent-attendance'],
+        student: ['student-home', 'student-subjects', 'student-exam-timetable', 'student-results'],
+        teacher: ['teacher-dashboard', 'teacher-classes', 'teacher-attendance', 'teacher-exam-timetable'],
+    };
+
+    const targetIds = preferredIds[roleType ?? 'administrator'] ?? preferredIds.administrator;
+    const picked: NavigationItemConfig[] = [];
+
+    for (const id of targetIds) {
+        const match = allItems.find((item) => item.id === id);
+        if (match && !picked.some((p) => p.id === match.id)) {
+            picked.push(match);
+        }
+    }
+
+    for (const item of allItems) {
+        if (picked.length >= 4) break;
+        if (!picked.some((p) => p.id === item.id)) {
+            picked.push(item);
+        }
+    }
+
+    return picked.slice(0, 4);
 }

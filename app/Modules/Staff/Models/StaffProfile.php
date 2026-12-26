@@ -98,6 +98,27 @@ class StaffProfile extends Model
         'national_id',
     ];
 
+    /** @var list<string> */
+    protected $appends = ['photo_url', 'avatar_url'];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        $raw = $this->photo_path;
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://') || str_starts_with($raw, '/')) {
+            return $raw;
+        }
+
+        return '/storage/'.ltrim($raw, '/');
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->photo_url;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

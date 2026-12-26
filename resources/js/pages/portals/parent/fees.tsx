@@ -69,6 +69,10 @@ type InvoiceItem = {
     outstanding_amount: number;
     currency_code: string;
     status: string;
+    has_installment_plan?: boolean;
+    allowed_online_methods?: 'card_only' | 'wallet_only' | 'both';
+    gateway_name_en?: string | null;
+    gateway_name_ar?: string | null;
     notes: string | null;
     document_id: number | null;
     download_url: string | null;
@@ -77,6 +81,7 @@ type InvoiceItem = {
 
 type InstallmentItem = {
     id: number;
+    invoice_id?: number | null;
     plan_id: number;
     plan_number: string;
     plan_name_en: string;
@@ -88,6 +93,9 @@ type InstallmentItem = {
     paid_amount: number;
     remaining_amount: number;
     status: string;
+    allowed_online_methods?: 'card_only' | 'wallet_only' | 'both';
+    gateway_name_en?: string | null;
+    gateway_name_ar?: string | null;
     is_overdue: boolean;
     paid_at: string | null;
 };
@@ -147,12 +155,29 @@ type MultiChildSummary = {
     }>;
 };
 
+type ParentOtherFeeItem = {
+    id: number;
+    name_en: string;
+    name_ar: string;
+    amount: number;
+    currency_code: string;
+    obligation_type: 'mandatory' | 'optional';
+    expires_at: string | null;
+    allowed_online_methods: 'card_only' | 'wallet_only' | 'both';
+    gateway_name_en: string | null;
+    gateway_name_ar: string | null;
+    invoice_id: number | null;
+    is_paid: boolean;
+    download_url: string | null;
+};
+
 type Props = ParentPortalBaseProps & {
     access_state: FinanceAccessState;
     currency_code: string;
     account_summary: AccountSummary | null;
     invoices: InvoiceItem[];
     installments: InstallmentItem[];
+    other_fees?: ParentOtherFeeItem[];
     charges: ChargeItem[];
     discounts: DiscountItem[];
     multi_child_summary: MultiChildSummary | null;
@@ -169,6 +194,7 @@ export default function ParentFeesPage({
     account_summary,
     invoices,
     installments,
+    other_fees = [],
     charges,
     discounts,
     multi_child_summary,
@@ -179,7 +205,17 @@ export default function ParentFeesPage({
     const isAr = locale === 'ar';
     const [activeTab, setActiveTab] = useState<'invoices' | 'installments' | 'charges' | 'discounts'>('invoices');
     const [payDialogOpen, setPayDialogOpen] = useState(false);
-    const [payAmount, setPayAmount] = useState('');
+    const [payStudentId, setPayStudentId] = useState<number | null>(selectedChild?.id ?? null);
+    const [payTarget, setPayTarget] = useState<{
+        type: 'invoice' | 'installment' | 'other_fee' | 'balance';
+        invoiceId?: number | null;
+        installmentId?: number | null;
+        otherFeeId?: number | null;
+        label: string;
+        amount: number;
+        policy: 'card_only' | 'wallet_only' | 'both';
+        gatewayName: string;
+    } | null>(null);
     const [payMethod, setPayMethod] = useState<'card' | 'wallet'>('card');
     const [paySubmitting, setPaySubmitting] = useState(false);
     const [payNotice, setPayNotice] = useState<string | null>(null);
@@ -222,19 +258,58 @@ export default function ParentFeesPage({
         );
     };
 
-    const openPayDialog = (defaultAmount: number) => {
-        setPayAmount(defaultAmount > 0 ? defaultAmount.toFixed(2) : '');
+    const unpaidChildren = (multi_child_summary?.children_breakdown ?? []).filter((c) => c.outstanding_balance > 0);
+
+    const openLockedPayDialog = (opts: {
+        type: 'invoice' | 'installment' | 'other_fee' | 'balance';
+        studentId?: number | null;
+        invoiceId?: number | null;
+        installmentId?: number | null;
+        otherFeeId?: number | null;
+        label: string;
+        amount: number;
+        policy?: 'card_only' | 'wallet_only' | 'both';
+        gatewayNameEn?: string | null;
+        gatewayNameAr?: string | null;
+    }) => {
+        const resolvedId =
+            opts.studentId ??
+            selectedChild?.id ??
+            unpaidChildren[0]?.student_id ??
+            children[0]?.id ??
+            null;
+        const resolvedPolicy = opts.policy ?? 'both';
+        const gatewayName = isAr
+            ? opts.gatewayNameAr || opts.gatewayNameEn || 'بوابة الدفع المعتمدة'
+            : opts.gatewayNameEn || opts.gatewayNameAr || 'School Payment Gateway';
+
+        setPayStudentId(resolvedId);
+        setPayTarget({
+            type: opts.type,
+            invoiceId: opts.invoiceId ?? null,
+            installmentId: opts.installmentId ?? null,
+            otherFeeId: opts.otherFeeId ?? null,
+            label: opts.label,
+            amount: opts.amount,
+            policy: resolvedPolicy,
+            gatewayName,
+        });
+        setPayMethod(resolvedPolicy === 'wallet_only' ? 'wallet' : 'card');
         setPayNotice(null);
         setPayDialogOpen(true);
     };
 
     const handlePayNowSubmit = async () => {
-        if (!selectedChild) return;
-        const parsed = Number.parseFloat(payAmount);
-        if (!Number.isFinite(parsed) || parsed <= 0) {
-            setPayNotice(isAr ? 'يرجى إدخال مبلغ صحيح.' : 'Please enter a valid payment amount.');
-            return;
-        }
+        const targetId = payStudentId ?? selectedChild?.id ?? null;
+        if (!targetId || !payTarget || payTarget.amount <= 0) return;
+
+        const effectiveMethod: 'card' | 'wallet' =
+            payTarget.policy === 'card_only'
+                ? 'card'
+                : payTarget.policy === 'wallet_only'
+                  ? 'wallet'
+                  : payMethod;
+
         setPaySubmitting(true);
         setPayNotice(null);
         try {
@@ -247,9 +322,11 @@ export default function ParentFeesPage({
                     'X-CSRF-TOKEN': csrf,
                 },
                 body: JSON.stringify({
-                    student_id: selectedChild.id,
-                    amount: parsed,
-                    method: payMethod,
+                    student_id: targetId,
+                    ...(payTarget.invoiceId ? { invoice_id: payTarget.invoiceId } : {}),
+                    ...(payTarget.installmentId ? { installment_id: payTarget.installmentId } : {}),
+                    ...(payTarget.otherFeeId ? { other_fee_id: payTarget.otherFeeId } : {}),
+                    method: effectiveMethod,
                 }),
             });
             const data = (await response.json()) as {
@@ -508,16 +585,49 @@ export default function ParentFeesPage({
                                                 </p>
                                             )}
                                         </div>
-                                        {!is_all_children && selectedChild && totalDue > 0 && (
+                                        {totalDue > 0 && (
                                             <Button
                                                 type="button"
                                                 size="sm"
                                                 className="mt-1 w-full sm:w-auto"
-                                                onClick={() => openPayDialog(nextDue ? nextDue.remaining_amount : totalDue)}
+                                                onClick={() => {
+                                                    const firstUnpaidInvoice = invoices.find((i) => i.outstanding_amount > 0);
+                                                    if (!is_all_children && nextDue && nextDue.remaining_amount > 0) {
+                                                        openLockedPayDialog({
+                                                            type: 'installment',
+                                                            installmentId: nextDue.id,
+                                                            invoiceId: nextDue.invoice_id ?? null,
+                                                            label: `${pickLocale(isAr, nextDue.plan_name_en, nextDue.plan_name_ar) || nextDue.plan_number} #${nextDue.sequence_number}`,
+                                                            amount: nextDue.remaining_amount,
+                                                            policy: nextDue.allowed_online_methods ?? 'both',
+                                                            gatewayNameEn: nextDue.gateway_name_en,
+                                                            gatewayNameAr: nextDue.gateway_name_ar,
+                                                        });
+                                                    } else if (!is_all_children && firstUnpaidInvoice) {
+                                                        openLockedPayDialog({
+                                                            type: 'invoice',
+                                                            invoiceId: firstUnpaidInvoice.id,
+                                                            label: firstUnpaidInvoice.invoice_number,
+                                                            amount: firstUnpaidInvoice.outstanding_amount,
+                                                            policy: firstUnpaidInvoice.allowed_online_methods ?? 'both',
+                                                            gatewayNameEn: firstUnpaidInvoice.gateway_name_en,
+                                                            gatewayNameAr: firstUnpaidInvoice.gateway_name_ar,
+                                                        });
+                                                    } else {
+                                                        const firstChild = unpaidChildren[0];
+                                                        openLockedPayDialog({
+                                                            type: 'balance',
+                                                            studentId: firstChild?.student_id ?? selectedChild?.id,
+                                                            label: isAr ? 'الرصيد المستحق بالكامل' : 'Full Remaining Balance',
+                                                            amount: firstChild?.outstanding_balance ?? totalDue,
+                                                            policy: 'both',
+                                                        });
+                                                    }
+                                                }}
                                                 data-test="parent-pay-now-btn"
                                             >
                                                 <CreditCard className="me-2 size-4" />
-                                                {isAr ? 'ادفع الآن إلكترونياً' : 'Pay Now Online'}
+                                                {isAr ? 'ادفع الآن أونلاين' : 'Pay Now Online'}
                                             </Button>
                                         )}
                                     </div>
@@ -525,6 +635,96 @@ export default function ParentFeesPage({
                             </Card>
                         );
                     })()}
+
+                    {/* Card 2: Other Fees & Payments (Mandatory + Active Optional Fees) */}
+                    {!is_all_children && other_fees.length > 0 && (
+                        <Card className="border-primary/20 bg-white" data-test="parent-other-fees-card">
+                            <CardHeader className="pb-3">
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <ReceiptText className="size-4 text-primary" />
+                                    {isAr ? 'مصروفات ومدفوعات أخرى (أساسية واختيارية)' : 'Other Fees & Payments (Mandatory & Optional)'}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="grid gap-3 sm:grid-cols-2">
+                                {other_fees.map((fee) => (
+                                    <div
+                                        key={fee.id}
+                                        className="flex flex-col justify-between gap-3 rounded-xl border p-4"
+                                        data-test={`parent-other-fee-${fee.id}`}
+                                    >
+                                        <div className="space-y-1.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <p className="font-semibold">{isAr ? fee.name_ar : fee.name_en}</p>
+                                                <Badge variant={fee.obligation_type === 'mandatory' ? 'default' : 'secondary'}>
+                                                    {fee.obligation_type === 'mandatory'
+                                                        ? isAr
+                                                            ? 'أساسي'
+                                                            : 'Mandatory'
+                                                        : isAr
+                                                          ? 'اختياري'
+                                                          : 'Optional'}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-lg font-bold text-primary" dir="ltr">
+                                                {formatCurrency(fee.amount, fee.currency_code, locale)}
+                                            </p>
+                                            {fee.expires_at && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {isAr ? 'متاح حتى:' : 'Available until:'}{' '}
+                                                    {formatShortDate(fee.expires_at, locale)}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-end gap-2">
+                                            {fee.is_paid ? (
+                                                <>
+                                                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700">
+                                                        {isAr ? 'مدفوع ✓' : 'Paid ✓'}
+                                                    </Badge>
+                                                    {fee.download_url && (
+                                                        <Button size="sm" variant="outline" asChild>
+                                                            <a href={fee.download_url}>
+                                                                <Download className="me-1.5 size-3.5" />
+                                                                PDF
+                                                            </a>
+                                                        </Button>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        openLockedPayDialog({
+                                                            type: fee.invoice_id ? 'invoice' : 'other_fee',
+                                                            invoiceId: fee.invoice_id,
+                                                            otherFeeId: fee.invoice_id ? null : fee.id,
+                                                            label: isAr ? fee.name_ar : fee.name_en,
+                                                            amount: fee.amount,
+                                                            policy: fee.allowed_online_methods,
+                                                            gatewayNameEn: fee.gateway_name_en,
+                                                            gatewayNameAr: fee.gateway_name_ar,
+                                                        })
+                                                    }
+                                                    data-test={`pay-other-fee-btn-${fee.id}`}
+                                                >
+                                                    <CreditCard className="me-1.5 size-3.5" />
+                                                    {fee.obligation_type === 'optional'
+                                                        ? isAr
+                                                            ? 'ادفع الآن'
+                                                            : 'Pay & Register'
+                                                        : isAr
+                                                          ? 'دفع المصروف'
+                                                          : 'Pay Now'}
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {/* Unified Installments Table when All Children is active */}
                     {is_all_children && all_children_installments.length > 0 && (
@@ -738,6 +938,27 @@ export default function ParentFeesPage({
                                                             {formatCurrency(inv.total_amount, inv.currency_code, locale)}
                                                         </p>
                                                     </div>
+                                                    {inv.outstanding_amount > 0 && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                openLockedPayDialog({
+                                                                    type: 'invoice',
+                                                                    invoiceId: inv.id,
+                                                                    label: inv.invoice_number,
+                                                                    amount: inv.outstanding_amount,
+                                                                    policy: inv.allowed_online_methods ?? 'both',
+                                                                    gatewayNameEn: inv.gateway_name_en,
+                                                                    gatewayNameAr: inv.gateway_name_ar,
+                                                                })
+                                                            }
+                                                            data-test={`pay-invoice-btn-${inv.id}`}
+                                                        >
+                                                            <CreditCard className="me-1.5 size-4" />
+                                                            {isAr ? 'دفع الفاتورة بالكامل' : 'Pay Full Invoice'}
+                                                        </Button>
+                                                    )}
                                                     {inv.download_url && (
                                                         <Button variant="outline" size="sm" asChild>
                                                             <a href={inv.download_url}>
@@ -816,6 +1037,7 @@ export default function ParentFeesPage({
                                                         {t('portal.parent.remaining_col')}
                                                     </TableHead>
                                                     <TableHead>{t('portal.parent.status_col')}</TableHead>
+                                                    <TableHead className="text-end">{isAr ? 'الدفع' : 'Action'}</TableHead>
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
@@ -858,6 +1080,33 @@ export default function ParentFeesPage({
                                                                     </Badge>
                                                                 )}
                                                             </div>
+                                                        </TableCell>
+                                                        <TableCell className="text-end">
+                                                            {inst.remaining_amount > 0 ? (
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() =>
+                                                                        openLockedPayDialog({
+                                                                            type: 'installment',
+                                                                            installmentId: inst.id,
+                                                                            invoiceId: inst.invoice_id ?? null,
+                                                                            label: `${pickLocale(isAr, inst.plan_name_en, inst.plan_name_ar) || inst.plan_number} #${inst.sequence_number}`,
+                                                                            amount: inst.remaining_amount,
+                                                                            policy: inst.allowed_online_methods ?? 'both',
+                                                                            gatewayNameEn: inst.gateway_name_en,
+                                                                            gatewayNameAr: inst.gateway_name_ar,
+                                                                        })
+                                                                    }
+                                                                    data-test={`pay-installment-btn-${inst.id}`}
+                                                                >
+                                                                    <CreditCard className="me-1.5 size-3.5" />
+                                                                    {isAr ? 'دفع القسط' : 'Pay Installment'}
+                                                                </Button>
+                                                            ) : (
+                                                                <span className="text-xs text-muted-foreground">—</span>
+                                                            )}
                                                         </TableCell>
                                                     </TableRow>
                                                 ))}
@@ -971,55 +1220,109 @@ export default function ParentFeesPage({
             )}
 
             <Dialog open={payDialogOpen} onOpenChange={setPayDialogOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="sm:max-w-md" data-test="parent-locked-checkout-modal">
                     <DialogHeader>
-                        <DialogTitle>{isAr ? 'الدفع الإلكتروني' : 'Pay Fees Online'}</DialogTitle>
+                        <DialogTitle>{isAr ? 'تأكيد الدفع الإلكتروني' : 'Confirm Online Payment'}</DialogTitle>
                         <DialogDescription>
                             {isAr
-                                ? 'اختر وسيلة الدفع الإلكتروني وأدخل المبلغ المراد سداده.'
-                                : 'Choose an online payment method and confirm the amount to pay.'}
+                                ? 'المبلغ محدد تلقائياً حسب الفاتورة أو القسط المجدول ولا يمكن تعديله يدوياً.'
+                                : 'The payable amount is fixed by the school schedule and cannot be edited manually.'}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-4 py-2">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="parent-pay-amount">
-                                {isAr ? `المبلغ (${currency_code})` : `Amount (${currency_code})`}
-                            </Label>
-                            <Input
-                                id="parent-pay-amount"
-                                type="number"
-                                min="1"
-                                step="0.01"
-                                dir="ltr"
-                                value={payAmount}
-                                onChange={(e) => setPayAmount(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label>{isAr ? 'وسيلة الدفع' : 'Payment Method'}</Label>
-                            <div className="grid grid-cols-2 gap-2">
-                                <Button
-                                    type="button"
-                                    variant={payMethod === 'card' ? 'default' : 'outline'}
-                                    onClick={() => setPayMethod('card')}
-                                    className="justify-start"
+                        {is_all_children && unpaidChildren.length > 0 && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="parent-pay-child">{isAr ? 'الطالب' : 'Student'}</Label>
+                                <select
+                                    id="parent-pay-child"
+                                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                                    value={payStudentId ?? ''}
+                                    onChange={(e) => {
+                                        const nextId = Number(e.target.value);
+                                        setPayStudentId(nextId);
+                                        const found = unpaidChildren.find((c) => c.student_id === nextId);
+                                        if (found && payTarget) {
+                                            setPayTarget({ ...payTarget, amount: found.outstanding_balance });
+                                        }
+                                    }}
                                 >
-                                    <CreditCard className="me-2 size-4" />
-                                    {isAr ? 'بطاقة بنكية' : 'Bank Card'}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant={payMethod === 'wallet' ? 'default' : 'outline'}
-                                    onClick={() => setPayMethod('wallet')}
-                                    className="justify-start"
-                                >
-                                    <Smartphone className="me-2 size-4" />
-                                    {isAr ? 'محفظة إلكترونية' : 'Mobile Wallet'}
-                                </Button>
+                                    {unpaidChildren.map((c) => (
+                                        <option key={c.student_id} value={c.student_id}>
+                                            {isAr ? c.full_name_ar || c.full_name_en : c.full_name_en} —{' '}
+                                            {formatCurrency(c.outstanding_balance, c.currency_code, locale)}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
-                        </div>
+                        )}
+
+                        {/* Locked Read-Only Scheduled Amount Card (NO custom amount input!) */}
+                        {payTarget && (
+                            <div
+                                className="rounded-xl border-2 border-primary/20 bg-primary/5 p-4 text-center"
+                                data-test="locked-payable-amount"
+                            >
+                                <p className="text-xs font-medium text-muted-foreground">{payTarget.label}</p>
+                                <p className="mt-1 text-2xl font-extrabold tracking-tight text-primary" dir="ltr">
+                                    {formatCurrency(payTarget.amount, currency_code, locale)}
+                                </p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                    {isAr ? 'مبلغ محدد من المدرسة (غير قابل للتعديل)' : 'Fixed school-scheduled amount (locked)'}
+                                </p>
+                            </div>
+                        )}
+
+                        {/* Dynamic Admin-Controlled Payment Method Policy */}
+                        {payTarget?.policy === 'card_only' ? (
+                            <div
+                                className="flex items-center gap-2.5 rounded-xl border border-primary/25 bg-muted/30 p-3 text-xs font-medium"
+                                data-test="policy-badge-card-only"
+                            >
+                                <CreditCard className="size-4 shrink-0 text-primary" />
+                                <span>
+                                    {isAr
+                                        ? `طريقة الدفع المعتمدة: بطاقة بنكية عبر ${payTarget.gatewayName}`
+                                        : `Approved Payment Method: Bank Card via ${payTarget.gatewayName}`}
+                                </span>
+                            </div>
+                        ) : payTarget?.policy === 'wallet_only' ? (
+                            <div
+                                className="flex items-center gap-2.5 rounded-xl border border-primary/25 bg-muted/30 p-3 text-xs font-medium"
+                                data-test="policy-badge-wallet-only"
+                            >
+                                <Smartphone className="size-4 shrink-0 text-primary" />
+                                <span>
+                                    {isAr
+                                        ? `طريقة الدفع المعتمدة: محفظة إلكترونية عبر ${payTarget.gatewayName}`
+                                        : `Approved Payment Method: Mobile Wallet via ${payTarget.gatewayName}`}
+                                </span>
+                            </div>
+                        ) : (
+                            <div className="space-y-1.5" data-test="policy-selector-both">
+                                <Label>{isAr ? 'اختر وسيلة الدفع' : 'Choose Payment Method'}</Label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <Button
+                                        type="button"
+                                        variant={payMethod === 'card' ? 'default' : 'outline'}
+                                        onClick={() => setPayMethod('card')}
+                                        className="justify-start"
+                                    >
+                                        <CreditCard className="me-2 size-4" />
+                                        {isAr ? 'بطاقة بنكية' : 'Bank Card'}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant={payMethod === 'wallet' ? 'default' : 'outline'}
+                                        onClick={() => setPayMethod('wallet')}
+                                        className="justify-start"
+                                    >
+                                        <Smartphone className="me-2 size-4" />
+                                        {isAr ? 'محفظة إلكترونية' : 'Mobile Wallet'}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
                         {payNotice && (
                             <div
@@ -1036,9 +1339,9 @@ export default function ParentFeesPage({
                         <Button type="button" variant="outline" onClick={() => setPayDialogOpen(false)} disabled={paySubmitting}>
                             {isAr ? 'إلغاء' : 'Cancel'}
                         </Button>
-                        <Button type="button" onClick={handlePayNowSubmit} disabled={paySubmitting}>
+                        <Button type="button" onClick={handlePayNowSubmit} disabled={paySubmitting || !payTarget}>
                             {paySubmitting && <Loader2 className="me-2 size-4 animate-spin" />}
-                            {isAr ? 'متابعة للدفع' : 'Continue to Payment'}
+                            {isAr ? 'المتابعة لبوابة الدفع' : 'Continue to Payment Gateway'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

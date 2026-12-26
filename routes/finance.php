@@ -9,6 +9,7 @@ use App\Modules\Finance\Http\Controllers\FinanceHubController;
 use App\Modules\Finance\Http\Controllers\FinancePaymentController;
 use App\Modules\Finance\Http\Controllers\PaymentGatewayAdminController;
 use App\Modules\Finance\Http\Controllers\PaymentWebhookController;
+use App\Modules\Finance\Http\Controllers\PayrollController;
 use App\Modules\Finance\Http\Middleware\EnsureFinanceModuleEnabled;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
@@ -74,6 +75,26 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
         ->middleware('permission:finance.catalog.manage|finance.pricing.manage')
         ->name('grade-fee-matrix.save');
 
+    // 3-Pillar Finance Endpoints (Tuition, Flexible Installments, Dynamic Other Fees, Quick Discount)
+    Route::post('/pillars/tuition', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'setTuitionFees'])
+        ->middleware('permission:finance.catalog.manage|finance.charges.manage|finance.invoices.manage')
+        ->name('pillars.tuition.store');
+    Route::post('/pillars/installments', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'createInstallments'])
+        ->middleware('permission:finance.installments.manage|finance.invoices.manage')
+        ->name('pillars.installments.store');
+    Route::post('/pillars/other-fees', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'storeOtherFee'])
+        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
+        ->name('pillars.other-fees.store');
+    Route::put('/pillars/other-fees/{otherFee}', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'updateOtherFee'])
+        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
+        ->name('pillars.other-fees.update');
+    Route::delete('/pillars/other-fees/{otherFee}', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'destroyOtherFee'])
+        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
+        ->name('pillars.other-fees.destroy');
+    Route::post('/students/{student}/quick-discount', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'applyQuickDiscount'])
+        ->middleware('permission:finance.charges.manage|finance.discounts.approve')
+        ->name('students.quick-discount');
+
     // Billing: Unified Assignment, Charges, Invoices, Installments, Discounts
     Route::post('/assign-fees', [FinanceBillingController::class, 'assignFees'])
         ->middleware('permission:finance.charges.manage|finance.invoices.manage')
@@ -119,6 +140,34 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::get('/reports/daily-closing.pdf', [FinancePaymentController::class, 'dailyClosingPdf'])
         ->middleware('permission:finance.reports.view|finance.view')
         ->name('reports.daily-closing.pdf');
+
+    // Staff & Teacher Payroll Module (Deliverable 2)
+    Route::prefix('payroll')->name('payroll.')->group(static function (): void {
+        Route::post('/profiles/{staffProfile}', [PayrollController::class, 'upsertProfile'])
+            ->middleware('permission:finance.payroll.manage|finance.settings.manage')
+            ->name('profiles.upsert');
+        Route::post('/runs/generate', [PayrollController::class, 'generateRun'])
+            ->middleware('permission:finance.payroll.manage')
+            ->name('runs.generate');
+        Route::patch('/items/{item}/adjust', [PayrollController::class, 'adjustItem'])
+            ->middleware('permission:finance.payroll.manage')
+            ->name('items.adjust');
+        Route::post('/runs/{run}/approve', [PayrollController::class, 'approveRun'])
+            ->middleware('permission:finance.payroll.approve')
+            ->name('runs.approve');
+        Route::post('/items/{item}/pay', [PayrollController::class, 'payItem'])
+            ->middleware('permission:finance.payroll.pay')
+            ->name('items.pay');
+        Route::post('/runs/{run}/pay-all', [PayrollController::class, 'payAll'])
+            ->middleware('permission:finance.payroll.pay')
+            ->name('runs.pay-all');
+        Route::get('/items/{item}/payslip.pdf', [PayrollController::class, 'payslipPdf'])
+            ->middleware('permission:finance.payroll.view|finance.view')
+            ->name('items.payslip.pdf');
+        Route::get('/runs/{run}/summary.pdf', [PayrollController::class, 'runSummaryPdf'])
+            ->middleware('permission:finance.payroll.view|finance.view')
+            ->name('runs.summary.pdf');
+    });
     Route::post('/payments/manual', [FinancePaymentController::class, 'recordManual'])
         ->middleware('permission:finance.payments.record')
         ->name('payments.manual.store');

@@ -116,8 +116,9 @@ final class StudentController extends Controller
                     }
                 });
             })
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(max(1, min((int) $request->integer('per_page', 20), 100)))
             ->withQueryString();
 
         return Inertia::render('students/index', [

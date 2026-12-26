@@ -3,6 +3,7 @@ import { CheckSquare, FileSpreadsheet, RotateCcw, UserPlus } from 'lucide-react'
 import { useState } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -428,7 +429,12 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                                                 <td className="px-4 py-2.5 font-mono text-xs">
                                                     <LtrText>{s.student_number ?? '—'}</LtrText>
                                                 </td>
-                                                <td className="px-4 py-2.5 font-medium">{studentName(s)}</td>
+                                                <td className="px-4 py-2.5 font-medium">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <UserAvatar src={(s as { avatar_url?: string | null; photo_url?: string | null }).avatar_url ?? (s as { photo_url?: string | null }).photo_url} name={studentName(s)} size="sm" />
+                                                        <span>{studentName(s)}</span>
+                                                    </div>
+                                                </td>
                                                 <td className="px-4 py-2.5 text-xs text-muted-foreground">
                                                     {enr
                                                         ? [

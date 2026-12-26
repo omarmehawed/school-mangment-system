@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
-import { BookOpen, GraduationCap, Mail } from 'lucide-react';
+import { BookOpen, Mail } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
@@ -24,6 +25,7 @@ type AssignedTeacher = {
     specialization_en: string | null;
     specialization_ar: string | null;
     email: string | null;
+    photo_url?: string | null;
     subjects: TeacherSubject[];
 };
 
@@ -70,9 +72,11 @@ export default function StudentTeachersPage({ student, teachers }: Props) {
                             <Card key={teacher.id}>
                                 <CardHeader className="pb-3">
                                     <div className="flex items-start gap-3">
-                                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                                            <GraduationCap className="size-5" />
-                                        </div>
+                                        <UserAvatar
+                                            src={teacher.photo_url}
+                                            name={teacherName}
+                                            size="lg"
+                                        />
                                         <div className="min-w-0">
                                             <CardTitle className="truncate text-base">{teacherName}</CardTitle>
                                             {jobTitle && <p className="text-xs text-muted-foreground">{jobTitle}</p>}

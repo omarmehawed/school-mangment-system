@@ -44,16 +44,44 @@ final class ConfigurableOnlineGatewayAdapter implements PaymentGatewayInterface
             ];
         }
 
+        $creds = $this->gateway->resolvedCredentials();
         $providerRef = strtoupper($this->gateway->code).'-'.Str::upper(Str::random(12));
-        $baseUrl = rtrim((string) ($this->gateway->config['checkout_base_url'] ?? match ($this->gateway->code) {
+        $callbackUrl = route('portal.parent.payments.callback', ['attempt' => $attempt->id]);
+        $method = (string) ($context['method'] ?? 'card');
+
+        // Paymob Intention API ready structure (when public_key + secret_key + integration_id are configured)
+        if ($this->gateway->code === 'paymob' && $creds['public_key'] !== '' && $creds['secret_key'] !== '') {
+            $integrationId = $method === 'wallet'
+                ? ($creds['wallet_integration_id'] ?: $creds['card_integration_id'])
+                : ($creds['card_integration_id'] ?: $creds['wallet_integration_id']);
+
+            $paymobBase = rtrim($creds['base_url'] !== '' ? $creds['base_url'] : 'https://accept.paymob.com', '/');
+            $unifiedCheckout = "{$paymobBase}/unifiedcheckout/?publicKey=".urlencode($creds['public_key'])
+                .'&clientSecret='.urlencode($providerRef)
+                .'&return_url='.urlencode($callbackUrl);
+
+            return [
+                'provider_reference' => $providerRef,
+                'checkout_url' => $unifiedCheckout,
+                'status' => 'pending',
+                'metadata' => [
+                    'gateway_code' => 'paymob',
+                    'method' => $method,
+                    'integration_id' => $integrationId,
+                    'amount_cents' => (int) round(((float) $transaction->amount) * 100),
+                    'currency' => $transaction->currency_code,
+                    'callback_url' => $callbackUrl,
+                    'mode' => $creds['mode'] !== '' ? $creds['mode'] : 'sandbox',
+                ],
+            ];
+        }
+
+        $baseUrl = rtrim((string) ($this->gateway->config['checkout_base_url'] ?? ($creds['base_url'] !== '' ? $creds['base_url'] : match ($this->gateway->code) {
             'paymob' => 'https://accept.paymob.com/api/acceptance/iframes',
             'fawry' => 'https://atfawry.com/fawrypay-api/checkout',
             'kashier' => 'https://checkout.kashier.io',
             default => 'https://checkout.gateway.local',
-        }), '/');
-
-        $callbackUrl = route('portal.parent.payments.callback', ['attempt' => $attempt->id]);
-        $method = (string) ($context['method'] ?? 'card');
+        })), '/');
 
         return [
             'provider_reference' => $providerRef,
@@ -63,6 +91,7 @@ final class ConfigurableOnlineGatewayAdapter implements PaymentGatewayInterface
                 'gateway_code' => $this->gateway->code,
                 'method' => $method,
                 'callback_url' => $callbackUrl,
+                'mode' => $creds['mode'] !== '' ? $creds['mode'] : 'sandbox',
             ],
         ];
     }

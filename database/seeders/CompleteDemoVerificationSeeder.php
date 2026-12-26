@@ -17,16 +17,29 @@ use App\Modules\Finance\Enums\PriceListStatus;
 use App\Modules\Finance\Models\BillableCategory;
 use App\Modules\Finance\Models\BillableItem;
 use App\Modules\Finance\Models\CashDrawerSession;
+use App\Modules\Finance\Models\Charge;
+use App\Modules\Finance\Models\FinancialDocument;
+use App\Modules\Finance\Models\Installment;
+use App\Modules\Finance\Models\InstallmentPlan;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\InvoiceItem;
+use App\Modules\Finance\Models\PaymentAllocation;
 use App\Modules\Finance\Models\PaymentAttempt;
+use App\Modules\Finance\Models\PaymentEvent;
 use App\Modules\Finance\Models\PaymentGateway;
 use App\Modules\Finance\Models\PaymentGatewayCategoryRoute;
 use App\Modules\Finance\Models\PaymentMethod;
 use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\PayrollItem;
+use App\Modules\Finance\Models\PayrollRun;
 use App\Modules\Finance\Models\PriceList;
 use App\Modules\Finance\Models\PriceListItem;
+use App\Modules\Finance\Models\StaffSalaryProfile;
+use App\Modules\Finance\Models\StudentFinancialAccount;
 use App\Modules\Finance\Services\FinanceBillingService;
 use App\Modules\Finance\Services\FinancialDocumentPdfService;
 use App\Modules\Finance\Services\PaymentLedgerService;
+use App\Modules\Finance\Services\PayrollService;
 use App\Modules\SchoolSetup\Models\AcademicTerm;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
@@ -82,6 +95,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
             ['school_profile_id' => $profile->id],
             [
                 'default_locale' => 'en',
+                'enabled_locales' => ['en', 'ar'],
                 'currency_code' => 'EGP',
                 'timezone' => 'Africa/Cairo',
             ],
@@ -141,8 +155,8 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         $gradeDefs = [
-            ['code' => 'G4', 'stage' => $primaryStage, 'en' => 'Grade 4', 'ar' => 'الصف الرابع الابتدائي', 'order' => 4, 'price' => '12000.00'],
-            ['code' => 'G5', 'stage' => $primaryStage, 'en' => 'Grade 5', 'ar' => 'الصف الخامس الابتدائي', 'order' => 5, 'price' => '13000.00'],
+            ['code' => 'G4', 'stage' => $primaryStage, 'en' => 'Grade 4', 'ar' => 'الصف الرابع الابتدائي', 'order' => 4, 'price' => '10000.00'],
+            ['code' => 'G5', 'stage' => $primaryStage, 'en' => 'Grade 5', 'ar' => 'الصف الخامس الابتدائي', 'order' => 5, 'price' => '12000.00'],
             ['code' => 'G6', 'stage' => $primaryStage, 'en' => 'Grade 6', 'ar' => 'الصف السادس الابتدائي', 'order' => 6, 'price' => '14000.00'],
             ['code' => 'G10', 'stage' => $highStage, 'en' => 'Grade 10', 'ar' => 'الصف الأول الثانوي', 'order' => 10, 'price' => '18000.00'],
         ];
@@ -210,6 +224,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'job_title_en' => 'English Teacher',
                 'job_title_ar' => 'معلم لغة إنجليزية',
                 'staff_type' => 'teacher',
+                'hire_date' => '2026-09-01',
                 'status' => 'active',
             ],
         );
@@ -478,13 +493,20 @@ final class CompleteDemoVerificationSeeder extends Seeder
         }
 
         PaymentGateway::ensureDefaultsExist();
-        $paymob = PaymentGateway::query()->where('code', 'paymob')->first();
-        $fawry = PaymentGateway::query()->where('code', 'fawry')->first();
-        if ($paymob !== null) {
-            PaymentGatewayCategoryRoute::query()->updateOrCreate(['billable_category_id' => $catTuition->id], ['payment_gateway_id' => $paymob->id]);
-        }
-        if ($fawry !== null) {
-            PaymentGatewayCategoryRoute::query()->updateOrCreate(['billable_category_id' => $catTrips->id], ['payment_gateway_id' => $fawry->id]);
+        $firstOnlineGw = PaymentGateway::query()->where('provider_type', 'online')->orderBy('id')->first();
+        if ($firstOnlineGw !== null) {
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(
+                ['billable_category_id' => $catTuition->id],
+                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'both'],
+            );
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(
+                ['billable_category_id' => $catPlatform->id],
+                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'card_only'],
+            );
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(
+                ['billable_category_id' => $catTrips->id],
+                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'wallet_only'],
+            );
         }
 
         // Open Cash Drawer + Sample Transactions across All 3 Channels
@@ -504,16 +526,53 @@ final class CompleteDemoVerificationSeeder extends Seeder
         $ledger = app(PaymentLedgerService::class);
         $pdf = app(FinancialDocumentPdfService::class);
 
-        // Child 1: Fully Paid via Cash at School
-        $c1Charge = $billing->createCharge('demo_seed', 'demo_child1_tuition', $child1->id, $guardian->id, $itemTuition->id, [
+        // Reset Child 1 & Child 2 demo financial accounts cleanly so re-seeding always produces exact math:
+        // Child 1: 10,000 billed / 10,000 paid (Cash) / 0 remaining
+        // Child 2: 12,000 billed / 4,000 paid (POS Visa + slip) / 8,000 remaining (3x4,000: 1 paid, 1 overdue, 1 upcoming)
+        // Combined (Parent All Children): 22,000 billed / 14,000 paid / 8,000 remaining
+        $demoAccountIds = StudentFinancialAccount::query()
+            ->whereIn('student_id', [$child1->id, $child2->id])
+            ->pluck('id');
+        if ($demoAccountIds->isNotEmpty()) {
+            $txIds = PaymentTransaction::query()->whereIn('student_financial_account_id', $demoAccountIds)->pluck('id');
+            $invIds = Invoice::query()->whereIn('student_financial_account_id', $demoAccountIds)->pluck('id');
+            $planIds = InstallmentPlan::query()->whereIn('student_financial_account_id', $demoAccountIds)->pluck('id');
+            if ($txIds->isNotEmpty()) {
+                PaymentAllocation::query()->whereIn('payment_transaction_id', $txIds)->delete();
+                PaymentEvent::query()->whereIn('payment_transaction_id', $txIds)->delete();
+                PaymentAttempt::query()->whereIn('payment_transaction_id', $txIds)->delete();
+                FinancialDocument::query()->whereIn('payment_transaction_id', $txIds)->delete();
+                PaymentTransaction::query()->whereIn('id', $txIds)->delete();
+            }
+            if ($planIds->isNotEmpty()) {
+                Installment::query()->whereIn('installment_plan_id', $planIds)->delete();
+                InstallmentPlan::query()->whereIn('id', $planIds)->delete();
+            }
+            if ($invIds->isNotEmpty()) {
+                FinancialDocument::query()->whereIn('invoice_id', $invIds)->delete();
+                InvoiceItem::query()->whereIn('invoice_id', $invIds)->delete();
+                Invoice::query()->whereIn('id', $invIds)->delete();
+            }
+            Charge::query()->whereIn('student_financial_account_id', $demoAccountIds)->delete();
+            StudentFinancialAccount::query()->whereIn('id', $demoAccountIds)->update([
+                'total_charged' => '0.00',
+                'total_discounted' => '0.00',
+                'total_paid' => '0.00',
+                'total_refunded' => '0.00',
+                'balance' => '0.00',
+            ]);
+        }
+
+        // Child 1: 10,000 EGP Billed / 10,000 EGP Paid (Cash at School) / 0 EGP Remaining
+        $c1Charge = $billing->createCharge('demo_seed', 'demo_child1_tuition_10k', $child1->id, $guardian->id, $itemTuition->id, [
             'academic_year_id' => $year->id,
             'branch_id' => $branch->id,
-            'unit_amount' => '12000.00',
+            'unit_amount' => '10000.00',
             'currency_code' => 'EGP',
             'created_by' => $admin->id,
             'bypass_module_check' => true,
         ]);
-        if ($c1Charge !== null && (float) $c1Charge->remaining_amount > 0) {
+        if ($c1Charge !== null) {
             $billing->createInvoice(['branch_id' => $branch->id, 'academic_year_id' => $year->id, 'student_id' => $child1->id, 'guardian_id' => $guardian->id, 'charge_ids' => [$c1Charge->id]], $admin->id);
             $cashMethod = PaymentMethod::query()->firstOrCreate(['code' => 'cash_at_school'], ['name_en' => 'Cash at School', 'name_ar' => 'نقدي (كاش) بالمدرسة', 'channel_type' => 'cash', 'gateway_driver' => 'cash_at_school', 'requires_verification' => false, 'requires_cash_drawer' => true, 'is_active' => true]);
             $txCash = $ledger->recordManualPayment([
@@ -523,25 +582,26 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'payment_method_id' => $cashMethod->id,
                 'cash_drawer_session_id' => $drawer->id,
                 'payment_channel' => 'cash_at_school',
-                'amount' => '12000.00',
+                'amount' => '10000.00',
                 'currency_code' => 'EGP',
-                'idempotency_key' => 'demo_child1_cash_paid',
+                'idempotency_key' => 'demo_child1_cash_paid_10k',
             ], $admin->id);
             $ledger->autoAllocateAndCheckUnlock($txCash, $admin->id);
             $pdf->issueReceipt($txCash->fresh() ?? $txCash, $admin->id);
         }
 
-        // Child 2: Overdue Installment + Partial POS Visa Payment (with real private PNG slip!) -> remains suspended
-        $c2Charge = $billing->createCharge('demo_seed', 'demo_child2_tuition', $child2->id, $guardian->id, $itemTuition->id, [
+        // Child 2: 12,000 EGP Billed / 4,000 EGP Paid (POS Visa + private PNG slip) / 8,000 EGP Remaining
+        // 3 x 4,000 EGP Installments: #1 Paid (-45d), #2 Overdue (-15d), #3 Upcoming (+15d)
+        $c2Charge = $billing->createCharge('demo_seed', 'demo_child2_tuition_12k', $child2->id, $guardian->id, $itemTuition->id, [
             'academic_year_id' => $year->id,
             'branch_id' => $branch->id,
-            'unit_amount' => '13000.00',
+            'unit_amount' => '12000.00',
             'currency_code' => 'EGP',
             'due_date' => now()->subDays(15)->toDateString(),
             'created_by' => $admin->id,
             'bypass_module_check' => true,
         ]);
-        if ($c2Charge !== null && ! PaymentTransaction::query()->where('idempotency_key', 'demo_child2_pos_partial')->exists()) {
+        if ($c2Charge !== null) {
             $c2Invoice = $billing->createInvoice(['branch_id' => $branch->id, 'academic_year_id' => $year->id, 'student_id' => $child2->id, 'guardian_id' => $guardian->id, 'charge_ids' => [$c2Charge->id], 'due_date' => now()->subDays(15)->toDateString()], $admin->id);
             $billing->createInstallmentPlan([
                 'student_financial_account_id' => $c2Charge->student_financial_account_id,
@@ -550,9 +610,9 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'academic_year_id' => $year->id,
                 'name_en' => 'Annual Tuition (3 Installments)',
                 'name_ar' => 'المصروفات السنوية (3 أقساط)',
-                'total_planned_amount' => '13000.00',
+                'total_planned_amount' => '12000.00',
                 'installment_count' => 3,
-                'first_due_date' => now()->subDays(15)->toDateString(),
+                'first_due_date' => now()->subDays(45)->toDateString(),
                 'interval_days' => 30,
             ], $admin->id);
 
@@ -570,27 +630,106 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'payment_channel' => 'pos_visa_at_school',
                 'pos_receipt_path' => $slipPath,
                 'pos_reference_number' => 'POS-482910',
-                'amount' => '2000.00',
+                'amount' => '4000.00',
                 'currency_code' => 'EGP',
-                'idempotency_key' => 'demo_child2_pos_partial',
+                'idempotency_key' => 'demo_child2_pos_partial_4k',
             ], $admin->id);
             $ledger->autoAllocateAndCheckUnlock($txPos, $admin->id);
             $pdf->issueReceipt($txPos->fresh() ?? $txPos, $admin->id);
 
+            // Keep Child 2 financially suspended (overdue installment #2 = 4,000 EGP)
+            $child2->update([
+                'is_platform_suspended' => true,
+                'platform_suspension_type' => 'financial',
+                'platform_suspended_reason' => 'Overdue tuition installment #2 (4,000 EGP)',
+                'platform_suspended_at' => now()->subDays(2),
+                'platform_suspended_by' => $admin->id,
+            ]);
+
             // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending)
-            if ($paymob !== null) {
+            if ($firstOnlineGw !== null) {
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-OK'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 1, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 1, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
                 );
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-FAIL'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 2, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 2, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
                 );
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-PEND'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $paymob->id, 'attempt_number' => 3, 'gateway_code' => 'paymob', 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 3, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
                 );
+            }
+        }
+
+        // 5b. Staff & Teacher Payroll Seeding (Salary Profiles + 1 Paid Run + 1 Draft Run)
+        if (Schema::hasTable('staff_salary_profiles') && Schema::hasTable('payroll_runs')) {
+            $accountantUser = User::query()->updateOrCreate(
+                ['email' => 'accountant@school.local'],
+                ['name' => 'Sara El-Masry', 'username' => 'accountant', 'password' => $password, 'status' => 'active'],
+            );
+            $accountantUser->syncRoles(['Accountant']);
+
+            $accountantStaff = StaffProfile::query()->updateOrCreate(
+                ['user_id' => $accountantUser->id],
+                [
+                    'employee_number' => 'EMP-DEMO-ACC',
+                    'branch_id' => $branch->id,
+                    'first_name' => 'Sara',
+                    'last_name' => 'El-Masry',
+                    'first_name_en' => 'Sara',
+                    'last_name_en' => 'El-Masry',
+                    'first_name_ar' => 'سارة',
+                    'last_name_ar' => 'المصري',
+                    'job_title_en' => 'Senior School Accountant',
+                    'job_title_ar' => 'محاسبة أولى بالمدرسة',
+                    'staff_type' => 'administrative',
+                    'hire_date' => '2026-09-01',
+                    'status' => 'active',
+                ],
+            );
+
+            $payrollService = app(PayrollService::class);
+            $payrollService->upsertSalaryProfile($staffProfile->id, [
+                'base_salary' => '9000.00',
+                'housing_allowance' => '1500.00',
+                'transport_allowance' => '750.00',
+                'other_allowances' => '250.00',
+                'social_insurance_deduction' => '650.00',
+                'tax_deduction' => '350.00',
+                'default_payment_method' => 'bank_transfer',
+                'bank_name' => 'CIB Egypt',
+                'bank_account_number' => 'EG380019000500000000263180002',
+                'effective_from' => '2026-09-01',
+            ], $admin->id);
+
+            $payrollService->upsertSalaryProfile($accountantStaff->id, [
+                'base_salary' => '11000.00',
+                'housing_allowance' => '1500.00',
+                'transport_allowance' => '1000.00',
+                'other_allowances' => '0.00',
+                'social_insurance_deduction' => '800.00',
+                'tax_deduction' => '500.00',
+                'default_payment_method' => 'bank_transfer',
+                'bank_name' => 'National Bank of Egypt',
+                'bank_account_number' => 'EG800002000156789012345180002',
+                'effective_from' => '2026-09-01',
+            ], $admin->id);
+
+            // Last month: Paid Payroll Run
+            $lastMonth = now()->subMonth();
+            $paidRun = PayrollRun::query()->where('branch_id', $branch->id)->where('year', (int) $lastMonth->year)->where('month', (int) $lastMonth->month)->first();
+            if ($paidRun === null) {
+                $paidRun = $payrollService->generateMonthlyRun($branch->id, (int) $lastMonth->year, (int) $lastMonth->month, $admin->id);
+                $paidRun = $payrollService->approveRun($paidRun, $admin->id);
+                $payrollService->payAllItems($paidRun, $admin->id, 'PAY-BATCH-'.$lastMonth->format('Ym'));
+            }
+
+            // Current month: Draft Payroll Run
+            $curMonth = now();
+            if (! PayrollRun::query()->where('branch_id', $branch->id)->where('year', (int) $curMonth->year)->where('month', (int) $curMonth->month)->exists()) {
+                $payrollService->generateMonthlyRun($branch->id, (int) $curMonth->year, (int) $curMonth->month, $admin->id);
             }
         }
 
@@ -622,6 +761,76 @@ final class CompleteDemoVerificationSeeder extends Seeder
             }
         }
 
+        // 7. Sample Custom Functional Roles & Demo Accounts (Dynamic Dashboard Verification)
+        $admissionsRole = \App\Modules\Auth\Models\Role::query()->updateOrCreate(
+            ['name' => 'Admissions & Student Files Officer', 'guard_name' => 'web'],
+            [
+                'display_name_en' => 'Admissions & Student Files Officer',
+                'display_name_ar' => 'مسؤول القبول وملفات الطلاب',
+                'description_en' => 'Custom functional role scoped strictly to Students and Admissions.',
+                'description_ar' => 'دور وظيفي مخصص لشؤون الطلاب والقبول فقط.',
+                'scope' => \App\Modules\Auth\Enums\AuthorizationScope::BranchScoped,
+                'is_protected' => false,
+            ],
+        );
+        $admissionsRole->syncPermissions(
+            \Spatie\Permission\Models\Permission::query()
+                ->whereIn('name', [
+                    'core.dashboard.view',
+                    'students.view',
+                    'students.create',
+                    'students.update',
+                    'students.profile.view',
+                    'students.profile.edit',
+                    'students.platform_access.manage',
+                    'admission_applications.view',
+                    'student_affairs.view',
+                ])
+                ->pluck('name')
+                ->all(),
+        );
+
+        $admissionsUser = User::query()->updateOrCreate(
+            ['email' => 'admissions.officer@school.local'],
+            ['name' => 'Nadia Admissions', 'username' => 'admissions_officer', 'password' => $password, 'status' => 'active'],
+        );
+        $admissionsUser->syncRoles([$admissionsRole->name]);
+
+        $financeOfficerRole = \App\Modules\Auth\Models\Role::query()->updateOrCreate(
+            ['name' => 'School Finance Specialist', 'guard_name' => 'web'],
+            [
+                'display_name_en' => 'School Finance Specialist',
+                'display_name_ar' => 'أخصائي الشؤون المالية والمرتبات',
+                'description_en' => 'Custom functional role scoped strictly to Finance and Payroll.',
+                'description_ar' => 'دور وظيفي مخصص للشؤون المالية والمرتبات فقط.',
+                'scope' => \App\Modules\Auth\Enums\AuthorizationScope::BranchScoped,
+                'is_protected' => false,
+            ],
+        );
+        $financeOfficerRole->syncPermissions(
+            \Spatie\Permission\Models\Permission::query()
+                ->whereIn('name', [
+                    'core.dashboard.view',
+                    'finance.view',
+                    'finance.dashboard.view',
+                    'finance.invoices.view',
+                    'finance.invoices.manage',
+                    'finance.charges.manage',
+                    'finance.payments.record',
+                    'finance.payments.view',
+                    'finance.payroll.view',
+                    'finance.payroll.manage',
+                ])
+                ->pluck('name')
+                ->all(),
+        );
+
+        $financeOfficerUser = User::query()->updateOrCreate(
+            ['email' => 'finance.officer@school.local'],
+            ['name' => 'Khaled Finance', 'username' => 'finance_officer', 'password' => $password, 'status' => 'active'],
+        );
+        $financeOfficerUser->syncRoles([$financeOfficerRole->name]);
+
         // Terminal Summary Table
         if ($this->command !== null) {
             $this->command->info('');
@@ -629,10 +838,12 @@ final class CompleteDemoVerificationSeeder extends Seeder
             $this->command->table(
                 ['Email', 'Role', 'What to Test'],
                 [
-                    ['admin@school.local', 'School Administrator', 'Finance 3-Channel Desk + POS Slip + Daily Closing PDF, Grade Matrix, Bulk Billing, Student Profile, Multi-Reason Suspension, Announcements'],
-                    ['teacher@school.local', 'Teacher (English G4-G6)', 'Teacher Portal, Subject-Scoped Exam Timetable + Live Countdown'],
-                    ['parent@school.local', 'Parent (3 Children)', 'Youssef (Active & Paid), Mariam (Financial Hold + Unblock Request), Hana (Missing Docs Hold + Upload)'],
-                    ['student@school.local', 'Student (Active)', 'Full Student Portal, Exam Timetable Countdown, Exam ID Card'],
+                    ['admin@school.local', 'School Administrator', 'Full Dynamic Dashboard, Finance 3-Channel Desk + Payroll, Student Profile, Multi-Reason Suspension'],
+                    ['admissions.officer@school.local', 'Admissions & Student Files Officer (Custom)', 'Permission-Driven Dynamic Dashboard showing ONLY Students & Admissions'],
+                    ['finance.officer@school.local', 'School Finance Specialist (Custom)', 'Permission-Driven Dynamic Dashboard showing ONLY Finance & Payroll'],
+                    ['teacher@school.local', 'Teacher (English G4-G6)', 'Teacher Portal, My Payslips, Subject-Scoped Exam Timetable + Live Countdown'],
+                    ['parent@school.local', 'Parent (3 Children)', 'Youssef (10k Paid), Mariam (12k / 4k Paid / 8k Due, Financial Hold), Hana (Missing Docs Hold)'],
+                    ['student@school.local', 'Student (Active)', 'Full Student Portal, Exam Timetable Countdown, Read-only Official Photo'],
                     ['student2@school.local', 'Student (Financial Hold)', 'Immediate redirect to /portal/student/suspended (Financial Hold)'],
                     ['student3@school.local', 'Student (Missing Docs Hold)', 'Immediate redirect to /portal/student/suspended (Missing Documents Hold)'],
                 ],

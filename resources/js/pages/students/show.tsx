@@ -26,6 +26,8 @@ import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { AuditAttribution } from '@/components/shared/audit-attribution';
 import { LtrText } from '@/components/shared/ltr-text';
+import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -101,6 +103,7 @@ export default function StudentShow({
         : (visibleTabs[0]?.id ?? 'overview');
 
     const [editOpen, setEditOpen] = useState(false);
+    const [photoModalOpen, setPhotoModalOpen] = useState(false);
     const [statusOpen, setStatusOpen] = useState(false);
     const [suspendOpen, setSuspendOpen] = useState(false);
     const [suspendType, setSuspendType] = useState<string>('financial');
@@ -171,20 +174,29 @@ export default function StudentShow({
             <Head title={fullName} />
 
             {/* Executive Top Student Hero Card */}
+            {can.profile_edit && (
+                <OfficialPhotoUploadModal
+                    open={photoModalOpen}
+                    onOpenChange={setPhotoModalOpen}
+                    uploadUrl={`/students/${student.id}/photo`}
+                    deleteUrl={`/students/${student.id}/photo`}
+                    currentPhotoUrl={student.avatar_url}
+                    subjectName={fullName}
+                    canOverrideOffWhite={can.profile_edit}
+                />
+            )}
             <Card className="overflow-hidden border-primary/20 bg-gradient-to-r from-primary/5 via-background to-background" data-test="student-hero-card">
                 <CardContent className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
                     <div className="flex items-start gap-4">
-                        {student.avatar_url ? (
-                            <img
-                                src={student.avatar_url}
-                                alt={fullName}
-                                className="size-16 shrink-0 rounded-2xl object-cover ring-2 ring-primary/20 sm:size-20"
-                            />
-                        ) : (
-                            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-xl font-extrabold text-primary ring-2 ring-primary/20 sm:size-20 sm:text-2xl">
-                                {getInitials(fullName)}
-                            </div>
-                        )}
+                        <UserAvatar
+                            src={student.avatar_url}
+                            name={fullName}
+                            size="2xl"
+                            shape="square"
+                            editable={can.profile_edit}
+                            onClick={can.profile_edit ? () => setPhotoModalOpen(true) : undefined}
+                            ariaLabel={isAr ? 'رفع / تغيير صورة الطالب' : 'Upload / Change Student Photo'}
+                        />
                         <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-2.5">
                                 <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl" data-test="student-hero-name">

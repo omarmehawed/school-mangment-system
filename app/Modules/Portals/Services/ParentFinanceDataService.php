@@ -177,18 +177,28 @@ final class ParentFinanceDataService
                 ->keyBy('invoice_id')
             : collect();
 
+        $routerService = app(\App\Modules\Finance\Services\PaymentGatewayRouterService::class);
+        $planInvoiceIds = $account !== null
+            ? \App\Modules\Finance\Models\InstallmentPlan::query()
+                ->where('student_financial_account_id', $account->id)
+                ->whereNotNull('invoice_id')
+                ->pluck('invoice_id')
+                ->flip()
+            : collect();
+
         $invoices = $account !== null
             ? Invoice::query()
-                ->with(['items', 'academicYear'])
+                ->with(['items.charge.billableItem', 'academicYear'])
                 ->where('student_financial_account_id', $account->id)
                 ->whereNotIn('status', [InvoiceStatus::Draft->value, InvoiceStatus::Voided->value])
                 ->orderByDesc('issue_date')
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get()
-                ->map(static function (Invoice $inv) use ($invoiceDocsByInvoiceId): array {
+                ->map(static function (Invoice $inv) use ($invoiceDocsByInvoiceId, $routerService, $planInvoiceIds): array {
                     /** @var FinancialDocument|null $doc */
                     $doc = $invoiceDocsByInvoiceId->get($inv->id);
+                    $policy = $routerService->resolvePolicyForInvoice($inv);
 
                     return [
                         'id' => $inv->id,
@@ -205,6 +215,12 @@ final class ParentFinanceDataService
                         'outstanding_amount' => (float) $inv->outstanding_amount,
                         'currency_code' => $inv->currency_code,
                         'status' => $inv->status->value,
+                        'fee_pillar' => $inv->fee_pillar ?? 'tuition',
+                        'school_other_fee_id' => $inv->school_other_fee_id,
+                        'has_installment_plan' => $planInvoiceIds->has($inv->id),
+                        'allowed_online_methods' => $policy['allowed_online_methods'],
+                        'gateway_name_en' => $policy['gateway']?->name_en,
+                        'gateway_name_ar' => $policy['gateway']?->name_ar,
                         'notes' => $inv->notes,
                         'document_id' => $doc?->id,
                         'download_url' => $doc !== null
@@ -227,7 +243,7 @@ final class ParentFinanceDataService
 
         $installments = $account !== null
             ? Installment::query()
-                ->with(['plan'])
+                ->with(['plan.invoice.items.charge.billableItem'])
                 ->whereHas('plan', static function ($q) use ($account): void {
                     $q->where('student_financial_account_id', $account->id);
                 })
@@ -235,27 +251,35 @@ final class ParentFinanceDataService
                 ->orderBy('sequence_number')
                 ->limit(100)
                 ->get()
-                ->map(static fn (Installment $inst): array => [
-                    'id' => $inst->id,
-                    'plan_id' => $inst->installment_plan_id,
-                    'plan_number' => $inst->plan->plan_number ?? '',
-                    'plan_name_en' => $inst->plan->name_en ?? '',
-                    'plan_name_ar' => $inst->plan->name_ar ?? '',
-                    'sequence_number' => $inst->sequence_number,
-                    'due_date' => $inst->due_date->toDateString(),
-                    'grace_until_date' => $inst->grace_until_date?->toDateString(),
-                    'amount_due' => (float) $inst->amount_due,
-                    'paid_amount' => (float) $inst->paid_amount,
-                    'remaining_amount' => (float) $inst->remaining_amount,
-                    'status' => $inst->status->value,
-                    'is_overdue' => $inst->status === InstallmentStatus::Overdue
-                        || (
-                            in_array($inst->status, [InstallmentStatus::Upcoming, InstallmentStatus::Due, InstallmentStatus::PartiallyPaid], true)
-                            && $inst->due_date->isPast()
-                            && (float) $inst->remaining_amount > 0
-                        ),
-                    'paid_at' => $inst->paid_at?->toIso8601String(),
-                ])
+                ->map(static function (Installment $inst) use ($routerService): array {
+                    $policy = $routerService->resolvePolicyForInvoice($inst->plan?->invoice);
+
+                    return [
+                        'id' => $inst->id,
+                        'invoice_id' => $inst->plan?->invoice_id,
+                        'plan_id' => $inst->installment_plan_id,
+                        'plan_number' => $inst->plan->plan_number ?? '',
+                        'plan_name_en' => $inst->plan->name_en ?? '',
+                        'plan_name_ar' => $inst->plan->name_ar ?? '',
+                        'sequence_number' => $inst->sequence_number,
+                        'due_date' => $inst->due_date->toDateString(),
+                        'grace_until_date' => $inst->grace_until_date?->toDateString(),
+                        'amount_due' => (float) $inst->amount_due,
+                        'paid_amount' => (float) $inst->paid_amount,
+                        'remaining_amount' => (float) $inst->remaining_amount,
+                        'status' => $inst->status->value,
+                        'allowed_online_methods' => $policy['allowed_online_methods'],
+                        'gateway_name_en' => $policy['gateway']?->name_en,
+                        'gateway_name_ar' => $policy['gateway']?->name_ar,
+                        'is_overdue' => $inst->status === InstallmentStatus::Overdue
+                            || (
+                                in_array($inst->status, [InstallmentStatus::Upcoming, InstallmentStatus::Due, InstallmentStatus::PartiallyPaid], true)
+                                && $inst->due_date->isPast()
+                                && (float) $inst->remaining_amount > 0
+                            ),
+                        'paid_at' => $inst->paid_at?->toIso8601String(),
+                    ];
+                })
                 ->values()
                 ->all()
             : [];
@@ -316,11 +340,49 @@ final class ParentFinanceDataService
                 ->all()
             : [];
 
+        $activeGradeId = $student->enrollments()->latest('id')->value('grade_level_id');
+        $otherFees = \Illuminate\Support\Facades\Schema::hasTable('school_other_fees')
+            ? \App\Modules\Finance\Models\SchoolOtherFee::query()
+                ->with('paymentGateway:id,code,name_en,name_ar')
+                ->where('status', 'active')
+                ->orderByDesc('id')
+                ->get()
+                ->filter(static function (\App\Modules\Finance\Models\SchoolOtherFee $fee) use ($student, $activeGradeId): bool {
+                    if ($fee->isExpired()) {
+                        return false;
+                    }
+
+                    return $fee->appliesToStudent($student->id, $activeGradeId !== null ? (int) $activeGradeId : null);
+                })
+                ->map(static function (\App\Modules\Finance\Models\SchoolOtherFee $fee) use ($invoices): array {
+                    $matchedInv = collect($invoices)->firstWhere('school_other_fee_id', $fee->id);
+
+                    return [
+                        'id' => $fee->id,
+                        'name_en' => $fee->name_en,
+                        'name_ar' => $fee->name_ar,
+                        'amount' => (float) $fee->amount,
+                        'currency_code' => $fee->currency_code,
+                        'obligation_type' => $fee->obligation_type,
+                        'expires_at' => $fee->expires_at?->toIso8601String(),
+                        'allowed_online_methods' => $fee->allowed_online_methods ?: 'both',
+                        'gateway_name_en' => $fee->paymentGateway?->name_en,
+                        'gateway_name_ar' => $fee->paymentGateway?->name_ar,
+                        'invoice_id' => $matchedInv['id'] ?? null,
+                        'is_paid' => $matchedInv !== null && ($matchedInv['outstanding_amount'] ?? 1) <= 0,
+                        'download_url' => $matchedInv['download_url'] ?? null,
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+
         $multiChildSummary = $this->buildMultiChildPayerSummary($guardian, $unblockedLinks, $currencyCode);
 
         return [
             'access_state' => 'available',
             'currency_code' => $currencyCode,
+            'other_fees' => $otherFees,
             'account_summary' => $accountSummary,
             'invoices' => $invoices,
             'installments' => $installments,

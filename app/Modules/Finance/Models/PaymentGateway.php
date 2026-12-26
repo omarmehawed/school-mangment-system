@@ -64,13 +64,68 @@ class PaymentGateway extends Model
     }
 
     /**
+     * Resolve effective credentials: encrypted DB credentials take precedence,
+     * falling back to `config("finance.gateways.{$this->code}")` (.env).
+     *
+     * @return array<string, string>
+     */
+    public function resolvedCredentials(): array
+    {
+        $db = is_array($this->credentials) ? $this->credentials : [];
+        $env = config("finance.gateways.{$this->code}", []);
+        if (! is_array($env)) {
+            $env = [];
+        }
+
+        $fields = [
+            'api_key',
+            'secret_key',
+            'public_key',
+            'hmac_secret',
+            'webhook_secret',
+            'merchant_code',
+            'merchant_id',
+            'security_key',
+            'card_integration_id',
+            'wallet_integration_id',
+            'iframe_id',
+            'base_url',
+            'driver',
+            'mode',
+        ];
+
+        $resolved = [];
+        foreach ($fields as $field) {
+            $dbVal = isset($db[$field]) ? trim((string) $db[$field]) : '';
+            $envVal = isset($env[$field]) ? trim((string) $env[$field]) : '';
+            $resolved[$field] = $dbVal !== '' ? $dbVal : $envVal;
+        }
+
+        // Normalize provider-specific aliases
+        if ($resolved['secret_key'] === '' && $resolved['security_key'] !== '') {
+            $resolved['secret_key'] = $resolved['security_key'];
+        }
+        if ($resolved['hmac_secret'] === '' && $resolved['webhook_secret'] !== '') {
+            $resolved['hmac_secret'] = $resolved['webhook_secret'];
+        }
+        if ($resolved['merchant_code'] === '' && $resolved['merchant_id'] !== '') {
+            $resolved['merchant_code'] = $resolved['merchant_id'];
+        }
+        if ($resolved['api_key'] === '' && $resolved['merchant_code'] !== '') {
+            $resolved['api_key'] = $resolved['merchant_code'];
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Never expose raw secrets to Inertia/frontend; return masked strings like `••••1234`.
      *
      * @return array<string, string>
      */
     public function maskedCredentials(): array
     {
-        $raw = is_array($this->credentials) ? $this->credentials : [];
+        $raw = $this->resolvedCredentials();
         $masked = [];
 
         foreach (['api_key', 'secret_key', 'hmac_secret', 'merchant_code'] as $field) {
@@ -93,7 +148,7 @@ class PaymentGateway extends Model
             return true;
         }
 
-        $raw = is_array($this->credentials) ? $this->credentials : [];
+        $raw = $this->resolvedCredentials();
         $apiKey = trim((string) ($raw['api_key'] ?? ''));
         $secretKey = trim((string) ($raw['secret_key'] ?? ''));
 
@@ -102,9 +157,9 @@ class PaymentGateway extends Model
 
     public function webhookSecret(): string
     {
-        $raw = is_array($this->credentials) ? $this->credentials : [];
+        $raw = $this->resolvedCredentials();
 
-        return trim((string) ($raw['hmac_secret'] ?? $raw['secret_key'] ?? ''));
+        return trim((string) ($raw['hmac_secret'] ?? '') !== '' ? (string) $raw['hmac_secret'] : (string) ($raw['secret_key'] ?? ''));
     }
 
     public function supportsMethod(string $method): bool
@@ -117,24 +172,10 @@ class PaymentGateway extends Model
     }
 
     /**
-     * Ensure standard Egyptian & school offline payment gateways exist in the table.
+     * Sync all .env-defined dynamic online gateways + offline school desk channels.
      */
     public static function ensureDefaultsExist(): void
     {
-        if (! Schema::hasTable('payment_gateways')) {
-            return;
-        }
-
-        $defaults = [
-            ['code' => 'paymob', 'name_en' => 'Paymob', 'name_ar' => 'باي موب (Paymob)', 'provider_type' => 'online', 'is_active' => false, 'is_default' => false, 'allowed_methods' => self::METHOD_CARD_AND_WALLET],
-            ['code' => 'fawry', 'name_en' => 'Fawry', 'name_ar' => 'فوري (Fawry)', 'provider_type' => 'online', 'is_active' => false, 'is_default' => false, 'allowed_methods' => self::METHOD_CARD_AND_WALLET],
-            ['code' => 'kashier', 'name_en' => 'Kashier', 'name_ar' => 'كاشير (Kashier)', 'provider_type' => 'online', 'is_active' => false, 'is_default' => false, 'allowed_methods' => self::METHOD_CARD_AND_WALLET],
-            ['code' => 'school_cash', 'name_en' => 'Cash at School', 'name_ar' => 'نقدي في المدرسة', 'provider_type' => 'offline', 'is_active' => true, 'is_default' => false, 'allowed_methods' => self::METHOD_CARD_AND_WALLET],
-            ['code' => 'school_pos_visa', 'name_en' => 'POS Visa at School', 'name_ar' => 'فيزا ماكينة POS بالمدرسة', 'provider_type' => 'offline', 'is_active' => true, 'is_default' => false, 'allowed_methods' => self::METHOD_CARD_ONLY],
-        ];
-
-        foreach ($defaults as $row) {
-            self::query()->firstOrCreate(['code' => $row['code']], $row);
-        }
+        app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->syncFromConfig();
     }
 }

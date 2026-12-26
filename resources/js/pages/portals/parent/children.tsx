@@ -3,6 +3,7 @@ import {
     AlertTriangle,
     ArrowRight,
     Award,
+    Camera,
     ClipboardCheck,
     ClipboardList,
     GraduationCap,
@@ -10,9 +11,11 @@ import {
     Users,
     Wallet,
 } from 'lucide-react';
+import { useState } from 'react';
 import { EmptyState } from '@/components/feedback/empty-state';
+import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
 import { PageHeader } from '@/components/shared/page-header';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
@@ -54,6 +57,7 @@ type Props = ParentPortalBaseProps & {
 export default function ParentChildrenPage({ children, selectedChild, selected_child_id, children_cards }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
+    const [photoChild, setPhotoChild] = useState<ChildOverviewCard | null>(null);
 
     useBreadcrumbs([
         { title: t('portal.parent.title'), href: '/portal/parent' },
@@ -93,12 +97,14 @@ export default function ParentChildrenPage({ children, selectedChild, selected_c
                             >
                                 <CardHeader className="pb-3">
                                     <div className="flex items-start gap-3.5">
-                                        <Avatar className="size-12 shrink-0 border">
-                                            {card.photo_url && <AvatarImage src={card.photo_url} alt={childName} />}
-                                            <AvatarFallback className="bg-primary/10 font-semibold text-primary">
-                                                {getInitials(childName)}
-                                            </AvatarFallback>
-                                        </Avatar>
+                                        <UserAvatar
+                                            src={card.photo_url}
+                                            name={childName}
+                                            size="lg"
+                                            editable
+                                            onClick={() => setPhotoChild(card)}
+                                            ariaLabel={isAr ? 'رفع صورة الطالب' : 'Upload Child Photo'}
+                                        />
                                         <div className="min-w-0 flex-1 space-y-1">
                                             <div className="flex items-center justify-between gap-2">
                                                 <h3 className="truncate text-base font-semibold">{childName}</h3>
@@ -192,7 +198,18 @@ export default function ParentChildrenPage({ children, selectedChild, selected_c
                                     )}
                                 </CardContent>
 
-                                <CardFooter className="pt-0">
+                                <CardFooter className="flex flex-col gap-2 pt-0">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="w-full"
+                                        onClick={() => setPhotoChild(card)}
+                                        data-test={`parent-upload-child-photo-${card.id}`}
+                                    >
+                                        <Camera className="me-1.5 size-4" />
+                                        {isAr ? 'رفع / تحديث صورة الطالب' : 'Upload / Update Child Photo'}
+                                    </Button>
                                     <Button variant={isSelected ? 'secondary' : 'default'} className="w-full" asChild>
                                         <Link href={card.switch_url}>
                                             {t('portal.parent.switch_to_child_btn')}
@@ -204,6 +221,19 @@ export default function ParentChildrenPage({ children, selectedChild, selected_c
                         );
                     })}
                 </div>
+            )}
+
+            {photoChild && (
+                <OfficialPhotoUploadModal
+                    open={Boolean(photoChild)}
+                    onOpenChange={(open) => {
+                        if (!open) setPhotoChild(null);
+                    }}
+                    uploadUrl={`/portal/parent/children/${photoChild.id}/photo`}
+                    currentPhotoUrl={photoChild.photo_url}
+                    subjectName={pickLocale(isAr, photoChild.full_name_en, photoChild.full_name_ar)}
+                    canOverrideOffWhite={false}
+                />
             )}
         </div>
     );

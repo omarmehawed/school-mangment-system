@@ -2,7 +2,16 @@ import { CheckCircle2, CreditCard, FileSpreadsheet, ReceiptText, Tag } from 'luc
 import { Badge } from '@/components/ui/badge';
 import { useLocale } from '@/lib/i18n';
 
-type FinanceTabId = 'dashboard' | 'catalog' | 'invoices' | 'payments' | 'gateways' | 'discounts_refunds' | 'reports';
+type FinanceTabId =
+    | 'dashboard'
+    | 'catalog'
+    | 'student_balances'
+    | 'invoices'
+    | 'payments'
+    | 'payroll'
+    | 'gateways'
+    | 'discounts_refunds'
+    | 'reports';
 
 type Props = {
     activeTab: FinanceTabId;

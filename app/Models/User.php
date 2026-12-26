@@ -46,6 +46,7 @@ use Spatie\Permission\Traits\HasRoles;
     'password',
     'status',
     'phone',
+    'avatar_path',
     'preferred_locale',
     'last_login_at',
     'password_changed_at',
@@ -56,6 +57,39 @@ class User extends Authenticatable implements PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /** @var list<string> */
+    protected $appends = ['avatar_url', 'avatar_thumb_url', 'avatar'];
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (! is_string($this->avatar_path) || trim($this->avatar_path) === '') {
+            return null;
+        }
+        if (str_starts_with($this->avatar_path, 'http://') || str_starts_with($this->avatar_path, 'https://') || str_starts_with($this->avatar_path, '/')) {
+            return $this->avatar_path;
+        }
+
+        return '/storage/'.ltrim($this->avatar_path, '/');
+    }
+
+    public function getAvatarThumbUrlAttribute(): ?string
+    {
+        $raw = $this->avatar_path;
+        if (is_string($raw) && str_starts_with($raw, 'official-photos/')) {
+            $thumb = \App\Services\OfficialPhotoValidatorService::thumbPathFor($raw);
+            if ($thumb !== null) {
+                return '/storage/'.ltrim($thumb, '/');
+            }
+        }
+
+        return $this->avatar_url;
+    }
+
+    public function getAvatarAttribute(): ?string
+    {
+        return $this->avatar_url;
+    }
 
     /**
      * Get the attributes that should be cast.

@@ -78,16 +78,28 @@ final class PaymentGatewayAdminController extends Controller
         $validated = $request->validate([
             'billable_category_id' => ['required', 'integer', 'exists:billable_categories,id'],
             'payment_gateway_id' => ['nullable', 'integer', 'exists:payment_gateways,id'],
+            'allowed_online_methods' => ['nullable', 'string', 'in:card_only,wallet_only,both'],
         ]);
 
+        $allowedMethods = (string) ($validated['allowed_online_methods'] ?? 'both');
+
         if (empty($validated['payment_gateway_id'])) {
-            PaymentGatewayCategoryRoute::query()
+            $existing = PaymentGatewayCategoryRoute::query()
                 ->where('billable_category_id', (int) $validated['billable_category_id'])
-                ->delete();
+                ->first();
+
+            if ($existing !== null && $allowedMethods === 'both') {
+                $existing->delete();
+            } elseif ($existing !== null) {
+                $existing->update(['allowed_online_methods' => $allowedMethods]);
+            }
         } else {
             PaymentGatewayCategoryRoute::query()->updateOrCreate(
                 ['billable_category_id' => (int) $validated['billable_category_id']],
-                ['payment_gateway_id' => (int) $validated['payment_gateway_id']],
+                [
+                    'payment_gateway_id' => (int) $validated['payment_gateway_id'],
+                    'allowed_online_methods' => $allowedMethods,
+                ],
             );
         }
 

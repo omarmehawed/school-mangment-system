@@ -17,7 +17,10 @@ import {
 } from './components/gateway-monitor-tab';
 import { InvoicesTab } from './components/invoices-tab';
 import { PaymentsTab } from './components/payments-tab';
+import { PayrollTab, type PayrollRunRow, type SalaryProfileRow } from './components/payroll-tab';
 import { ReportsTab } from './components/reports-tab';
+import { StudentBalancesTab, type StudentBalancesPayload } from './components/student-balances-tab';
+import { ThreePillarFinanceSection, type OtherFeeRow } from './components/three-pillar-bar';
 import type {
     BillableCategoryRow,
     BillableItemRow,
@@ -37,7 +40,16 @@ import type {
 } from './types';
 
 type Props = {
-    activeTab: 'dashboard' | 'catalog' | 'invoices' | 'payments' | 'gateways' | 'discounts_refunds' | 'reports';
+    activeTab:
+        | 'dashboard'
+        | 'catalog'
+        | 'student_balances'
+        | 'invoices'
+        | 'payments'
+        | 'payroll'
+        | 'gateways'
+        | 'discounts_refunds'
+        | 'reports';
     filters: FinanceFilters;
     metrics: FinanceMetrics;
     daily_closing?: {
@@ -52,7 +64,14 @@ type Props = {
     lookups: FinanceLookups;
     gateways?: PaymentGatewayRow[];
     category_routes?: Record<number, number>;
+    category_route_policies?: Record<number, 'card_only' | 'wallet_only' | 'both'>;
     payment_attempts?: PaymentAttemptMonitorRow[];
+    other_fees?: OtherFeeRow[];
+    student_balances?: StudentBalancesPayload;
+    payroll?: {
+        profiles: SalaryProfileRow[];
+        runs: PayrollRunRow[];
+    };
     catalog: {
         categories: BillableCategoryRow[];
         items: BillableItemRow[];
@@ -88,7 +107,14 @@ export default function FinanceHubPage({
     report,
     gateways = [],
     category_routes = {},
+    category_route_policies = {},
     payment_attempts = [],
+    other_fees = [],
+    student_balances = {
+        summary: { total_billed: '0.00', total_collected: '0.00', total_unpaid: '0.00', total_credit: '0.00' },
+        rows: [],
+    },
+    payroll = { profiles: [], runs: [] },
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
@@ -120,8 +146,10 @@ export default function FinanceHubPage({
     const tabs = [
         { id: 'dashboard', label: t('finance.tabs.dashboard') },
         { id: 'catalog', label: t('finance.tabs.catalog') },
+        { id: 'student_balances', label: isAr ? 'أرصدة وحسابات الطلاب' : 'Student Balances' },
         { id: 'invoices', label: t('finance.tabs.invoices') },
         { id: 'payments', label: t('finance.tabs.payments') },
+        { id: 'payroll', label: isAr ? 'المرتبات والرواتب' : 'Payroll' },
         { id: 'gateways', label: isAr ? 'بوابات الدفع والمحاولات' : 'Gateway & Attempts Monitor' },
         { id: 'discounts_refunds', label: t('finance.tabs.discounts_refunds') },
         { id: 'reports', label: t('finance.tabs.reports') },
@@ -145,12 +173,13 @@ export default function FinanceHubPage({
                 hasOpenCashDrawer={cash_drawers.some((d) => d.status === 'open')}
             />
 
-            {/* Tab Navigation */}
-            <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+            {/* Tab Navigation — horizontally scrollable on mobile */}
+            <div className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto border-b pb-3 whitespace-nowrap">
                 {tabs.map((tab) => (
                     <Button
                         key={tab.id}
                         size="sm"
+                        className="shrink-0"
                         variant={activeTab === tab.id ? 'default' : 'ghost'}
                         onClick={() => navigateWithFilters({ tab: tab.id, page: 1 })}
                     >
@@ -206,11 +235,27 @@ export default function FinanceHubPage({
             {activeTab === 'dashboard' && <DashboardTab metrics={metrics} />}
 
             {activeTab === 'catalog' && (
-                <CatalogTab
-                    categories={catalog.categories}
-                    items={catalog.items}
-                    priceLists={catalog.price_lists}
-                    lookups={lookups}
+                <div className="space-y-6">
+                    <ThreePillarFinanceSection
+                        lookups={lookups}
+                        gateways={gateways}
+                        otherFees={other_fees}
+                        currencyCode={lookups.default_currency || 'EGP'}
+                    />
+                    <CatalogTab
+                        categories={catalog.categories}
+                        items={catalog.items}
+                        priceLists={catalog.price_lists}
+                        lookups={lookups}
+                    />
+                </div>
+            )}
+
+            {activeTab === 'student_balances' && (
+                <StudentBalancesTab
+                    data={student_balances}
+                    grades={lookups.grade_levels ?? []}
+                    currencyCode={lookups.default_currency || 'EGP'}
                 />
             )}
 
@@ -233,11 +278,21 @@ export default function FinanceHubPage({
                 />
             )}
 
+            {activeTab === 'payroll' && (
+                <PayrollTab
+                    profiles={payroll.profiles}
+                    runs={payroll.runs}
+                    branches={lookups.branches ?? []}
+                    currencyCode={lookups.default_currency || 'EGP'}
+                />
+            )}
+
             {activeTab === 'gateways' && (
                 <GatewayMonitorTab
                     gateways={gateways}
                     categories={catalog.categories}
                     categoryRoutes={category_routes}
+                    categoryRoutePolicies={category_route_policies}
                     attempts={payment_attempts}
                 />
             )}

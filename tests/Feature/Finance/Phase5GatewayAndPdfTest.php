@@ -117,6 +117,15 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
     $otherParentUser->assignRole($parentRole);
 
     $student = Student::query()->create(['student_number' => 'WH-STU-1', 'first_name' => 'Nour', 'father_full_name' => 'Adel', 'gender' => 'female', 'status' => 'active']);
+    \App\Modules\Finance\Models\StudentFinancialAccount::query()->create([
+        'student_id' => $student->id,
+        'branch_id' => $branch->id,
+        'account_number' => 'SFA-WH-1',
+        'currency_code' => 'EGP',
+        'total_charged' => '1500.00',
+        'balance' => '1500.00',
+        'status' => 'active',
+    ]);
     $guardian = Guardian::query()->create(['user_id' => $parentUser->id, 'first_name_en' => 'Adel', 'last_name_en' => 'Said', 'primary_phone' => '01012345678']);
     StudentGuardian::query()->create([
         'student_id' => $student->id,

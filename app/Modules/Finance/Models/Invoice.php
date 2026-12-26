@@ -61,6 +61,8 @@ class Invoice extends Model
         'paid_amount',
         'outstanding_amount',
         'currency_code',
+        'payment_gateway_id',
+        'allowed_online_methods',
         'status',
         'snapshot',
         'notes',
@@ -90,6 +92,12 @@ class Invoice extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<PaymentGateway, $this> */
+    public function paymentGateway(): BelongsTo
+    {
+        return $this->belongsTo(PaymentGateway::class, 'payment_gateway_id');
     }
 
     /** @return BelongsTo<StudentFinancialAccount, $this> */

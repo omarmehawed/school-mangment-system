@@ -76,8 +76,10 @@ class UserAccountSummaryService
         $roleType = $this->resolveRoleType($user, $roles, $student !== null, $guardian !== null);
         $roleLabel = $this->formatRoleLabel($primaryRole, $roleType);
 
-        $avatarPath = ($student !== null ? $student->profile_photo_path : null)
-            ?? ($staff !== null ? $staff->photo_path : null);
+        $avatarPath = $user->avatar_path
+            ?? ($student !== null ? ($student->photo_path ?: $student->profile_photo_path) : null)
+            ?? ($staff !== null ? $staff->photo_path : null)
+            ?? ($guardian !== null ? $guardian->profile_photo_path : null);
         $avatarUrl = $this->resolveAvatarUrl($avatarPath);
 
         $gradeName = null;

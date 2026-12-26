@@ -26,7 +26,7 @@ final class LearningSpaceSyncService
     public function syncFromTeachingAssignments(?int $academicYearId = null, ?User $actor = null): int
     {
         $assignments = TeachingAssignment::query()
-            ->with(['schoolClass', 'subject'])
+            ->with(['schoolClass.gradeLevel', 'subject'])
             ->where('is_active', true)
             ->when($academicYearId !== null, static fn ($q) => $q->where('academic_year_id', $academicYearId))
             ->get();
@@ -78,6 +78,7 @@ final class LearningSpaceSyncService
                 ->first();
 
             if ($contentSet === null) {
+                $class->loadMissing('gradeLevel');
                 $curriculumId = Curriculum::query()
                     ->where('subject_id', $subject->id)
                     ->where('grade_level_id', $class->grade_level_id)

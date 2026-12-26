@@ -27,6 +27,8 @@ export type FinanceMetrics = {
     pending_verifications_count: number;
     open_cash_drawers_count: number;
     under_review_payments_count: number;
+    monthly_payroll_expense?: string;
+    net_cash_flow?: string;
 };
 
 export type BranchLookup = {

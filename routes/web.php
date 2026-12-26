@@ -10,7 +10,11 @@ use Inertia\Inertia;
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('dashboard', function (Request $request, UserAccountSummaryService $accountSummary) {
+    Route::get('dashboard', function (
+        Request $request,
+        UserAccountSummaryService $accountSummary,
+        \App\Modules\Core\Services\DynamicDashboardService $dashboardService,
+    ) {
         $user = $request->user();
         if ($user !== null && ! $user->isSchoolAdministrator()) {
             $summary = $accountSummary->forUser($user);
@@ -36,8 +40,32 @@ Route::middleware(['auth'])->group(function () {
             }
         }
 
-        return Inertia::render('dashboard');
+        $primary = $user !== null ? $dashboardService->primaryPayload($user) : [];
+
+        return Inertia::render('dashboard', [
+            'dashboardContext' => $primary['context'] ?? null,
+            'quickActions' => $primary['quick_actions'] ?? [],
+            'kpis' => $primary['kpis'] ?? [],
+            'announcementsWidget' => $primary['announcements_widget'] ?? ['unread_notifications' => 0, 'announcements' => []],
+            'deferredWidgets' => Inertia::defer(static fn () => $user !== null ? $dashboardService->deferredWidgets($user) : []),
+        ]);
     })->name('dashboard');
+
+    // Official Profile Photos (Strict RBAC: Students read-only 403; Parents own + linked children; Staff/Admin own + managed)
+    Route::post('/profile/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'updateSelf'])
+        ->name('profile.photo.update');
+    Route::delete('/profile/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'destroySelf'])
+        ->name('profile.photo.destroy');
+    Route::post('/portal/parent/children/{student}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'updateChildByParent'])
+        ->name('portal.parent.children.photo.update');
+    Route::post('/students/{student}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'updateStudent'])
+        ->name('students.photo.update');
+    Route::delete('/students/{student}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'destroyStudent'])
+        ->name('students.photo.destroy');
+    Route::post('/staff/{staffProfile}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'updateStaff'])
+        ->name('staff.photo.update');
+    Route::delete('/staff/{staffProfile}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'destroyStaff'])
+        ->name('staff.photo.destroy');
 
     // Central In-App Notification Center (All Workspaces — strictly user-scoped)
     Route::get('/notifications', [\App\Http\Controllers\NotificationCenterController::class, 'index'])

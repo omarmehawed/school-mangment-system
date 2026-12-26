@@ -3492,7 +3492,9 @@ export const en = {
     'navigation.groups.daily_operations': 'Daily Operations',
     'navigation.groups.academics_exams': 'Academics & Exams',
     'navigation.groups.administration_setup': 'Administration & Setup',
-    'navigation.role_access_review': 'Role Access Review',
+    'navigation.groups.staff_access': 'Staff & Access',
+    'navigation.groups.school_settings': 'School & System Settings',
+    'navigation.role_access_review': 'Access Review',
     'navigation.exam_timetable': 'Exam Timetable',
 } as const;
 

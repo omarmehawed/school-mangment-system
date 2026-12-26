@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 20;
+    public const int CURRENT_VERSION = 21;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = 'cf9d35c12e80acf04e66c52e0e9c859e10d775be18459cfabd23c0917df276b8';
+    public const string CURRENT_VERSION_HASH = '4af294473a6f7892487f86a4c9493c5196dea196211cb2bbd6b53e0803db2034';
 
     public static function catalogHash(): string
     {
@@ -458,6 +458,10 @@ final class PermissionCatalog
             self::item('finance.reconciliation.manage', 'finance', 'Manage Financial Reconciliation', 'إدارة التسويات المالية'),
             self::item('finance.reports.view', 'finance', 'View Financial Reports', 'عرض التقارير المالية'),
             self::item('finance.reports.export', 'finance', 'Export Financial Reports', 'تصدير التقارير المالية'),
+            self::item('finance.payroll.view', 'finance', 'View Staff Payroll', 'عرض مرتبات الموظفين والمعلمين'),
+            self::item('finance.payroll.manage', 'finance', 'Manage Salary Profiles & Payroll Runs', 'إدارة هياكل الرواتب وكشوف المرتبات'),
+            self::item('finance.payroll.approve', 'finance', 'Approve Monthly Payroll Runs', 'اعتماد كشوف المرتبات الشهرية'),
+            self::item('finance.payroll.pay', 'finance', 'Disburse & Pay Staff Salaries', 'صرف مرتبات الموظفين والمعلمين'),
             self::item('finance.settings.manage', 'finance', 'Manage Finance Settings', 'إدارة إعدادات الإدارة المالية'),
             self::item('installments.view', 'installments', 'View Installments', 'عرض الأقساط'),
             self::item('installments.create', 'installments', 'Create Installments', 'إنشاء خطط الأقساط'),

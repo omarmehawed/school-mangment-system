@@ -22,7 +22,8 @@ import { useRef, useState } from 'react';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -70,8 +71,9 @@ function DeviceIcon({ device }: { device: string }) {
 export default function Profile() {
     const { auth, account: propAccount, sessions = [], passwordRules } = usePage<PageProps>().props;
     const { locale, t } = useLocale();
-    const getInitials = useInitials();
+    const isAr = locale === 'ar';
     const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
+    const [photoModalOpen, setPhotoModalOpen] = useState(false);
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
 
@@ -117,12 +119,16 @@ export default function Profile() {
                 <CardContent className="-mt-10 pb-6">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                            <Avatar className="h-20 w-20 rounded-2xl border-4 border-white shadow-sm">
-                                <AvatarImage src={account.avatar_url ?? undefined} alt={account.full_name} />
-                                <AvatarFallback className="rounded-2xl bg-primary/10 text-xl font-bold text-primary">
-                                    {getInitials(account.full_name)}
-                                </AvatarFallback>
-                            </Avatar>
+                            <UserAvatar
+                                src={account.avatar_url ?? auth.user.avatar}
+                                name={account.full_name}
+                                size="2xl"
+                                shape="square"
+                                editable={account.role_type !== 'student'}
+                                onClick={account.role_type !== 'student' ? () => setPhotoModalOpen(true) : undefined}
+                                className="border-4 border-white shadow-sm"
+                                ariaLabel={isAr ? 'رفع صورة شخصية' : 'Upload profile photo'}
+                            />
 
                             <div className="space-y-1.5 pt-1">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -167,6 +173,18 @@ export default function Profile() {
                     </div>
                 </CardContent>
             </Card>
+
+            {account.role_type !== 'student' && (
+                <OfficialPhotoUploadModal
+                    open={photoModalOpen}
+                    onOpenChange={setPhotoModalOpen}
+                    uploadUrl="/profile/photo"
+                    deleteUrl="/profile/photo"
+                    currentPhotoUrl={account.avatar_url ?? auth.user.avatar}
+                    subjectName={account.full_name}
+                    canOverrideOffWhite={auth.is_school_administrator}
+                />
+            )}
 
             {/* Section Tabs */}
             <div className="flex items-center gap-2 border-b border-border pb-0" role="tablist" aria-label={t('profile.my_profile')}>

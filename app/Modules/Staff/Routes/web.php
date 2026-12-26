@@ -29,13 +29,17 @@ Route::middleware(['web', 'auth'])->prefix('staff')->name('staff.')->group(funct
         ->middleware('permission:staff.archive|teachers.manage')
         ->name('teachers.archive');
 
-    // Staff Self-Service (Contact Info only; leave routes deferred to optional HR module)
+    // Staff Self-Service (Contact Info & My Payslips)
     Route::get('/self-service', [StaffSelfServiceController::class, 'index'])
         ->middleware('permission:staff_self_service.access')
         ->name('self-service.index');
     Route::patch('/self-service/contact', [StaffSelfServiceController::class, 'updateContact'])
         ->middleware('permission:staff_self_service.access')
         ->name('self-service.contact');
+    Route::get('/my-payslips', [\App\Modules\Finance\Http\Controllers\PayrollController::class, 'myPayslips'])
+        ->name('my-payslips');
+    Route::get('/my-payslips/{item}/pdf', [\App\Modules\Finance\Http\Controllers\PayrollController::class, 'myPayslipPdf'])
+        ->name('my-payslips.pdf');
 
     // Configurable Classifications & Document Types (07.03 & 07.14)
     Route::get('/classifications', [StaffClassificationController::class, 'index'])

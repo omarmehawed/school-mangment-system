@@ -68,10 +68,11 @@ type Props = {
     gateways: PaymentGatewayRow[];
     categories: BillableCategoryRow[];
     categoryRoutes: Record<number, number>;
+    categoryRoutePolicies?: Record<number, 'card_only' | 'wallet_only' | 'both'>;
     attempts: PaymentAttemptMonitorRow[];
 };
 
-export function GatewayMonitorTab({ gateways, categories, categoryRoutes, attempts }: Props) {
+export function GatewayMonitorTab({ gateways, categories, categoryRoutes, categoryRoutePolicies = {}, attempts }: Props) {
     const { locale } = useLocale();
     const isAr = locale === 'ar';
 
@@ -116,12 +117,14 @@ export function GatewayMonitorTab({ gateways, categories, categoryRoutes, attemp
         });
     };
 
-    const saveRoute = (categoryId: number, gatewayId: string) => {
+    const saveRoute = (categoryId: number, gatewayId: string, policy?: 'card_only' | 'wallet_only' | 'both') => {
+        const effectivePolicy = policy ?? categoryRoutePolicies[categoryId] ?? 'both';
         router.post(
             '/finance/gateways/category-routes',
             {
                 billable_category_id: categoryId,
                 payment_gateway_id: gatewayId === 'default' ? null : Number(gatewayId),
+                allowed_online_methods: effectivePolicy,
             },
             { preserveScroll: true },
         );
@@ -234,23 +237,27 @@ export function GatewayMonitorTab({ gateways, categories, categoryRoutes, attemp
                             <TableRow>
                                 <TableHead>{isAr ? 'فئة المصروفات' : 'Billable Category'}</TableHead>
                                 <TableHead>{isAr ? 'بوابة الدفع المخصصة' : 'Assigned Online Gateway'}</TableHead>
+                                <TableHead>{isAr ? 'طريقة الدفع الأونلاين المعتمدة' : 'Allowed Online Payment Method'}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {categories.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={2} className="py-6 text-center text-sm text-muted-foreground">
+                                    <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
                                         {isAr ? 'أضف فئات المصروفات أولاً من تبويب إعداد المصروفات.' : 'Create billable categories in Step 1 (Fee Setup) first.'}
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                categories.map((cat) => (
+                                categories.map((cat) => {
+                                    const currentGatewayVal = categoryRoutes[cat.id] ? String(categoryRoutes[cat.id]) : 'default';
+                                    const currentPolicy = categoryRoutePolicies[cat.id] ?? 'both';
+                                    return (
                                     <TableRow key={cat.id}>
                                         <TableCell className="font-medium">{isAr ? cat.name_ar : cat.name_en}</TableCell>
                                         <TableCell className="max-w-xs">
                                             <Select
-                                                value={categoryRoutes[cat.id] ? String(categoryRoutes[cat.id]) : 'default'}
-                                                onValueChange={(v) => saveRoute(cat.id, v)}
+                                                value={currentGatewayVal}
+                                                onValueChange={(v) => saveRoute(cat.id, v, currentPolicy)}
                                             >
                                                 <SelectTrigger><SelectValue /></SelectTrigger>
                                                 <SelectContent>
@@ -265,8 +272,32 @@ export function GatewayMonitorTab({ gateways, categories, categoryRoutes, attemp
                                                 </SelectContent>
                                             </Select>
                                         </TableCell>
+                                        <TableCell className="max-w-xs">
+                                            <Select
+                                                value={currentPolicy}
+                                                onValueChange={(v) =>
+                                                    saveRoute(cat.id, currentGatewayVal, v as 'card_only' | 'wallet_only' | 'both')
+                                                }
+                                            >
+                                                <SelectTrigger data-test={`category-policy-${cat.id}`}>
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="both">
+                                                        {isAr ? 'كلاهما — يختار ولي الأمر' : 'Both — Parent Chooses'}
+                                                    </SelectItem>
+                                                    <SelectItem value="card_only">
+                                                        {isAr ? 'بطاقة بنكية فقط' : 'Bank Card Only'}
+                                                    </SelectItem>
+                                                    <SelectItem value="wallet_only">
+                                                        {isAr ? 'محفظة إلكترونية فقط' : 'Mobile Wallet Only'}
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </TableCell>
                                     </TableRow>
-                                ))
+                                    );
+                                })
                             )}
                         </TableBody>
                     </Table>

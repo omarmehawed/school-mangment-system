@@ -1,13 +1,15 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Plus, RefreshCw, Unlink, Upload, UserPlus } from 'lucide-react';
+import { Camera, CheckCircle2, Plus, RefreshCw, Unlink, Upload, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
 import { LtrText } from '@/components/shared/ltr-text';
+import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -113,6 +115,8 @@ type Props = {
         hire_date: string;
         phone: string | null;
         personal_email: string | null;
+        photo_url?: string | null;
+        avatar_url?: string | null;
         national_id_masked: string | null;
         branch?: { name_en: string; name_ar: string } | null;
         department?: { name_en: string; name_ar: string } | null;
@@ -175,6 +179,7 @@ export default function StaffShow({
 }: Props) {
     const { locale, t, localized, enumLabel, formatDate, formatDateTime } = useLocale();
     const [activeTab, setActiveTab] = useState<TabId>('overview');
+    const [photoModalOpen, setPhotoModalOpen] = useState(false);
     const [statusTarget, setStatusTarget] = useState(allowedTransitions[0] ?? '');
     const [statusReason, setStatusReason] = useState('');
     const [linkUserId, setLinkUserId] = useState(String(unlinkedUsers[0]?.id ?? ''));
@@ -333,15 +338,45 @@ export default function StaffShow({
     return (
         <>
             <Head title={fullName} />
-            <PageHeader
-                title={fullName}
-                description={`${staff.employee_number} · ${localized(staff, 'job_title')} · ${localized(staff.branch)}`}
-                badge={<StatusBadge status={staff.effective_status} />}
-                actions={
-                    <Button asChild variant="outline">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-white p-4">
+                <div className="flex items-center gap-4">
+                    <UserAvatar
+                        src={staff.photo_url ?? staff.avatar_url}
+                        name={fullName}
+                        size="xl"
+                        shape="square"
+                        editable
+                        onClick={() => setPhotoModalOpen(true)}
+                    />
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-xl font-bold">{fullName}</h1>
+                            <StatusBadge status={staff.effective_status} />
+                        </div>
+                        <p className="mt-0.5 text-sm text-muted-foreground">
+                            {`${staff.employee_number} · ${localized(staff, 'job_title')} · ${localized(staff.branch)}`}
+                        </p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setPhotoModalOpen(true)}>
+                        <Camera className="me-1.5 size-4" />
+                        {locale === 'ar' ? 'تحديث الصورة' : 'Update Photo'}
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
                         <Link href={`/staff/${staff.id}/edit`}>{t('actions.edit')}</Link>
                     </Button>
-                }
+                </div>
+            </div>
+
+            <OfficialPhotoUploadModal
+                open={photoModalOpen}
+                onOpenChange={setPhotoModalOpen}
+                uploadUrl={`/staff/${staff.id}/photo`}
+                deleteUrl={`/staff/${staff.id}/photo`}
+                currentPhotoUrl={staff.photo_url ?? staff.avatar_url}
+                subjectName={fullName}
+                canOverrideOffWhite
             />
 
             <div className="flex flex-wrap gap-2 border-b pb-3">

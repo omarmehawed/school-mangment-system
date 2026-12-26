@@ -17,7 +17,8 @@ type Props = {
 };
 
 export function DashboardTab({ metrics }: Props) {
-    const { t } = useLocale();
+    const { t, locale } = useLocale();
+    const isAr = locale === 'ar';
 
     return (
         <div className="space-y-6">
@@ -57,6 +58,44 @@ export function DashboardTab({ metrics }: Props) {
                     <CardContent>
                         <div className="text-3xl font-bold tracking-tight text-amber-700 dark:text-amber-400">
                             {metrics.outstanding_receivables}
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card className="border-rose-500/30 bg-rose-500/5">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <div>
+                            <CardTitle className="text-sm font-medium">
+                                {isAr ? 'مصروفات المرتبات الشهرية' : 'Monthly Payroll Expense'}
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                {isAr ? 'آخر كشف مرتبات مصروف للمعلمين والموظفين' : 'Latest disbursed staff & teacher payroll'}
+                            </CardDescription>
+                        </div>
+                        <Wallet className="size-5 text-rose-600" />
+                    </CardHeader>
+                    <CardContent>
+                        <div className="text-3xl font-bold tracking-tight text-rose-700" dir="ltr">
+                            {metrics.monthly_payroll_expense ?? '0.00'}
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card className="border-primary/30 bg-primary/5">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <div>
+                            <CardTitle className="text-sm font-medium">
+                                {isAr ? 'صافي التدفق النقدي (التحصيل - المرتبات)' : 'Net Cash Flow (Collections vs Payroll)'}
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                {isAr ? 'الفرق بين إجمالي المتحصلات ومصروفات المرتبات' : 'Collected tuition minus disbursed monthly payroll'}
+                            </CardDescription>
+                        </div>
+                        <CheckCircle2 className="size-5 text-primary" />
+                    </CardHeader>
+                    <CardContent>
+                        <div className="text-3xl font-bold tracking-tight text-primary" dir="ltr">
+                            {metrics.net_cash_flow ?? metrics.collected_cash}
                         </div>
                     </CardContent>
                 </Card>

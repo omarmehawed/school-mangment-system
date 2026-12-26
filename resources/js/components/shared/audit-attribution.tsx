@@ -1,3 +1,4 @@
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { useLocale } from '@/lib/i18n';
 
 export type AuditActor = {
@@ -62,17 +63,7 @@ export function AuditAttribution({ actor, timestamp, action = 'updated', classNa
             className={`inline-flex items-center gap-1.5 text-[11px] text-muted-foreground ${className}`}
             data-test="audit-attribution"
         >
-            {actor?.avatar_url ? (
-                <img
-                    src={actor.avatar_url}
-                    alt={displayName}
-                    className="size-4 rounded-full object-cover ring-1 ring-border"
-                />
-            ) : (
-                <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-primary">
-                    {initials}
-                </span>
-            )}
+            <UserAvatar src={actor?.avatar_url} name={displayName} size="xs" />
             <span>
                 {actionLabel} <span className="font-medium text-foreground/80">{displayName}</span>
                 {relative ? ` · ${relative}` : ''}

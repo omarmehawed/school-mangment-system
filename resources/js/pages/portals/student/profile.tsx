@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Bell, Save, User } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -87,7 +88,26 @@ export default function StudentProfilePage({ student, preferences }: Props) {
                             {t('student_portal.personal_info')}
                         </CardTitle>
                     </CardHeader>
-                    <CardContent className="grid gap-4 sm:grid-cols-2">
+                    <CardContent className="space-y-4">
+                        <div className="flex items-center gap-4 border-b pb-4">
+                            <UserAvatar
+                                src={student.photo_url}
+                                name={pickLocale(isAr, student.full_name_en, student.full_name_ar)}
+                                size="xl"
+                                shape="square"
+                            />
+                            <div>
+                                <p className="text-base font-semibold">
+                                    {pickLocale(isAr, student.full_name_en, student.full_name_ar)}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    {isAr
+                                        ? 'الصورة الشخصية الرسمية — يتم تحديثها بواسطة ولي الأمر أو إدارة المدرسة فقط.'
+                                        : 'Official portrait photo — updated only by your parent or school administration.'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                             <p className="text-xs text-muted-foreground">{t('student_portal.full_name')}</p>
                             <p className="mt-0.5 font-medium">
@@ -124,6 +144,7 @@ export default function StudentProfilePage({ student, preferences }: Props) {
                         <div>
                             <p className="text-xs text-muted-foreground">{t('student_portal.date_of_birth')}</p>
                             <p className="mt-0.5 font-medium">{formatShortDate(student.date_of_birth, locale)}</p>
+                        </div>
                         </div>
                     </CardContent>
                 </Card>

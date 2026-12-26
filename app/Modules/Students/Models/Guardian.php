@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -80,6 +82,27 @@ class Guardian extends Model
         'national_id',
     ];
 
+    /** @var list<string> */
+    protected $appends = ['photo_url', 'avatar_url'];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        $raw = $this->profile_photo_path;
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://') || str_starts_with($raw, '/')) {
+            return $raw;
+        }
+
+        return '/storage/'.ltrim($raw, '/');
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->photo_url;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -122,6 +145,12 @@ class Guardian extends Model
                 'notes',
             ])
             ->withTimestamps();
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /** @return HasMany<StudentGuardian, $this> */

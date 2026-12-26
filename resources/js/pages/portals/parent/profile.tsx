@@ -1,8 +1,9 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Bell, Briefcase, Mail, MapPin, Phone, Save, User, Users } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Bell, Briefcase, Camera, Mail, MapPin, Phone, Save, User, Users } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
 import { PageHeader } from '@/components/shared/page-header';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +36,7 @@ export default function ParentProfilePage({
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
+    const [photoModalOpen, setPhotoModalOpen] = useState(false);
 
     const prefForm = useForm<NotificationPreferences>({
         digest_enabled: preferences.digest_enabled,
@@ -110,14 +112,16 @@ export default function ParentProfilePage({
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex items-center gap-3.5">
-                            <Avatar className="size-14 border">
-                                {guardian.photo_url && <AvatarImage src={guardian.photo_url} alt={guardianName} />}
-                                <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
-                                    {getInitials(guardianName)}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-3.5">
+                            <div className="flex items-center gap-3.5">
+                                <UserAvatar
+                                    src={guardian.photo_url}
+                                    name={guardianName}
+                                    size="xl"
+                                    editable
+                                    onClick={() => setPhotoModalOpen(true)}
+                                />
+                                <div className="min-w-0">
                                 <h3 className="truncate text-lg font-semibold">{guardianName}</h3>
                                 {guardian.occupation && (
                                     <p className="text-xs text-muted-foreground">
@@ -125,6 +129,7 @@ export default function ParentProfilePage({
                                         {guardian.workplace ? ` • ${guardian.workplace}` : ''}
                                     </p>
                                 )}
+                                </div>
                             </div>
                         </div>
 
@@ -163,8 +168,27 @@ export default function ParentProfilePage({
                                 </div>
                             )}
                         </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPhotoModalOpen(true)}
+                            data-test="parent-upload-own-photo-btn"
+                        >
+                            <Camera className="me-1.5 size-4" />
+                            {isAr ? 'رفع / تغيير الصورة الشخصية' : 'Upload / Change Photo'}
+                        </Button>
                     </CardContent>
                 </Card>
+
+                <OfficialPhotoUploadModal
+                    open={photoModalOpen}
+                    onOpenChange={setPhotoModalOpen}
+                    uploadUrl="/profile/photo"
+                    deleteUrl="/profile/photo"
+                    currentPhotoUrl={guardian.photo_url}
+                    subjectName={guardianName}
+                />
 
                 {/* Linked Children Summary */}
                 <Card>
@@ -190,11 +214,14 @@ export default function ParentProfilePage({
                                             key={child.id}
                                             className="flex items-center justify-between gap-3 rounded-lg border p-3"
                                         >
-                                            <div className="min-w-0">
-                                                <p className="truncate font-medium">{name}</p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {[child.student_number, grade, cls].filter(Boolean).join(' • ')}
-                                                </p>
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <UserAvatar src={child.photo_url} name={name} size="sm" />
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-medium">{name}</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {[child.student_number, grade, cls].filter(Boolean).join(' • ')}
+                                                    </p>
+                                                </div>
                                             </div>
                                             <div className="flex shrink-0 flex-wrap gap-1.5">
                                                 {child.is_primary_contact && (

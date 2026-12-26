@@ -56,7 +56,7 @@ export function AppSidebarHeader({
         <div className="flex flex-col">
             <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border/50 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-6">
                 <div className="flex min-w-0 items-center gap-2">
-                    <SidebarTrigger className="-ms-1" />
+                    <SidebarTrigger className="-ms-1 hidden lg:inline-flex" />
                     <Breadcrumbs breadcrumbs={breadcrumbs} />
                 </div>
 

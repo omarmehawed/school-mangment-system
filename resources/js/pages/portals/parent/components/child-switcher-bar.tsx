@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { GraduationCap, Users } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -71,12 +71,7 @@ export function ChildSwitcherBar({
         <Card className="border-primary/20 bg-primary/5 print:hidden">
             <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3.5">
-                    <Avatar className="size-12 shrink-0 border border-primary/20">
-                        {activeChild.photo_url && <AvatarImage src={activeChild.photo_url} alt={childName} />}
-                        <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
-                            {getInitials(childName)}
-                        </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar src={activeChild.photo_url} name={childName} size="lg" />
 
                     <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -123,8 +118,13 @@ export function ChildSwitcherBar({
                                     const grade = pickLocale(isAr, child.grade_level_en, child.grade_level_ar);
                                     return (
                                         <SelectItem key={child.id} value={String(child.id)}>
-                                            {name}
-                                            {grade ? ` — ${grade}` : ''}
+                                            <span className="inline-flex items-center gap-2">
+                                                <UserAvatar src={child.photo_url} name={name} size="xs" />
+                                                <span>
+                                                    {name}
+                                                    {grade ? ` — ${grade}` : ''}
+                                                </span>
+                                            </span>
                                         </SelectItem>
                                     );
                                 })}

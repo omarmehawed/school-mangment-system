@@ -8,6 +8,7 @@ use App\Models\AdminAnnouncement;
 use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Core\Services\ReferenceDataCacheService;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\Guardian;
@@ -30,11 +31,19 @@ final class NotificationCenterController extends Controller
         $user = $request->user();
         $category = trim((string) $request->query('category', ''));
         $search = trim((string) $request->query('search', ''));
+        $perPage = max(1, min((int) $request->integer('per_page', 20), 100));
 
-        $notifications = $user->notifications()
-            ->latest('created_at')
-            ->limit(100)
-            ->get()
+        // Cursor-paginated chronological stream (zero expensive COUNT(*), deterministic tie-breaker)
+        $cursorPage = $user->notifications()
+            ->select(['id', 'type', 'notifiable_type', 'notifiable_id', 'data', 'read_at', 'created_at'])
+            ->when($category !== '' && $category !== 'all', static fn ($q) => $q->where('data', 'like', '%"category":"'.str_replace(['%', '_'], '', $category).'"%'))
+            ->when($search !== '', static fn ($q) => $q->where('data', 'like', '%'.str_replace(['%', '_'], '', $search).'%'))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->cursorPaginate($perPage)
+            ->withQueryString();
+
+        $notifications = collect($cursorPage->items())
             ->map(static function (DatabaseNotification $n): array {
                 /** @var array<string, mixed> $data */
                 $data = is_array($n->data) ? $n->data : [];
@@ -52,23 +61,17 @@ final class NotificationCenterController extends Controller
                     'created_at' => $n->created_at?->toIso8601String(),
                 ];
             })
-            ->filter(static function (array $item) use ($category, $search): bool {
-                if ($category !== '' && $category !== 'all' && $item['category'] !== $category) {
-                    return false;
-                }
-                if ($search !== '') {
-                    $haystack = strtolower($item['title_en'].' '.$item['title_ar'].' '.$item['body_en'].' '.$item['body_ar']);
-                    if (! str_contains($haystack, strtolower($search))) {
-                        return false;
-                    }
-                }
-
-                return true;
-            })
             ->values();
 
         return Inertia::render('notifications/index', [
             'notifications' => $notifications,
+            'pagination' => [
+                'next_cursor' => $cursorPage->nextCursor()?->encode(),
+                'prev_cursor' => $cursorPage->previousCursor()?->encode(),
+                'next_page_url' => $cursorPage->nextPageUrl(),
+                'prev_page_url' => $cursorPage->previousPageUrl(),
+                'per_page' => $perPage,
+            ],
             'unreadCount' => $user->unreadNotifications()->count(),
             'filters' => [
                 'category' => $category ?: 'all',
@@ -100,17 +103,21 @@ final class NotificationCenterController extends Controller
 
     public function announcementsIndex(Request $request): Response
     {
+        $perPage = max(1, min((int) $request->integer('per_page', 20), 100));
         $announcements = AdminAnnouncement::query()
-            ->with('publisher:id,name')
-            ->latest('id')
-            ->limit(50)
+            ->with('publisher:id,name,avatar_path')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($perPage)
             ->get();
+
+        $refCache = app(ReferenceDataCacheService::class);
 
         return Inertia::render('admin/announcements/index', [
             'announcements' => $announcements,
             'options' => [
-                'branches' => Branch::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
-                'grades' => GradeLevel::query()->where('status', 'active')->orderBy('display_order')->get(['id', 'name_en', 'name_ar']),
+                'branches' => $refCache->activeBranches(),
+                'grades' => $refCache->gradeLevels(),
                 'classes' => SchoolClass::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'grade_level_id', 'name_en', 'name_ar']),
             ],
         ]);

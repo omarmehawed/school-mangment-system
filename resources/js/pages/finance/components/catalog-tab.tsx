@@ -56,16 +56,20 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
     const [plOpen, setPlOpen] = useState(false);
     const [plItemTarget, setPlItemTarget] = useState<PriceListRow | null>(null);
 
-    // Grade Fee Matrix state
+    // Grade Fee Matrix Modal state (All Grades + Exceptions OR Specific Grades Only)
     const defaultYearId = String(
         lookups.academic_years.find((y) => y.is_current)?.id ?? lookups.academic_years[0]?.id ?? '',
     );
+    const [matrixOpen, setMatrixOpen] = useState(false);
+    const [matrixMode, setMatrixMode] = useState<'all_with_exceptions' | 'specific_grades'>('all_with_exceptions');
+    const [basePriceAll, setBasePriceAll] = useState<string>('');
+    const [selectedGradeIds, setSelectedGradeIds] = useState<string[]>(() => gradeLevels.map((g) => String(g.id)));
     const [matrixYearId, setMatrixYearId] = useState<string>(defaultYearId);
     const [matrixItemId, setMatrixItemId] = useState<string>(String(items[0]?.id ?? ''));
     const [matrixPrices, setMatrixPrices] = useState<Record<string, string>>({});
     const [matrixSaving, setMatrixSaving] = useState(false);
 
-    // Guardrail #1: Pre-fill existing saved prices whenever Academic Year or Fee Item changes
+    // Pre-fill existing saved prices whenever Academic Year, Fee Item, or Modal opens
     useEffect(() => {
         if (!matrixItemId && items.length > 0) {
             setMatrixItemId(String(items[0].id));
@@ -78,23 +82,35 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
             next[String(g.id)] = existing[String(g.id)] ?? '';
         }
         setMatrixPrices(next);
-    }, [matrixYearId, matrixItemId, items, gradeLevels, savedMatrix]);
+    }, [matrixOpen, matrixYearId, matrixItemId, items, gradeLevels, savedMatrix]);
 
-    const saveGradeMatrix = () => {
+    const saveGradeMatrix = (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (!matrixYearId || !matrixItemId) return;
+        const payloadGrades =
+            matrixMode === 'all_with_exceptions'
+                ? gradeLevels.map((g) => ({
+                      grade_level_id: g.id,
+                      price: (matrixPrices[String(g.id)] ?? '').trim() !== '' ? matrixPrices[String(g.id)] : basePriceAll,
+                  }))
+                : gradeLevels
+                      .filter((g) => selectedGradeIds.includes(String(g.id)))
+                      .map((g) => ({
+                          grade_level_id: g.id,
+                          price: matrixPrices[String(g.id)] ?? '',
+                      }));
+
         setMatrixSaving(true);
         router.post(
             '/finance/grade-fee-matrix',
             {
                 academic_year_id: Number(matrixYearId),
                 billable_item_id: Number(matrixItemId),
-                grades: gradeLevels.map((g) => ({
-                    grade_level_id: g.id,
-                    price: matrixPrices[String(g.id)] ?? '',
-                })),
+                grades: payloadGrades,
             },
             {
                 preserveScroll: true,
+                onSuccess: () => setMatrixOpen(false),
                 onFinish: () => setMatrixSaving(false),
             },
         );
@@ -191,12 +207,17 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
         <div className="space-y-6">
             {/* Action Bar */}
             <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => setCatOpen(true)}>
+                <Button size="sm" onClick={() => setMatrixOpen(true)} data-test="open-price-matrix-modal-btn">
+                    <Table2 className="me-1.5 size-4" />
+                    {isAr ? 'تحديد أسعار المصاريف' : 'Set Tuition & Fee Prices'}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setCatOpen(true)}>
                     <Plus className="me-1.5 size-4" />
                     {t('finance.catalog.create_category')}
                 </Button>
                 <Button
                     size="sm"
+                    variant="secondary"
                     onClick={() => {
                         if (!itemForm.data.billable_category_id && categories.length > 0) {
                             itemForm.setData('billable_category_id', String(categories[0].id));
@@ -208,49 +229,25 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                     <Plus className="me-1.5 size-4" />
                     {t('finance.catalog.create_item')}
                 </Button>
-                <Button size="sm" onClick={() => setPlOpen(true)}>
+                <Button size="sm" variant="outline" onClick={() => setPlOpen(true)}>
                     <Plus className="me-1.5 size-4" />
                     {t('finance.catalog.create_price_list')}
                 </Button>
             </div>
 
-            {/* Annual Tuition & Grade Fee Matrix */}
-            <Card className="border-primary/20">
-                <CardHeader className="pb-3">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2">
-                            <Table2 className="size-5 text-primary" />
-                            <div>
-                                <CardTitle className="text-base">
-                                    {isAr ? 'جدول أسعار الصفوف الدراسية (إعداد سريع)' : 'Grade Fee Matrix (Quick Pricing)'}
-                                </CardTitle>
-                                <p className="text-xs text-muted-foreground">
-                                    {isAr
-                                        ? 'اختر السنة الدراسية وبند المصروفات، ثم أدخل سعر كل صف واحفظ بضغطة واحدة.'
-                                        : 'Select an Academic Year and Fee Item, enter each grade price, and save in one click.'}
-                                </p>
-                            </div>
-                        </div>
-                        <Button
-                            size="sm"
-                            disabled={matrixSaving || !matrixYearId || !matrixItemId || gradeLevels.length === 0}
-                            onClick={saveGradeMatrix}
-                            data-test="save-grade-fee-matrix-btn"
-                        >
-                            <Save className="me-1.5 size-4" />
-                            {isAr ? 'حفظ أسعار الصفوف' : 'Save Grade Prices'}
-                        </Button>
-                    </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
+            {/* Clean Price List Modal (All Grades + Exceptions OR Specific Grades Only) */}
+            <FormDialog
+                open={matrixOpen}
+                onOpenChange={setMatrixOpen}
+                title={isAr ? 'تحديد أسعار المصاريف للصفوف الدراسية' : 'Set Tuition & Fee Prices'}
+                processing={matrixSaving}
+                onSubmit={saveGradeMatrix}
+            >
+                <div className="space-y-4">
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                             <Label className="mb-1 block text-xs">{t('finance.common.academic_year')}</Label>
-                            <select
-                                className={SELECT_CLASS}
-                                value={matrixYearId}
-                                onChange={(e) => setMatrixYearId(e.target.value)}
-                            >
+                            <select className={SELECT_CLASS} value={matrixYearId} onChange={(e) => setMatrixYearId(e.target.value)}>
                                 {lookups.academic_years.map((y) => (
                                     <option key={y.id} value={y.id}>
                                         {isAr ? y.name_ar : y.name_en}
@@ -259,14 +256,8 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                             </select>
                         </div>
                         <div>
-                            <Label className="mb-1 block text-xs">
-                                {isAr ? 'بند المصروفات (مثال: المصروفات السنوية، الباص، الرحلات)' : 'Fee Item (e.g., Tuition, Bus, Trips, Uniform)'}
-                            </Label>
-                            <select
-                                className={SELECT_CLASS}
-                                value={matrixItemId}
-                                onChange={(e) => setMatrixItemId(e.target.value)}
-                            >
+                            <Label className="mb-1 block text-xs">{isAr ? 'بند المصروفات' : 'Fee Item'}</Label>
+                            <select className={SELECT_CLASS} value={matrixItemId} onChange={(e) => setMatrixItemId(e.target.value)}>
                                 {items.length === 0 ? (
                                     <option value="">{isAr ? 'أنشئ بند مصروفات أولاً' : 'Create a fee item first'}</option>
                                 ) : (
@@ -280,62 +271,113 @@ export function CatalogTab({ categories, items, priceLists, lookups }: Props) {
                         </div>
                     </div>
 
-                    {gradeLevels.length === 0 || items.length === 0 ? (
-                        <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
-                            {items.length === 0
-                                ? isAr
-                                    ? 'أضف فئة وبند مصروفات أولاً لتظهر أسعار الصفوف.'
-                                    : 'Create a Category and Fee Item first to configure grade prices.'
-                                : isAr
-                                  ? 'لا توجد صفوف دراسية مسجلة بعد.'
-                                  : 'No grade levels configured yet.'}
-                        </div>
-                    ) : (
-                        <div className="rounded-md border overflow-x-auto">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>{isAr ? 'الصف الدراسي' : 'Grade Level'}</TableHead>
-                                        <TableHead className="w-56">
-                                            {isAr ? `السعر (${defaultCurrency})` : `Price (${defaultCurrency})`}
-                                        </TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {gradeLevels.map((g) => (
-                                        <TableRow key={g.id}>
-                                            <TableCell className="font-medium">
-                                                {isAr ? g.name_ar : g.name_en}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center gap-2">
-                                                    <Input
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
-                                                        dir="ltr"
-                                                        placeholder="0.00"
-                                                        value={matrixPrices[String(g.id)] ?? ''}
-                                                        onChange={(e) =>
-                                                            setMatrixPrices((prev) => ({
-                                                                ...prev,
-                                                                [String(g.id)]: e.target.value,
-                                                            }))
-                                                        }
-                                                    />
-                                                    <span className="text-xs font-medium text-muted-foreground">
-                                                        {defaultCurrency}
-                                                    </span>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                    {/* Scope Mode Selector */}
+                    <div className="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setMatrixMode('all_with_exceptions')}
+                            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                                matrixMode === 'all_with_exceptions'
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-border text-muted-foreground hover:bg-muted/40'
+                            }`}
+                        >
+                            {isAr ? 'جميع الصفوف (سعر موحد + استثناءات)' : 'All Grades (Base Price + Exceptions)'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setMatrixMode('specific_grades')}
+                            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                                matrixMode === 'specific_grades'
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-border text-muted-foreground hover:bg-muted/40'
+                            }`}
+                        >
+                            {isAr ? 'صفوف محددة فقط' : 'Specific Grade(s) Only'}
+                        </button>
+                    </div>
+
+                    {matrixMode === 'all_with_exceptions' && (
+                        <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                            <Label className="text-xs font-semibold">
+                                {isAr ? `السعر الأساسي الموحد لجميع الصفوف (${defaultCurrency})` : `Base Price for All Grades (${defaultCurrency})`}
+                            </Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                dir="ltr"
+                                className="mt-1 bg-background"
+                                placeholder="10000.00"
+                                value={basePriceAll}
+                                onChange={(e) => setBasePriceAll(e.target.value)}
+                            />
+                            <p className="mt-1 text-[11px] text-muted-foreground">
+                                {isAr
+                                    ? 'اترك صفاً فارغاً أدناه لتطبيق السعر الموحد عليه، أو أدخل سعراً مختلفاً للاستثناء.'
+                                    : 'Leave any grade blank below to apply the base price, or enter a custom price to override that grade.'}
+                            </p>
                         </div>
                     )}
-                </CardContent>
-            </Card>
+
+                    <div className="max-h-64 overflow-y-auto rounded-md border">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    {matrixMode === 'specific_grades' && <TableHead className="w-10" />}
+                                    <TableHead>{isAr ? 'الصف الدراسي' : 'Grade Level'}</TableHead>
+                                    <TableHead className="w-44">
+                                        {isAr ? `السعر (${defaultCurrency})` : `Price (${defaultCurrency})`}
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {gradeLevels.map((g) => {
+                                    const gKey = String(g.id);
+                                    const checked = selectedGradeIds.includes(gKey);
+                                    return (
+                                        <TableRow key={g.id}>
+                                            {matrixMode === 'specific_grades' && (
+                                                <TableCell>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={(e) =>
+                                                            setSelectedGradeIds((prev) =>
+                                                                e.target.checked
+                                                                    ? [...prev, gKey]
+                                                                    : prev.filter((x) => x !== gKey),
+                                                            )
+                                                        }
+                                                    />
+                                                </TableCell>
+                                            )}
+                                            <TableCell className="text-sm font-medium">{isAr ? g.name_ar : g.name_en}</TableCell>
+                                            <TableCell>
+                                                <Input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    dir="ltr"
+                                                    disabled={matrixMode === 'specific_grades' && !checked}
+                                                    placeholder={matrixMode === 'all_with_exceptions' && basePriceAll ? basePriceAll : '0.00'}
+                                                    value={matrixPrices[gKey] ?? ''}
+                                                    onChange={(e) =>
+                                                        setMatrixPrices((prev) => ({
+                                                            ...prev,
+                                                            [gKey]: e.target.value,
+                                                        }))
+                                                    }
+                                                />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </div>
+            </FormDialog>
 
             {/* Price Resolution Preview */}
             <Card>

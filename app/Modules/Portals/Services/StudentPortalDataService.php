@@ -855,6 +855,7 @@ final class StudentPortalDataService
                     'specialization_en' => $tp->specialization_en,
                     'specialization_ar' => $tp->specialization_ar,
                     'email' => $staff->personal_email,
+                    'photo_url' => $staff->photo_url,
                     'subjects' => [],
                 ];
             }
