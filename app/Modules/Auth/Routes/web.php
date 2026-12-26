@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Auth\Http\Controllers\AccountStatusPageController;
 use App\Modules\Auth\Http\Controllers\ForcePasswordChangeController;
 use App\Modules\Auth\Http\Controllers\LocaleController;
+use App\Modules\Auth\Http\Controllers\RoleAccessReviewController;
 use App\Modules\Auth\Http\Controllers\RoleManagementController;
 use App\Modules\Auth\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,7 @@ Route::middleware(['web'])->group(function (): void {
     Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function (): void {
         // User Management
         Route::get('/users', [UserManagementController::class, 'index'])->middleware('permission:users.view')->name('users.index');
+        Route::post('/users/bulk-action', [UserManagementController::class, 'bulkAction'])->middleware('permission:users.update')->name('users.bulk-action');
         Route::get('/users/create', [UserManagementController::class, 'create'])->middleware('permission:users.create')->name('users.create');
         Route::post('/users', [UserManagementController::class, 'store'])->middleware('permission:users.create')->name('users.store');
         Route::get('/users/{user}', [UserManagementController::class, 'show'])->middleware('permission:users.view')->name('users.show');
@@ -40,6 +42,7 @@ Route::middleware(['web'])->group(function (): void {
 
         // Role & Permission Management
         Route::get('/roles', [RoleManagementController::class, 'index'])->middleware('permission:roles.view')->name('roles.index');
+        Route::get('/roles/access-review', [RoleAccessReviewController::class, 'index'])->middleware('permission:roles.view')->name('roles.access-review');
         Route::get('/roles/create', [RoleManagementController::class, 'create'])->middleware('permission:roles.create')->name('roles.create');
         Route::post('/roles', [RoleManagementController::class, 'store'])->middleware('permission:roles.create')->name('roles.store');
         Route::get('/roles/{role}', [RoleManagementController::class, 'show'])->middleware('permission:roles.view')->name('roles.show');

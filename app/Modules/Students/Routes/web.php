@@ -22,6 +22,11 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
         ->middleware('permission:students.view')
         ->name('dashboard');
 
+    // Bulk Student Status Action (Rehabilitation Batch 4)
+    Route::post('/bulk-status', [StudentController::class, 'bulkStatus'])
+        ->middleware('permission:students.update')
+        ->name('bulk-status');
+
     // 08.05 Guardians Directory
     Route::get('/guardians', [GuardianController::class, 'index'])
         ->middleware('permission:guardians.view')

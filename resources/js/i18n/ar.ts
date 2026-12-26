@@ -3487,4 +3487,7 @@ export const ar: Record<TranslationKey, string> = {
     'profile.links_placeholder_desc': 'سيتم إعداد الروابط والموارد المرتبطة هنا لاحقاً.',
     'profile.links_placeholder_title': 'لا توجد روابط مضافة بعد',
     'profile.links_placeholder_note': 'هذا القسم مخصص للروابط المستقبلية في الملف الشخصي.',
+    'navigation.teachers_directory': 'إدارة المعلمين',
+    'navigation.sa_transfer_requests': 'طلبات نقل الفصول',
+    'navigation.sa_lost_and_found': 'إدارة المفقودات',
 };

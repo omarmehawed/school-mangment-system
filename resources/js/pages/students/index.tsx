@@ -1,15 +1,19 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { FileSpreadsheet, UserPlus } from 'lucide-react';
+import { CheckSquare, FileSpreadsheet, RotateCcw, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
-import { useInstantSearch } from '@/hooks/use-instant-search';
 import { useLocale } from '@/lib/i18n';
+
+type NamedOption = { id: number; name_en: string; name_ar: string };
+type AcademicYearOption = NamedOption & { is_current?: boolean };
 
 type StudentRow = {
     id: number;
@@ -33,21 +37,79 @@ type StudentRow = {
 type Props = {
     students: { data: StudentRow[]; links?: Array<{ url: string | null; label: string; active: boolean }>; total: number };
     statuses: string[];
-    filters: { search: string; status: string };
+    filters: {
+        search: string;
+        status: string;
+        branch_id?: number | null;
+        academic_year_id?: number | null;
+        grade_level_id?: number | null;
+        school_class_id?: number | null;
+    };
+    options?: {
+        branches: NamedOption[];
+        academicYears: AcademicYearOption[];
+        grades: NamedOption[];
+        classes: NamedOption[];
+    };
+    can?: {
+        bulk_update: boolean;
+    };
 };
 
-export default function StudentsIndex({ students, statuses, filters }: Props) {
+export default function StudentsIndex({ students, statuses, filters, options, can }: Props) {
     const { locale, t, localized, enumLabel, formatDate, formatNumber } = useLocale();
     const isAr = locale === 'ar';
-    const [search, setSearch] = useState(filters.search);
-    const [status, setStatus] = useState(filters.status);
-
-    useInstantSearch('/students', { search, status });
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [bulkStatus, setBulkStatus] = useState<string>('');
 
     useBreadcrumbs([
         { title: isAr ? 'شؤون الطلاب' : 'Student Affairs', href: '/student-affairs/dashboard' },
         { title: t('students.directory.title'), href: '/students' },
     ]);
+
+    const applyFilters = (patch: Record<string, string | number | null | undefined>) => {
+        const merged = { ...filters, search, ...patch };
+        const next: Record<string, string | number> = {};
+        Object.entries(merged).forEach(([k, v]) => {
+            if (v !== null && v !== undefined && v !== '' && v !== 'all') {
+                next[k] = v as string | number;
+            }
+        });
+        router.get('/students', next, { preserveState: true, preserveScroll: true });
+    };
+
+    const resetFilters = () => {
+        setSearch('');
+        setSelectedIds([]);
+        router.get('/students', {}, { preserveState: true });
+    };
+
+    const allPageIds = students.data.map((s) => s.id);
+    const allSelected = allPageIds.length > 0 && allPageIds.every((id) => selectedIds.includes(id));
+
+    const toggleSelectAll = (checked: boolean) => {
+        setSelectedIds(checked ? allPageIds : []);
+    };
+
+    const toggleSelectOne = (id: number, checked: boolean) => {
+        setSelectedIds((prev) => (checked ? Array.from(new Set([...prev, id])) : prev.filter((x) => x !== id)));
+    };
+
+    const executeBulkStatus = () => {
+        if (selectedIds.length === 0 || !bulkStatus) return;
+        router.post(
+            '/students/bulk-status',
+            { student_ids: selectedIds, status: bulkStatus },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedIds([]);
+                    setBulkStatus('');
+                },
+            },
+        );
+    };
 
     const studentName = (s: StudentRow): string => {
         if (s.first_name) {
@@ -65,8 +127,8 @@ export default function StudentsIndex({ students, statuses, filters }: Props) {
                 title={t('students.directory.title')}
                 description={
                     isAr
-                        ? 'دليل البحث والاطلاع على ملفات الطلاب. يتم تسجيل الطلاب الجدد من خلال شؤون الطلاب / طلبات الالتحاق.'
-                        : 'Search and inspect student profiles. New student registration is handled via Student Affairs / Admission Applications.'
+                        ? 'دليل البحث والتصفية وإدارة ملفات الطلاب مع العمليات الجماعية.'
+                        : 'Search, filter, and manage student profiles with cascading academic filters and safe bulk actions.'
                 }
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
@@ -79,90 +141,217 @@ export default function StudentsIndex({ students, statuses, filters }: Props) {
                         <Button asChild size="sm">
                             <Link href="/apply?internal=1">
                                 <UserPlus className="me-1.5 h-4 w-4" />
-                                {isAr ? 'تسجيل طالب جديد (شؤون الطلاب)' : 'Register New Student (Student Affairs)'}
+                                {isAr ? 'تسجيل طالب جديد' : 'Register New Student'}
                             </Link>
                         </Button>
                     </div>
                 }
             />
 
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-                <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={isAr ? 'بحث فوري بالاسم أو الرقم الطلابي...' : 'Instant search by name or Student ID...'}
-                    className="max-w-xs"
-                />
-                <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="h-9 rounded-md border bg-background px-3 text-sm"
-                >
-                    <option value="">{t('common.all')}</option>
-                    {statuses.map((st) => (
-                        <option key={st} value={st}>
-                            {enumLabel('student_status', st)}
-                        </option>
-                    ))}
-                </select>
-            </div>
+            {/* Cascading Server-Side Filters */}
+            <Card className="mb-4 bg-white">
+                <CardContent className="pt-4 space-y-3">
+                    <div className="grid gap-3 md:grid-cols-4">
+                        <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && applyFilters({ search })}
+                            placeholder={isAr ? 'ابحث باسم الطالب أو الرقم...' : 'Search by student name or number...'}
+                            className="md:col-span-2"
+                        />
+                        <Select
+                            value={filters.status || 'all'}
+                            onValueChange={(v) => applyFilters({ status: v })}
+                        >
+                            <SelectTrigger><SelectValue placeholder={isAr ? 'الحالة' : 'All Statuses'} /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">{isAr ? 'كل الحالات' : 'All Statuses'}</SelectItem>
+                                {statuses.map((st) => (
+                                    <SelectItem key={st} value={st}>{enumLabel('student_status', st)}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <div className="flex gap-2">
+                            <Button variant="secondary" className="flex-1" onClick={() => applyFilters({ search })}>
+                                {isAr ? 'بحث' : 'Filter'}
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={resetFilters} title={isAr ? 'إعادة ضبط' : 'Reset'}>
+                                <RotateCcw className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>
-                        {t('students.directory.title')} ({formatNumber(students.total)})
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                    {students.data.length === 0 ? (
-                        <p className="text-muted-foreground">{t('common.no_data')}</p>
-                    ) : (
-                        students.data.map((s) => {
-                            const currentEnroll = s.enrollments?.[0];
-                            return (
-                                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2 font-medium">
-                                            <Link href={`/students/${s.id}`} className="hover:underline">
-                                                {studentName(s)}
-                                            </Link>
-                                            {s.student_number && (
-                                                <LtrText className="font-mono text-xs text-muted-foreground">{s.student_number}</LtrText>
-                                            )}
-                                            <Badge variant="outline">{enumLabel('student_status', s.status)}</Badge>
-                                        </div>
-                                        <div className="text-xs text-muted-foreground">
-                                            {currentEnroll
-                                                ? `${localized(currentEnroll.branch)} • ${localized(currentEnroll.grade_level)} ${currentEnroll.school_class ? `• ${localized(currentEnroll.school_class)}` : ''}`
-                                                : s.date_of_birth
-                                                  ? formatDate(s.date_of_birth)
-                                                  : '—'}
-                                        </div>
-                                    </div>
-                                    <Button asChild size="sm" variant="outline">
-                                        <Link href={`/students/${s.id}`}>{t('actions.view')}</Link>
-                                    </Button>
-                                </div>
-                            );
-                        })
+                    {options && (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <Select
+                                value={filters.branch_id ? String(filters.branch_id) : 'all'}
+                                onValueChange={(v) => applyFilters({ branch_id: v, school_class_id: null })}
+                            >
+                                <SelectTrigger><SelectValue placeholder={isAr ? 'الفرع' : 'All Branches'} /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{isAr ? 'كل الفروع' : 'All Branches'}</SelectItem>
+                                    {options.branches.map((b) => (
+                                        <SelectItem key={b.id} value={String(b.id)}>{localized(b)}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
+                            <Select
+                                value={filters.academic_year_id ? String(filters.academic_year_id) : 'all'}
+                                onValueChange={(v) => applyFilters({ academic_year_id: v, school_class_id: null })}
+                            >
+                                <SelectTrigger><SelectValue placeholder={isAr ? 'العام الدراسي' : 'All Years'} /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{isAr ? 'كل الأعوام' : 'All Academic Years'}</SelectItem>
+                                    {options.academicYears.map((y) => (
+                                        <SelectItem key={y.id} value={String(y.id)}>
+                                            {localized(y)} {y.is_current ? (isAr ? '(الحالي)' : '(Current)') : ''}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
+                            <Select
+                                value={filters.grade_level_id ? String(filters.grade_level_id) : 'all'}
+                                onValueChange={(v) => applyFilters({ grade_level_id: v, school_class_id: null })}
+                            >
+                                <SelectTrigger><SelectValue placeholder={isAr ? 'الصف الدراسي' : 'All Grades'} /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{isAr ? 'كل الصفوف' : 'All Grades'}</SelectItem>
+                                    {options.grades.map((g) => (
+                                        <SelectItem key={g.id} value={String(g.id)}>{localized(g)}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
+                            <Select
+                                value={filters.school_class_id ? String(filters.school_class_id) : 'all'}
+                                onValueChange={(v) => applyFilters({ school_class_id: v })}
+                            >
+                                <SelectTrigger><SelectValue placeholder={isAr ? 'الفصل' : 'All Classes'} /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{isAr ? 'كل الفصول' : 'All Classes'}</SelectItem>
+                                    {options.classes.map((c) => (
+                                        <SelectItem key={c.id} value={String(c.id)}>{localized(c)}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
                     )}
                 </CardContent>
             </Card>
 
-            {students.links && students.links.length > 3 && (
-                <div className="mt-4 flex flex-wrap justify-end gap-1.5">
-                    {students.links.map((link, idx) => (
-                        <Button
-                            key={idx}
-                            size="sm"
-                            variant={link.active ? 'default' : 'outline'}
-                            disabled={!link.url}
-                            onClick={() => link.url && router.visit(link.url, { preserveState: true })}
-                            dangerouslySetInnerHTML={{ __html: link.label }}
-                        />
-                    ))}
+            {/* Bulk Selection Bar */}
+            {can?.bulk_update && selectedIds.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                        <CheckSquare className="h-4 w-4 text-primary" />
+                        <span>
+                            {isAr
+                                ? `تم تحديد ${formatNumber(selectedIds.length)} طالب`
+                                : `${formatNumber(selectedIds.length)} student(s) selected`}
+                        </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Select value={bulkStatus} onValueChange={setBulkStatus}>
+                            <SelectTrigger className="h-8 w-44 bg-white">
+                                <SelectValue placeholder={isAr ? 'تغيير الحالة إلى...' : 'Change status to...'} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {statuses.map((st) => (
+                                    <SelectItem key={st} value={st}>{enumLabel('student_status', st)}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Button size="sm" disabled={!bulkStatus} onClick={executeBulkStatus}>
+                            {isAr ? 'تطبيق على المحدد' : 'Apply Bulk Update'}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
+                            {isAr ? 'إلغاء التحديد' : 'Clear'}
+                        </Button>
+                    </div>
                 </div>
             )}
+
+            <Card className="bg-white">
+                <CardHeader>
+                    <CardTitle className="text-base">
+                        {isAr ? `الطلاب (${formatNumber(students.total)})` : `Students (${formatNumber(students.total)})`}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b bg-muted/40 text-start text-xs uppercase text-muted-foreground">
+                                    {can?.bulk_update && (
+                                        <th className="w-10 px-4 py-2.5">
+                                            <Checkbox checked={allSelected} onCheckedChange={(c) => toggleSelectAll(Boolean(c))} />
+                                        </th>
+                                    )}
+                                    <th className="px-4 py-2.5 text-start">{isAr ? 'الرقم' : 'Student #'}</th>
+                                    <th className="px-4 py-2.5 text-start">{isAr ? 'الاسم' : 'Name'}</th>
+                                    <th className="px-4 py-2.5 text-start">{isAr ? 'الفرع / الصف / الفصل' : 'Branch / Grade / Class'}</th>
+                                    <th className="px-4 py-2.5 text-start">{isAr ? 'تاريخ الميلاد' : 'DOB'}</th>
+                                    <th className="px-4 py-2.5 text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                                    <th className="px-4 py-2.5 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {students.data.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={can?.bulk_update ? 7 : 6} className="py-10 text-center text-muted-foreground">
+                                            {isAr ? 'لا يوجد طلاب مطابقون.' : 'No students match the selected filters.'}
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    students.data.map((s) => {
+                                        const enr = s.enrollments?.[0];
+                                        return (
+                                            <tr key={s.id} className="border-b last:border-0 hover:bg-muted/20">
+                                                {can?.bulk_update && (
+                                                    <td className="px-4 py-2.5">
+                                                        <Checkbox
+                                                            checked={selectedIds.includes(s.id)}
+                                                            onCheckedChange={(c) => toggleSelectOne(s.id, Boolean(c))}
+                                                        />
+                                                    </td>
+                                                )}
+                                                <td className="px-4 py-2.5 font-mono text-xs">
+                                                    <LtrText>{s.student_number ?? '—'}</LtrText>
+                                                </td>
+                                                <td className="px-4 py-2.5 font-medium">{studentName(s)}</td>
+                                                <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                                                    {enr
+                                                        ? [
+                                                              enr.branch ? localized(enr.branch) : null,
+                                                              enr.grade_level ? localized(enr.grade_level) : null,
+                                                              enr.school_class ? localized(enr.school_class) : null,
+                                                          ]
+                                                              .filter(Boolean)
+                                                              .join(' · ')
+                                                        : '—'}
+                                                </td>
+                                                <td className="px-4 py-2.5 text-xs">{s.date_of_birth ? formatDate(s.date_of_birth) : '—'}</td>
+                                                <td className="px-4 py-2.5">
+                                                    <Badge variant="outline">{enumLabel('student_status', s.status)}</Badge>
+                                                </td>
+                                                <td className="px-4 py-2.5 text-end">
+                                                    <Button asChild variant="outline" size="sm">
+                                                        <Link href={`/students/${s.id}`}>
+                                                            {isAr ? 'ملف 360' : 'Student 360'}
+                                                        </Link>
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
+            </Card>
         </>
     );
 }

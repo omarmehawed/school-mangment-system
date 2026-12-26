@@ -158,58 +158,7 @@ class Student extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSchoolAdministrator() || $user->hasAnyRole(['Principal', 'Vice Principal', 'Admission Officer', 'Student Affairs Officer'])) {
-            return $query;
-        }
-
-        // Parent / Guardian: strictly own linked children
-        if ($user->hasRole('Parent')) {
-            return $this->scopeVisibleToGuardianUser($query, $user);
-        }
-
-        // Student: strictly own record
-        if ($user->hasRole('Student')) {
-            return $query->where('user_id', $user->id);
-        }
-
-        // Teacher / Floor Supervisor: strictly students in their assigned/supervised classes (Phase 07 assignments)
-        if ($user->hasAnyRole(['Teacher', 'Assistant Teacher', 'Floor Supervisor'])) {
-            $classIds = DB::table('teaching_assignments')
-                ->join('teacher_profiles', 'teacher_profiles.id', '=', 'teaching_assignments.teacher_profile_id')
-                ->join('staff_profiles', 'staff_profiles.id', '=', 'teacher_profiles.staff_profile_id')
-                ->where('staff_profiles.user_id', $user->id)
-                ->where('teaching_assignments.is_active', true)
-                ->pluck('teaching_assignments.school_class_id')
-                ->map(static fn (mixed $id): int => (int) $id)
-                ->all();
-
-            $supervisedIds = FloorSupervisorAssignment::supervisedClassIdsForUserOnDate($user->id, now()->toDateString());
-            $allowedClassIds = array_values(array_unique(array_merge($classIds, $supervisedIds)));
-
-            if ($allowedClassIds === []) {
-                return $query->whereRaw('1 = 0');
-            }
-
-            return $query->whereHas('enrollments', static fn (Builder $e) => $e->whereIn('school_class_id', $allowedClassIds));
-        }
-
-        $branchIds = DB::table('user_branch_assignments')
-            ->where('user_id', $user->id)
-            ->pluck('branch_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        if ($branchIds !== []) {
-            return $query->where(static function (Builder $sub) use ($branchIds): void {
-                $sub->whereHas('enrollments', static fn (Builder $e) => $e->whereIn('branch_id', $branchIds))
-                    ->orWhereHas('admissionApplications', static fn (Builder $a) => $a->whereIn('branch_id', $branchIds))
-                    ->orWhere(static function (Builder $prospective): void {
-                        $prospective->doesntHave('enrollments')->doesntHave('admissionApplications');
-                    });
-            });
-        }
-
-        return $query;
+        return app(\App\Modules\Auth\Services\AuthorizationScopeService::class)->applyStudentScope($query, $user);
     }
 
     /**

@@ -6,8 +6,10 @@ use App\Modules\StudentAffairs\Http\Controllers\BehavioralIncidentController;
 use App\Modules\StudentAffairs\Http\Controllers\BehaviorAndSummonsHubController;
 use App\Modules\StudentAffairs\Http\Controllers\FollowUpActionController;
 use App\Modules\StudentAffairs\Http\Controllers\GuardianSummonsController;
+use App\Modules\StudentAffairs\Http\Controllers\LostAndFoundAdminController;
 use App\Modules\StudentAffairs\Http\Controllers\ParentDayController;
 use App\Modules\StudentAffairs\Http\Controllers\ParentRelationsController;
+use App\Modules\StudentAffairs\Http\Controllers\PortalTransferRequestController;
 use App\Modules\StudentAffairs\Http\Controllers\StudentAffairsCaseController;
 use App\Modules\StudentAffairs\Http\Controllers\StudentAffairsDashboardController;
 use App\Modules\StudentAffairs\Http\Controllers\StudentAffairsReportController;
@@ -22,6 +24,31 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
     Route::get('/dashboard', [StudentAffairsDashboardController::class, 'index'])
         ->middleware('permission:student_affairs.view')
         ->name('dashboard');
+
+    // Lost & Found Operational Management (Rehabilitation Batch 5)
+    Route::get('/lost-and-found', [LostAndFoundAdminController::class, 'index'])
+        ->middleware('permission:lost_and_found.manage|student_affairs.view')
+        ->name('lost-and-found.index');
+    Route::post('/lost-and-found', [LostAndFoundAdminController::class, 'store'])
+        ->middleware('permission:lost_and_found.manage|student_affairs.cases.manage')
+        ->name('lost-and-found.store');
+    Route::patch('/lost-and-found/{item}', [LostAndFoundAdminController::class, 'update'])
+        ->middleware('permission:lost_and_found.manage|student_affairs.cases.manage')
+        ->name('lost-and-found.update');
+    Route::post('/lost-and-found/{item}/return', [LostAndFoundAdminController::class, 'recordReturn'])
+        ->middleware('permission:lost_and_found.manage|student_affairs.cases.manage')
+        ->name('lost-and-found.return');
+
+    // Unified Student/Parent Portal Transfer Requests Review & Execution (Rehabilitation Batch 4)
+    Route::get('/transfer-requests', [PortalTransferRequestController::class, 'index'])
+        ->middleware('permission:student_transfers.manage|student_affairs.view')
+        ->name('transfer-requests.index');
+    Route::post('/transfer-requests/{transferRequest}/approve', [PortalTransferRequestController::class, 'approve'])
+        ->middleware('permission:student_transfers.manage|student_affairs.cases.manage')
+        ->name('transfer-requests.approve');
+    Route::post('/transfer-requests/{transferRequest}/reject', [PortalTransferRequestController::class, 'reject'])
+        ->middleware('permission:student_transfers.manage|student_affairs.cases.manage')
+        ->name('transfer-requests.reject');
 
     // 09.04 Notes & Records
     Route::get('/notes', [StudentAffairsCaseController::class, 'indexNotes'])

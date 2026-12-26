@@ -9,6 +9,7 @@ use App\Modules\Staff\Http\Controllers\StaffDashboardController;
 use App\Modules\Staff\Http\Controllers\StaffDocumentController;
 use App\Modules\Staff\Http\Controllers\StaffProfileController;
 use App\Modules\Staff\Http\Controllers\StaffSelfServiceController;
+use App\Modules\Staff\Http\Controllers\TeacherManagementController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth'])->prefix('staff')->name('staff.')->group(function (): void {
@@ -16,6 +17,17 @@ Route::middleware(['web', 'auth'])->prefix('staff')->name('staff.')->group(funct
     Route::get('/dashboard', [StaffDashboardController::class, 'index'])
         ->middleware('permission:staff.view')
         ->name('dashboard');
+
+    // Dedicated Teachers Management Directory & Workload (Rehabilitation Batch 7)
+    Route::get('/teachers', [TeacherManagementController::class, 'index'])
+        ->middleware('permission:staff.view|teachers.view')
+        ->name('teachers.index');
+    Route::patch('/teachers/{staffProfile}', [TeacherManagementController::class, 'update'])
+        ->middleware('permission:staff.update|teachers.manage')
+        ->name('teachers.update');
+    Route::delete('/teachers/{staffProfile}/archive', [TeacherManagementController::class, 'archive'])
+        ->middleware('permission:staff.archive|teachers.manage')
+        ->name('teachers.archive');
 
     // Staff Self-Service (Contact Info only; leave routes deferred to optional HR module)
     Route::get('/self-service', [StaffSelfServiceController::class, 'index'])

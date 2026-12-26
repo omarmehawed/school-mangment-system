@@ -1,15 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
-import type { LegacyColumnDef } from '@tanstack/react-table/legacy';
-import { Clock, ShieldAlert, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
+import { CheckSquare, Clock, ShieldAlert, ShieldCheck, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { DataTable, type PaginationLink } from '@/components/tables/data-table';
+import { type PaginationLink } from '@/components/tables/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
@@ -55,78 +56,64 @@ type Props = {
 };
 
 export default function UsersIndex({ users, stats, roles, statuses, filters }: Props) {
-    const { t, localized, enumLabel, formatNumber } = useLocale();
-    const [search, setSearch] = useState(filters.search);
-    const [role, setRole] = useState(filters.role);
-    const [status, setStatus] = useState(filters.status);
-    const [lastLogin, setLastLogin] = useState(filters.last_login);
+    const { locale, t, localized, enumLabel, formatNumber } = useLocale();
+    const isAr = locale === 'ar';
+
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [role, setRole] = useState(filters.role ?? '');
+    const [status, setStatus] = useState(filters.status ?? '');
+    const [createdFrom, setCreatedFrom] = useState(filters.created_from ?? '');
+    const [createdTo, setCreatedTo] = useState(filters.created_to ?? '');
+    const [lastLogin, setLastLogin] = useState(filters.last_login ?? '');
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+    useBreadcrumbs([{ title: t('users.title'), href: '/admin/users' }]);
 
     const applyFilters = (e: FormEvent) => {
         e.preventDefault();
-        router.get('/admin/users', { search, role, status, last_login: lastLogin }, { preserveState: true, replace: true });
+        router.get(
+            '/admin/users',
+            {
+                search,
+                role,
+                status,
+                created_from: createdFrom,
+                created_to: createdTo,
+                last_login: lastLogin,
+            },
+            { preserveState: true, replace: true },
+        );
     };
 
     const resetFilters = () => {
         setSearch('');
         setRole('');
         setStatus('');
+        setCreatedFrom('');
+        setCreatedTo('');
         setLastLogin('');
+        setSelectedIds([]);
         router.get('/admin/users', {}, { preserveState: true, replace: true });
     };
 
-    const columns: LegacyColumnDef<UserRow, unknown>[] = [
-        { accessorKey: 'id', header: '#' },
-        { accessorKey: 'name', header: t('users.name') },
-        {
-            accessorKey: 'username',
-            header: t('users.username'),
-            cell: ({ row }) => <LtrText className="font-mono text-xs">{row.original.username}</LtrText>,
-        },
-        {
-            accessorKey: 'email',
-            header: t('common.email'),
-            cell: ({ row }) => (row.original.email ? <LtrText>{row.original.email}</LtrText> : '—'),
-        },
-        {
-            id: 'roles',
-            header: t('users.roles'),
-            enableSorting: false,
-            cell: ({ row }) => (
-                <div className="flex flex-wrap gap-1">
-                    {row.original.roles.map((r) => (
-                        <Badge key={r.id} variant="secondary">
-                            {localized(r, 'display_name') || r.name}
-                        </Badge>
-                    ))}
-                </div>
-            ),
-        },
-        {
-            accessorKey: 'status',
-            header: t('common.status'),
-            cell: ({ row }) => <StatusBadge status={row.original.status} />,
-        },
-        {
-            id: 'actions',
-            header: t('common.actions'),
-            enableSorting: false,
-            cell: ({ row }) => (
-                <div className="flex gap-2">
-                    <Button asChild size="sm" variant="outline">
-                        <Link href={`/admin/users/${row.original.id}`}>{t('actions.view')}</Link>
-                    </Button>
-                    <Button asChild size="sm" variant="ghost">
-                        <Link href={`/admin/users/${row.original.id}/edit`}>{t('actions.edit')}</Link>
-                    </Button>
-                </div>
-            ),
-        },
-    ];
+    const allPageIds = users.data.map((u) => u.id);
+    const allSelected = allPageIds.length > 0 && allPageIds.every((id) => selectedIds.includes(id));
 
-    useBreadcrumbs([
-        { title: t('navigation.groups.administration'), href: '/admin/users' },
-        { title: t('navigation.users'), href: '/admin/users' },
-    ]);
+    const toggleAll = (checked: boolean) => setSelectedIds(checked ? allPageIds : []);
+    const toggleOne = (id: number, checked: boolean) =>
+        setSelectedIds((prev) => (checked ? Array.from(new Set([...prev, id])) : prev.filter((x) => x !== id)));
+
+    const runBulkAction = (action: 'activate' | 'suspend' | 'archive' | 'revoke_sessions') => {
+        if (selectedIds.length === 0) return;
+        router.post(
+            '/admin/users/bulk-action',
+            { user_ids: selectedIds, action },
+            {
+                preserveScroll: true,
+                onSuccess: () => setSelectedIds([]),
+            },
+        );
+    };
 
     return (
         <>
@@ -136,75 +123,195 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                 title={t('users.title')}
                 description={t('users.description')}
                 actions={
-                    <Button asChild>
-                        <Link href="/admin/users/create">{t('users.create')}</Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="outline" asChild>
+                            <Link href="/admin/roles/access-review">
+                                <ShieldCheck className="me-1.5 h-4 w-4" />
+                                {isAr ? 'مراجعة الصلاحيات' : 'Access Review'}
+                            </Link>
+                        </Button>
+                        <Button asChild>
+                            <Link href="/admin/users/create">
+                                <UserPlus className="me-1.5 h-4 w-4" />
+                                {t('users.create')}
+                            </Link>
+                        </Button>
+                    </div>
                 }
             />
 
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-                <StatCard label={t('users.total')} value={formatNumber(stats.total)} icon={Users} />
-                <StatCard label={enumLabel('status', 'active')} value={formatNumber(stats.active)} icon={UserCheck} />
-                <StatCard label={enumLabel('status', 'pending_activation')} value={formatNumber(stats.pending_activation)} icon={Clock} />
-                <StatCard label={enumLabel('status', 'suspended')} value={formatNumber(stats.suspended)} icon={ShieldAlert} />
-                <StatCard label={enumLabel('status', 'disabled')} value={formatNumber(stats.disabled)} icon={UserX} />
-                <StatCard label={t('users.recent_7d')} value={formatNumber(stats.recent)} icon={UserPlus} />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <StatCard label={t('users.stats.total')} value={formatNumber(stats.total)} icon={Users} />
+                <StatCard label={t('users.stats.active')} value={formatNumber(stats.active)} icon={UserCheck} />
+                <StatCard label={t('users.stats.pending')} value={formatNumber(stats.pending_activation)} icon={Clock} />
+                <StatCard label={t('users.stats.suspended')} value={formatNumber(stats.suspended)} icon={ShieldAlert} />
+                <StatCard label={t('users.stats.disabled')} value={formatNumber(stats.disabled)} icon={UserX} />
             </div>
 
-            <DataTable
-                data={users.data}
-                columns={columns}
-                paginationLinks={users.links}
-                toolbar={
-                    <form onSubmit={applyFilters} className="flex flex-wrap items-center gap-2">
-                        <Input
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder={t('users.search_placeholder')}
-                            className="w-56"
-                        />
-                        <select
-                            value={role}
-                            onChange={(e) => setRole(e.target.value)}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                        >
-                            <option value="">{t('users.all_roles')}</option>
-                            {roles.map((r) => (
-                                <option key={r.id} value={r.name}>
-                                    {localized(r, 'display_name') || r.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                        >
-                            <option value="">{t('users.all_statuses')}</option>
-                            {statuses.map((s) => (
-                                <option key={s} value={s}>
-                                    {enumLabel('status', s)}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            value={lastLogin}
-                            onChange={(e) => setLastLogin(e.target.value)}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                        >
-                            <option value="">{t('users.any_last_login')}</option>
-                            <option value="active_30d">{t('users.last_30d')}</option>
-                            <option value="never">{t('users.never_logged_in')}</option>
-                        </select>
-                        <Button type="submit" size="sm">
-                            {t('actions.filter')}
+            {/* Filters Form including Created From / To */}
+            <form onSubmit={applyFilters} className="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+                <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={t('users.search_placeholder')}
+                    className="lg:col-span-2"
+                />
+                <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                    <option value="">{t('users.all_roles')}</option>
+                    {roles.map((r) => (
+                        <option key={r.id} value={r.name}>
+                            {localized(r, 'display_name') || r.name}
+                        </option>
+                    ))}
+                </select>
+                <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                    <option value="">{t('users.all_statuses')}</option>
+                    {statuses.map((st) => (
+                        <option key={st} value={st}>
+                            {enumLabel('account_status', st)}
+                        </option>
+                    ))}
+                </select>
+                <select
+                    value={lastLogin}
+                    onChange={(e) => setLastLogin(e.target.value)}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                >
+                    <option value="">{isAr ? 'آخر دخول (الكل)' : 'Last Login (All)'}</option>
+                    <option value="active_30d">{isAr ? 'نشط آخر 30 يوماً' : 'Active in last 30 days'}</option>
+                    <option value="never">{isAr ? 'لم يسجل دخول أبداً' : 'Never logged in'}</option>
+                </select>
+                <div className="flex items-center gap-2">
+                    <Button type="submit" size="sm" className="flex-1">
+                        {t('actions.filter')}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={resetFilters}>
+                        {t('actions.reset')}
+                    </Button>
+                </div>
+                <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
+                    <span className="shrink-0 text-xs text-muted-foreground">{isAr ? 'تاريخ الإنشاء من:' : 'Created from:'}</span>
+                    <Input type="date" value={createdFrom} onChange={(e) => setCreatedFrom(e.target.value)} className="h-9" />
+                    <span className="shrink-0 text-xs text-muted-foreground">{isAr ? 'إلى:' : 'To:'}</span>
+                    <Input type="date" value={createdTo} onChange={(e) => setCreatedTo(e.target.value)} className="h-9" />
+                </div>
+            </form>
+
+            {/* Bulk Actions Bar */}
+            {selectedIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                        <CheckSquare className="h-4 w-4 text-primary" />
+                        <span>
+                            {isAr
+                                ? `تم تحديد ${formatNumber(selectedIds.length)} حساب`
+                                : `${formatNumber(selectedIds.length)} account(s) selected`}
+                        </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" onClick={() => runBulkAction('activate')}>
+                            {isAr ? 'تفعيل' : 'Activate'}
                         </Button>
-                        <Button type="button" size="sm" variant="outline" onClick={resetFilters}>
-                            {t('actions.reset')}
+                        <Button size="sm" variant="outline" onClick={() => runBulkAction('suspend')}>
+                            {isAr ? 'إيقاف مؤقت' : 'Suspend'}
                         </Button>
-                    </form>
-                }
-            />
+                        <Button size="sm" variant="outline" onClick={() => runBulkAction('revoke_sessions')}>
+                            {isAr ? 'إنهاء الجلسات' : 'Revoke Sessions'}
+                        </Button>
+                        <Button size="sm" variant="destructive" onClick={() => runBulkAction('archive')}>
+                            {isAr ? 'أرشفة' : 'Archive'}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
+                            {isAr ? 'إلغاء' : 'Clear'}
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {/* Users Table */}
+            <Card className="bg-white">
+                <CardHeader>
+                    <CardTitle className="text-base">
+                        {isAr ? `الحسابات (${formatNumber(users.total)})` : `Accounts (${formatNumber(users.total)})`}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b bg-muted/40 text-start text-xs uppercase text-muted-foreground">
+                                    <th className="w-10 px-4 py-2.5">
+                                        <Checkbox checked={allSelected} onCheckedChange={(c) => toggleAll(Boolean(c))} />
+                                    </th>
+                                    <th className="px-4 py-2.5 text-start">{t('users.name')}</th>
+                                    <th className="px-4 py-2.5 text-start">{t('users.username')}</th>
+                                    <th className="px-4 py-2.5 text-start">{t('common.email')}</th>
+                                    <th className="px-4 py-2.5 text-start">{t('users.roles')}</th>
+                                    <th className="px-4 py-2.5 text-start">{t('common.status')}</th>
+                                    <th className="px-4 py-2.5 text-end">{t('common.actions')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {users.data.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={7} className="py-10 text-center text-muted-foreground">
+                                            {isAr ? 'لا توجد حسابات مطابقة.' : 'No accounts match the selected filters.'}
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    users.data.map((u) => (
+                                        <tr key={u.id} className="border-b last:border-0 hover:bg-muted/20">
+                                            <td className="px-4 py-2.5">
+                                                <Checkbox
+                                                    checked={selectedIds.includes(u.id)}
+                                                    onCheckedChange={(c) => toggleOne(u.id, Boolean(c))}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-2.5 font-medium">{u.name}</td>
+                                            <td className="px-4 py-2.5 font-mono text-xs">
+                                                <LtrText>{u.username}</LtrText>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-xs">
+                                                {u.email ? <LtrText>{u.email}</LtrText> : '—'}
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <div className="flex flex-wrap gap-1">
+                                                    {u.roles.map((r) => (
+                                                        <Badge key={r.id} variant="secondary">
+                                                            {localized(r, 'display_name') || r.name}
+                                                        </Badge>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <StatusBadge status={u.status} />
+                                            </td>
+                                            <td className="px-4 py-2.5 text-end">
+                                                <div className="flex justify-end gap-1.5">
+                                                    <Button variant="outline" size="sm" asChild>
+                                                        <Link href={`/admin/users/${u.id}`}>{t('actions.view')}</Link>
+                                                    </Button>
+                                                    <Button variant="ghost" size="sm" asChild>
+                                                        <Link href={`/admin/users/${u.id}/edit`}>{t('actions.edit')}</Link>
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
+            </Card>
         </>
     );
 }

@@ -416,11 +416,11 @@ final class PermissionCatalog
             self::item('teacher_portal.requests.create', 'teacher_portal', 'Create Teacher Portal Requests', 'إنشاء طلبات عبر بوابة المعلم'),
             self::item('teacher_portal.requests.review', 'teacher_portal', 'Review Teacher Portal Requests', 'مراجعة طلبات بوابة المعلم'),
 
-            // Parent Summons
-            self::item('parent_summons.view', 'parent_summons', 'View Parent Summons', 'عرض استدعاءات أولياء الأمور'),
+            // Parent Summons (parent_summons.view is defined canonically under student_affairs)
             self::item('parent_summons.create', 'parent_summons', 'Create Parent Summons', 'إنشاء استدعاء ولي أمر'),
             self::item('parent_summons.approve', 'parent_summons', 'Approve Parent Summons', 'اعتماد استدعاء ولي أمر'),
             self::item('parent_summons.close', 'parent_summons', 'Close Parent Summons', 'إغلاق استدعاء ولي أمر'),
+            self::item('lost_and_found.manage', 'student_affairs', 'Manage Lost & Found', 'إدارة المفقودات'),
 
             // Finance & Installments
             self::item('finance.view', 'finance', 'View Finance', 'عرض الشؤون المالية'),
@@ -429,6 +429,7 @@ final class PermissionCatalog
             self::item('finance.export', 'finance', 'Export Financial Reports', 'تصدير التقارير المالية'),
             self::item('finance.dashboard.view', 'finance', 'View Finance Dashboard', 'عرض لوحة الإدارة المالية'),
             self::item('finance.catalog.manage', 'finance', 'Manage Fee Catalog & Structures', 'إدارة دليل وهياكل الرسوم'),
+            self::item('finance.pricing.manage', 'finance', 'Manage Fee Pricing & Price Lists', 'إدارة تسعير الرسوم وقوائم الأسعار'),
             self::item('finance.charges.manage', 'finance', 'Manage Student Charges', 'إدارة المستحقات المالية للطلاب'),
             self::item('finance.invoices.view', 'finance', 'View Financial Invoices', 'عرض الفواتير المالية'),
             self::item('finance.invoices.manage', 'finance', 'Manage Financial Invoices', 'إدارة الفواتير المالية'),
@@ -436,9 +437,11 @@ final class PermissionCatalog
             self::item('finance.discounts.approve', 'finance', 'Approve Discounts & Waivers', 'اعتماد الخصومات والإعفاءات'),
             self::item('finance.payments.record', 'finance', 'Record Student Payments', 'تسجيل مدفوعات الطلاب'),
             self::item('finance.payments.verify', 'finance', 'Verify Recorded Payments', 'مراجعة وتوثيق المدفوعات'),
+            self::item('finance.refunds.create', 'finance', 'Create Payment Refunds', 'إنشاء طلبات استرداد المدفوعات'),
             self::item('finance.refunds.request', 'finance', 'Request Payment Refunds', 'طلب استرداد المدفوعات'),
             self::item('finance.refunds.approve', 'finance', 'Approve Payment Refunds', 'اعتماد استرداد المدفوعات'),
             self::item('finance.reconciliation.view', 'finance', 'View Financial Reconciliation', 'عرض التسويات المالية'),
+            self::item('finance.reconciliation.manage', 'finance', 'Manage Financial Reconciliation', 'إدارة التسويات المالية'),
             self::item('finance.reports.view', 'finance', 'View Financial Reports', 'عرض التقارير المالية'),
             self::item('finance.reports.export', 'finance', 'Export Financial Reports', 'تصدير التقارير المالية'),
             self::item('finance.settings.manage', 'finance', 'Manage Finance Settings', 'إدارة إعدادات الإدارة المالية'),
@@ -453,6 +456,8 @@ final class PermissionCatalog
             self::item('staff.create', 'staff', 'Create Staff Profiles', 'إنشاء ملفات الموظفين'),
             self::item('staff.update', 'staff', 'Update Staff Profiles', 'تعديل ملفات الموظفين'),
             self::item('staff.archive', 'staff', 'Archive Staff Profiles', 'أرشفة ملفات الموظفين'),
+            self::item('teachers.manage', 'staff', 'Manage Teachers & Assignments', 'إدارة المعلمين والتكليفات التدريسية'),
+            self::item('academic_department_teachers.manage', 'academic', 'Manage Department Teachers', 'إدارة معلمي الأقسام الأكاديمية'),
             self::item('staff.change_status', 'staff', 'Change Staff Status', 'تغيير حالة الموظفين'),
             self::item('staff.view_sensitive', 'staff', 'View Sensitive Staff Data', 'عرض بيانات الموظفين الحساسة'),
             self::item('staff.link_account', 'staff', 'Link or Create Staff User Accounts', 'ربط أو إنشاء حسابات المستخدمين للموظفين'),

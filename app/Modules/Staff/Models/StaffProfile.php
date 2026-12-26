@@ -175,36 +175,7 @@ class StaffProfile extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSchoolAdministrator() || $user->hasAnyRole(['Principal', 'HR Manager'])) {
-            return $query;
-        }
-
-        $branchIds = DB::table('user_branch_assignments')
-            ->where('user_id', $user->id)
-            ->pluck('branch_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        if ($user->hasRole('Department Head')) {
-            $deptIds = SchoolDepartment::query()
-                ->where('head_user_id', $user->id)
-                ->pluck('id')
-                ->all();
-
-            if ($deptIds !== []) {
-                return $query->whereIn('school_department_id', $deptIds);
-            }
-        }
-
-        if ($branchIds !== []) {
-            return $query->whereIn('branch_id', $branchIds);
-        }
-
-        if ($user->can('staff.view')) {
-            return $query;
-        }
-
-        return $query->where('user_id', $user->id);
+        return app(\App\Modules\Auth\Services\AuthorizationScopeService::class)->applyStaffScope($query, $user);
     }
 
     /** @return BelongsTo<User, $this> */

@@ -47,6 +47,10 @@ final class StudentController extends Controller
         $actor = $request->user();
         $search = trim((string) $request->query('search', ''));
         $status = $request->query('status');
+        $branchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
+        $academicYearId = $request->filled('academic_year_id') ? $request->integer('academic_year_id') : null;
+        $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
+        $schoolClassId = $request->filled('school_class_id') ? $request->integer('school_class_id') : null;
 
         $students = Student::query()
             ->visibleTo($actor)
@@ -54,6 +58,8 @@ final class StudentController extends Controller
             ->when($search !== '', static function ($q) use ($search): void {
                 $q->where(static function ($sub) use ($search): void {
                     $sub->where('student_number', 'like', "%{$search}%")
+                        ->orWhere('first_name', 'like', "%{$search}%")
+                        ->orWhere('father_full_name', 'like', "%{$search}%")
                         ->orWhere('first_name_en', 'like', "%{$search}%")
                         ->orWhere('last_name_en', 'like', "%{$search}%")
                         ->orWhere('first_name_ar', 'like', "%{$search}%")
@@ -61,6 +67,22 @@ final class StudentController extends Controller
                 });
             })
             ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
+            ->when($branchId !== null || $academicYearId !== null || $gradeLevelId !== null || $schoolClassId !== null, static function ($q) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
+                $q->whereHas('enrollments', static function ($e) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
+                    if ($branchId !== null) {
+                        $e->where('branch_id', $branchId);
+                    }
+                    if ($academicYearId !== null) {
+                        $e->where('academic_year_id', $academicYearId);
+                    }
+                    if ($gradeLevelId !== null) {
+                        $e->where('grade_level_id', $gradeLevelId);
+                    }
+                    if ($schoolClassId !== null) {
+                        $e->where('school_class_id', $schoolClassId);
+                    }
+                });
+            })
             ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
@@ -71,8 +93,46 @@ final class StudentController extends Controller
             'filters' => [
                 'search' => $search,
                 'status' => $status ?? '',
+                'branch_id' => $branchId,
+                'academic_year_id' => $academicYearId,
+                'grade_level_id' => $gradeLevelId,
+                'school_class_id' => $schoolClassId,
+            ],
+            'options' => [
+                'branches' => Branch::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+                'academicYears' => AcademicYear::query()->orderByDesc('is_current')->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar', 'is_current']),
+                'grades' => GradeLevel::query()->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
+                'classes' => SchoolClass::query()
+                    ->when($academicYearId !== null, static fn ($q) => $q->where('academic_year_id', $academicYearId))
+                    ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                    ->when($gradeLevelId !== null, static fn ($q) => $q->where('grade_level_id', $gradeLevelId))
+                    ->orderBy('name_en')
+                    ->get(['id', 'name_en', 'name_ar']),
+            ],
+            'can' => [
+                'bulk_update' => $actor->can('students.update') || $actor->isSchoolAdministrator(),
             ],
         ]);
+    }
+
+    public function bulkStatus(Request $request): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $validated = $request->validate([
+            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'student_ids.*' => ['integer'],
+            'status' => ['required', 'string', Rule::in(StudentStatus::values())],
+        ]);
+
+        // Strictly enforce fail-closed scope: only students visible to the actor can be updated
+        $updated = Student::query()
+            ->visibleTo($actor)
+            ->whereIn('id', $validated['student_ids'])
+            ->update(['status' => $validated['status']]);
+
+        return back()->with('success', __(':count student(s) updated.', ['count' => $updated]));
     }
 
     public function checkDuplicates(Request $request): JsonResponse

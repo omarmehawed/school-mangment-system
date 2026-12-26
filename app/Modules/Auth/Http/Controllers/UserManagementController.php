@@ -368,4 +368,79 @@ class UserManagementController extends Controller
 
         return back()->with('success', __('Password reset procedure initiated.'));
     }
+
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $this->authorize('viewAny', User::class);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $validated = $request->validate([
+            'user_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'user_ids.*' => ['integer'],
+            'action' => ['required', 'string', 'in:activate,suspend,archive,revoke_sessions'],
+        ]);
+
+        $action = $validated['action'];
+        $targets = User::query()->whereIn('id', $validated['user_ids'])->get();
+
+        $affected = 0;
+        $skippedProtected = 0;
+
+        foreach ($targets as $target) {
+            // Never allow self-suspension/archiving or bulk modifying protected School Administrator accounts
+            if (in_array($action, ['suspend', 'archive'], true) && ($target->id === $actor->id || $target->isSchoolAdministrator())) {
+                $skippedProtected++;
+
+                continue;
+            }
+
+            if ($action === 'revoke_sessions') {
+                $this->sessions->revokeAllSessions($target, $target->id === $actor->id ? $request->session()->getId() : null, $actor);
+                $affected++;
+
+                continue;
+            }
+
+            $newStatus = match ($action) {
+                'activate' => AccountStatus::Active,
+                'suspend' => AccountStatus::Suspended,
+                'archive' => AccountStatus::Archived,
+            };
+
+            $target->forceFill(['status' => $newStatus])->save();
+
+            if ($newStatus !== AccountStatus::Active) {
+                $this->sessions->revokeAllSessions($target, null, $actor);
+            }
+
+            $eventType = match ($newStatus) {
+                AccountStatus::Active => AuthEventType::AccountActivated,
+                AccountStatus::Suspended => AuthEventType::AccountSuspended,
+                default => AuthEventType::AccountArchived,
+            };
+
+            $this->authLogs->record(
+                eventType: $eventType,
+                result: 'success',
+                user: $target,
+                request: $request,
+                metadata: [
+                    'actor_id' => $actor->id,
+                    'bulk' => true,
+                    'action' => $action,
+                ],
+            );
+
+            $affected++;
+        }
+
+        $message = __(':count account(s) updated.', ['count' => $affected]);
+        if ($skippedProtected > 0) {
+            $message .= ' '.__(':skipped protected account(s) skipped.', ['skipped' => $skippedProtected]);
+        }
+
+        return back()->with('success', $message);
+    }
 }

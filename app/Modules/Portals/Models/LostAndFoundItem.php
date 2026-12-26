@@ -25,9 +25,15 @@ use Illuminate\Support\Carbon;
  */
 class LostAndFoundItem extends Model
 {
+    public const STATUS_DRAFT = 'draft';
+
     public const STATUS_PUBLISHED = 'published';
 
     public const STATUS_CLAIMED = 'claimed';
+
+    public const STATUS_RETURNED = 'returned';
+
+    public const STATUS_RESOLVED = 'resolved';
 
     public const STATUS_ARCHIVED = 'archived';
 
@@ -35,12 +41,18 @@ class LostAndFoundItem extends Model
     protected $fillable = [
         'branch_id',
         'title',
+        'category',
         'description',
         'image_path',
         'found_date',
         'location_found',
+        'internal_notes',
         'status',
         'published_by',
+        'claimed_by_name',
+        'claimed_by_contact',
+        'returned_at',
+        'returned_by',
     ];
 
     /** @return array<string, string> */

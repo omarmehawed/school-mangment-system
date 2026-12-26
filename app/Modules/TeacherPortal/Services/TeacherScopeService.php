@@ -56,20 +56,27 @@ final class TeacherScopeService
      *     assignments: Collection<int, TeachingAssignment>
      * }
      */
-    public function resolveScope(User $user): array
+    public function resolveScope(User $user, ?int $academicYearId = null): array
     {
         $staffProfile = $this->resolveStaffProfile($user);
         $teacherProfile = $this->resolveTeacherProfile($staffProfile);
+
+        $activeYearId = $academicYearId ?? AcademicYear::query()->where('is_current', true)->value('id');
 
         /** @var Collection<int, TeachingAssignment> $assignments */
         $assignments = new Collection;
 
         if ($teacherProfile !== null) {
-            $assignments = TeachingAssignment::query()
+            $query = TeachingAssignment::query()
                 ->with(['subject.academicDepartment', 'schoolClass.gradeLevel', 'schoolClass.branch', 'academicYear'])
                 ->where('teacher_profile_id', $teacherProfile->id)
-                ->where('is_active', true)
-                ->get();
+                ->where('is_active', true);
+
+            if ($activeYearId !== null) {
+                $query->where('academic_year_id', (int) $activeYearId);
+            }
+
+            $assignments = $query->get();
         }
 
         $branchIds = [];

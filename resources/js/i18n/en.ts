@@ -3485,6 +3485,9 @@ export const en = {
     'profile.links_placeholder_desc': 'Connected resources and external links will be configured here.',
     'profile.links_placeholder_title': 'No links configured yet',
     'profile.links_placeholder_note': 'This section is reserved for future profile links.',
+    'navigation.teachers_directory': 'Teachers Management',
+    'navigation.sa_transfer_requests': 'Portal Transfer Requests',
+    'navigation.sa_lost_and_found': 'Lost & Found Management',
 } as const;
 
 export type TranslationKey = keyof typeof en;
