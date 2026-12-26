@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useLocale } from '@/lib/i18n';
 import { logout } from '@/routes';
-import { send } from '@/routes/verification';
 
 export default function VerifyEmail({ status }: { status?: string }) {
     const { locale, t } = useLocale();
@@ -30,7 +29,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
                 <div className="mb-4 text-center text-sm font-medium text-green-600">{t('auth.verify_email_sent')}</div>
             )}
 
-            <Form {...send.form()} className="space-y-6 text-center">
+            <Form action="/email/verification-notification" method="post" className="space-y-6 text-center">
                 {({ processing }) => (
                     <>
                         <Button disabled={processing} variant="secondary">

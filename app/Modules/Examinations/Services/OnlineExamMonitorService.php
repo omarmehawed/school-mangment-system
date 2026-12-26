@@ -44,11 +44,16 @@ final class OnlineExamMonitorService
      *         total: int,
      *         not_started: int,
      *         in_progress: int,
+     *         active: int,
      *         disconnected: int,
+     *         pending_sync: int,
      *         submitted: int,
      *         auto_submitted: int,
+     *         expired: int,
      *         graded: int,
-     *         invalidated: int
+     *         invalidated: int,
+     *         warnings_total: int,
+     *         flagged_count: int
      *     },
      *     students: list<array<string, mixed>>
      * }
@@ -96,6 +101,8 @@ final class OnlineExamMonitorService
 
         /** @var array<int, ExamAttemptEvent> $latestEvents */
         $latestEvents = [];
+        /** @var array<int, list<array<string, mixed>>> $eventTimelines */
+        $eventTimelines = [];
         if ($latestAttemptIds !== []) {
             $events = ExamAttemptEvent::query()
                 ->whereIn('exam_attempt_id', $latestAttemptIds)
@@ -105,6 +112,17 @@ final class OnlineExamMonitorService
             foreach ($events as $event) {
                 if (! isset($latestEvents[$event->exam_attempt_id])) {
                     $latestEvents[$event->exam_attempt_id] = $event;
+                }
+                if (! isset($eventTimelines[$event->exam_attempt_id])) {
+                    $eventTimelines[$event->exam_attempt_id] = [];
+                }
+                if (count($eventTimelines[$event->exam_attempt_id]) < 25) {
+                    $eventTimelines[$event->exam_attempt_id][] = [
+                        'id' => $event->id,
+                        'event_type' => $event->event_type,
+                        'payload' => $event->payload,
+                        'created_at' => $event->created_at?->toIso8601String(),
+                    ];
                 }
             }
         }
@@ -119,11 +137,16 @@ final class OnlineExamMonitorService
             'total' => 0,
             'not_started' => 0,
             'in_progress' => 0,
+            'active' => 0,
             'disconnected' => 0,
+            'pending_sync' => 0,
             'submitted' => 0,
             'auto_submitted' => 0,
+            'expired' => 0,
             'graded' => 0,
             'invalidated' => 0,
+            'warnings_total' => 0,
+            'flagged_count' => 0,
         ];
 
         $rows = [];
@@ -160,6 +183,18 @@ final class OnlineExamMonitorService
             if (array_key_exists($state, $counts)) {
                 $counts[$state]++;
             }
+            if ($state === 'in_progress') {
+                $counts['active']++;
+            }
+            if ($latestAttempt !== null) {
+                if ($latestAttempt->pending_sync_at !== null) {
+                    $counts['pending_sync']++;
+                }
+                $counts['warnings_total'] += $latestAttempt->warning_count;
+                if ($latestAttempt->flagged_for_review) {
+                    $counts['flagged_count']++;
+                }
+            }
 
             $remainingSeconds = null;
             if ($latestAttempt !== null && $latestAttempt->status === AttemptLifecycleStatus::InProgress && $latestAttempt->deadline_at !== null) {
@@ -195,11 +230,16 @@ final class OnlineExamMonitorService
                 'started_at' => $latestAttempt?->started_at?->toIso8601String(),
                 'deadline_at' => $latestAttempt?->deadline_at?->toIso8601String(),
                 'submitted_at' => $latestAttempt?->submitted_at?->toIso8601String(),
+                'pending_sync_at' => $latestAttempt?->pending_sync_at?->toIso8601String(),
+                'local_finalized_at' => $latestAttempt?->local_finalized_at?->toIso8601String(),
                 'extra_time_minutes' => $latestAttempt !== null ? $latestAttempt->extra_time_minutes : 0,
                 'remaining_seconds' => $remainingSeconds,
                 'answered_count' => $latestAttempt !== null ? ($answerCounts[$latestAttempt->id] ?? 0) : 0,
+                'warning_count' => $latestAttempt !== null ? $latestAttempt->warning_count : 0,
+                'flagged_for_review' => $latestAttempt !== null && (bool) $latestAttempt->flagged_for_review,
                 'last_event_type' => $latestEvent?->event_type,
                 'last_event_at' => $latestEvent?->created_at?->toIso8601String(),
+                'event_timeline' => $latestAttempt !== null ? array_reverse($eventTimelines[$latestAttempt->id] ?? []) : [],
                 'has_accommodation' => $accommodation !== null,
                 'accommodation_summary' => $accSummary,
                 'invalidation_reason' => $latestAttempt?->invalidation_reason,

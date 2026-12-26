@@ -43,6 +43,37 @@ class ExamAttemptEvent extends Model
 
     public const string EVENT_AUTO_SUBMITTED = 'auto_submitted';
 
+    public const string EVENT_FULLSCREEN_EXIT = 'fullscreen_exit';
+
+    public const string EVENT_VISIBILITY_CHANGE = 'visibility_change';
+
+    public const string EVENT_TAB_SWITCH = 'tab_switch';
+
+    public const string EVENT_PAGE_BLUR = 'page_blur';
+
+    public const string EVENT_COPY_ATTEMPT = 'copy_attempt';
+
+    public const string EVENT_PASTE_ATTEMPT = 'paste_attempt';
+
+    public const string EVENT_EXTERNAL_LINK_ATTEMPT = 'external_link_attempt';
+
+    public const string EVENT_OFFLINE_SYNCED = 'offline_synced';
+
+    public const string EVENT_WARNING_ISSUED = 'warning_issued';
+
+    public const string EVENT_FLAGGED_FOR_REVIEW = 'flagged_for_review';
+
+    /** @var list<string> */
+    public const array MONITORING_VIOLATION_EVENTS = [
+        self::EVENT_FULLSCREEN_EXIT,
+        self::EVENT_VISIBILITY_CHANGE,
+        self::EVENT_TAB_SWITCH,
+        self::EVENT_PAGE_BLUR,
+        self::EVENT_COPY_ATTEMPT,
+        self::EVENT_PASTE_ATTEMPT,
+        self::EVENT_EXTERNAL_LINK_ATTEMPT,
+    ];
+
     /** @var list<string> */
     protected $fillable = [
         'exam_attempt_id',

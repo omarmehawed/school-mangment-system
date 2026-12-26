@@ -5,7 +5,10 @@ declare(strict_types=1);
 use App\Modules\Learning\Http\Controllers\GuardianLearningController;
 use App\Modules\Learning\Http\Controllers\LearningActionController;
 use App\Modules\Learning\Http\Controllers\LearningHubController;
+use App\Modules\Learning\Http\Controllers\LmsQuizController;
+use App\Modules\Learning\Http\Controllers\QuizTemplateController;
 use App\Modules\Learning\Http\Controllers\StudentLearningController;
+use App\Modules\Learning\Http\Controllers\StudentQuizController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(static function (): void {
@@ -115,6 +118,65 @@ Route::middleware(['auth'])->group(static function (): void {
         Route::get('/submission-files/{file}/download', [LearningActionController::class, 'downloadSubmissionFile'])
             ->middleware('permission:homework_submissions.view')
             ->name('submission-files.download');
+
+        // LMS Quizzes & Shared Quiz Templates (Excel Export/Import)
+        Route::prefix('quizzes')->name('quizzes.')->group(static function (): void {
+            Route::get('/', [LmsQuizController::class, 'index'])
+                ->middleware('permission:learning_spaces.view')
+                ->name('index');
+            Route::post('/', [LmsQuizController::class, 'store'])
+                ->middleware('permission:homework.create')
+                ->name('store');
+
+            // Templates & Excel Export/Import (placed before /{quiz} wildcard)
+            Route::get('/templates', [QuizTemplateController::class, 'index'])
+                ->middleware('permission:learning_spaces.view')
+                ->name('templates.index');
+            Route::get('/templates/{template}/export-xlsx', [QuizTemplateController::class, 'exportTemplate'])
+                ->middleware('permission:learning_spaces.view')
+                ->name('templates.export-xlsx');
+            Route::post('/templates/import/preview', [QuizTemplateController::class, 'previewImport'])
+                ->middleware('permission:homework.create')
+                ->name('templates.import.preview');
+            Route::post('/templates/import/confirm', [QuizTemplateController::class, 'confirmImport'])
+                ->middleware('permission:homework.create')
+                ->name('templates.import.confirm');
+            Route::post('/templates/{template}/instantiate', [QuizTemplateController::class, 'instantiate'])
+                ->middleware('permission:homework.create')
+                ->name('templates.instantiate');
+
+            Route::post('/attempts/{attempt}/grade', [LmsQuizController::class, 'gradeAttempt'])
+                ->middleware('permission:homework_submissions.grade')
+                ->name('attempts.grade');
+
+            Route::get('/{quiz}', [LmsQuizController::class, 'show'])
+                ->middleware('permission:learning_spaces.view')
+                ->name('show');
+            Route::patch('/{quiz}', [LmsQuizController::class, 'update'])
+                ->middleware('permission:homework.update')
+                ->name('update');
+            Route::post('/{quiz}/questions', [LmsQuizController::class, 'syncQuestions'])
+                ->middleware('permission:homework.update')
+                ->name('questions.sync');
+            Route::post('/{quiz}/questions/reorder', [LmsQuizController::class, 'reorderQuestions'])
+                ->middleware('permission:homework.update')
+                ->name('questions.reorder');
+            Route::post('/{quiz}/publish', [LmsQuizController::class, 'publish'])
+                ->middleware('permission:homework.publish')
+                ->name('publish');
+            Route::post('/{quiz}/close', [LmsQuizController::class, 'close'])
+                ->middleware('permission:homework.close')
+                ->name('close');
+            Route::post('/{quiz}/publish-grades', [LmsQuizController::class, 'publishGrades'])
+                ->middleware('permission:homework_submissions.release')
+                ->name('publish-grades');
+            Route::post('/{quiz}/save-template', [LmsQuizController::class, 'saveAsTemplate'])
+                ->middleware('permission:homework.create')
+                ->name('save-template');
+            Route::get('/{quiz}/export-xlsx', [QuizTemplateController::class, 'exportQuiz'])
+                ->middleware('permission:learning_spaces.view')
+                ->name('export-xlsx');
+        });
     });
 
     // Student Learning Portal ("This week" home + subject spaces)
@@ -124,6 +186,14 @@ Route::middleware(['auth'])->group(static function (): void {
         Route::get('/lessons/{lesson}', [StudentLearningController::class, 'showLesson'])->name('lessons.show');
         Route::post('/lessons/{lesson}/complete', [StudentLearningController::class, 'completeLesson'])->name('lessons.complete');
         Route::post('/homework/{homework}/submit', [StudentLearningController::class, 'submitHomework'])->name('homework.submit');
+
+        // Student LMS Quizzes
+        Route::get('/quizzes', [StudentQuizController::class, 'index'])->name('quizzes.index');
+        Route::post('/quizzes/{quiz}/start', [StudentQuizController::class, 'start'])->name('quizzes.start');
+        Route::get('/quizzes/attempts/{attempt}', [StudentQuizController::class, 'take'])->name('quizzes.take');
+        Route::post('/quizzes/attempts/{attempt}/autosave', [StudentQuizController::class, 'autosave'])->name('quizzes.autosave');
+        Route::post('/quizzes/attempts/{attempt}/events', [StudentQuizController::class, 'event'])->name('quizzes.events');
+        Route::post('/quizzes/attempts/{attempt}/submit', [StudentQuizController::class, 'submit'])->name('quizzes.submit');
     });
 
     // Guardian Minimal Read-Only Learning Home ("This week")

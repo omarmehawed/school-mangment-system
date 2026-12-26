@@ -9,6 +9,7 @@ import {
     Play,
     RefreshCw,
     RotateCcw,
+    ShieldAlert,
     Wifi,
     WifiOff,
 } from 'lucide-react';
@@ -40,6 +41,13 @@ type ReadinessExam = {
     window_start_at: string | null;
     window_end_at: string | null;
     instructions: string | null;
+    shuffle_questions?: boolean;
+    shuffle_options?: boolean;
+    fullscreen_required?: boolean;
+    copy_paste_restricted?: boolean;
+    warnings_enabled?: boolean;
+    max_warnings?: number;
+    warning_action?: string;
     status: string;
 };
 
@@ -65,6 +73,7 @@ type Props = {
     accommodation: AccommodationInfo | null;
     settings: {
         autosave_grace_seconds: number;
+        offline_sync_grace_seconds?: number;
         focus_loss_logging_enabled: boolean;
     };
     server_time: string;
@@ -352,6 +361,47 @@ export default function OnlineExamReadinessPage({ exam, eligibility, accommodati
                                     </li>
                                 )}
                             </ul>
+
+                            {/* Honest, Accurate Monitoring & Offline Disclosure */}
+                            {(exam.fullscreen_required ||
+                                exam.copy_paste_restricted ||
+                                exam.warnings_enabled) && (
+                                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
+                                    <div className="flex items-center gap-1.5 font-semibold">
+                                        <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" />
+                                        <span>{t('examinations.monitoring.disclosure_title')}</span>
+                                    </div>
+                                    <p className="text-amber-900/90">
+                                        {t('examinations.monitoring.disclosure_body')}
+                                    </p>
+                                    <ul className="list-disc space-y-1 ps-4 text-amber-900/90">
+                                        {exam.fullscreen_required && (
+                                            <li>{t('examinations.monitoring.rule_fullscreen')}</li>
+                                        )}
+                                        {exam.copy_paste_restricted && (
+                                            <li>{t('examinations.monitoring.rule_copy_paste')}</li>
+                                        )}
+                                        {exam.warnings_enabled && (
+                                            <li>
+                                                {t('examinations.monitoring.rule_warnings', {
+                                                    max: formatNumber(exam.max_warnings ?? 3),
+                                                    action:
+                                                        exam.warning_action === 'auto_submit'
+                                                            ? t('examinations.monitoring.action_auto_submit')
+                                                            : t('examinations.monitoring.action_flag_only'),
+                                                })}
+                                            </li>
+                                        )}
+                                        <li className="font-medium text-emerald-900">
+                                            {t('examinations.monitoring.network_never_cheating')}
+                                        </li>
+                                    </ul>
+                                </div>
+                            )}
+
+                            <div className="rounded-md border border-sky-200 bg-sky-50/60 p-2.5 text-xs text-sky-900">
+                                {t('examinations.monitoring.offline_persistence_notice')}
+                            </div>
                         </CardContent>
                     </div>
 

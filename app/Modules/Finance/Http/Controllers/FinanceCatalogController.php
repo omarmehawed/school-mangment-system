@@ -11,6 +11,8 @@ use App\Modules\Finance\Models\BillableItem;
 use App\Modules\Finance\Models\PriceList;
 use App\Modules\Finance\Models\PriceListItem;
 use App\Modules\Finance\Services\PriceResolutionService;
+use App\Modules\Finance\Support\FinanceBranchScope;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -77,10 +79,19 @@ final class FinanceCatalogController extends Controller
             'currency_code' => ['sometimes', 'string', 'size:3'],
         ]);
 
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $branchId = isset($validated['branch_id']) ? (int) $validated['branch_id'] : null;
+        FinanceBranchScope::assertBranchAccess($user, $branchId);
+
         PriceList::query()->create([
             ...$validated,
+            'currency_code' => strtoupper($validated['currency_code'] ?? FinanceCurrency::defaultCode()),
             'status' => PriceListStatus::Draft,
-            'created_by' => $request->user()?->id,
+            'created_by' => $user->id,
         ]);
 
         return back()->with('success', 'Price list created.');
@@ -88,8 +99,14 @@ final class FinanceCatalogController extends Controller
 
     public function publishPriceList(Request $request, PriceList $priceList): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $priceList->branch_id);
+
         $priceList->status = PriceListStatus::Published;
-        $priceList->published_by = $request->user()?->id;
+        $priceList->published_by = $user->id;
         $priceList->published_at = Carbon::now();
         $priceList->save();
 
@@ -98,6 +115,11 @@ final class FinanceCatalogController extends Controller
 
     public function storePriceListItem(Request $request, PriceList $priceList): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $priceList->branch_id);
         $validated = $request->validate([
             'billable_item_id' => ['required', 'integer', 'exists:billable_items,id'],
             'educational_stage_id' => ['nullable', 'integer', 'exists:educational_stages,id'],
@@ -132,9 +154,19 @@ final class FinanceCatalogController extends Controller
             'effective_date' => ['nullable', 'date'],
         ]);
 
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $branchId = isset($validated['branch_id']) ? (int) $validated['branch_id'] : null;
+        if ($branchId !== null) {
+            FinanceBranchScope::assertBranchAccess($user, $branchId);
+        }
+
         $result = $this->priceResolution->resolve((int) $validated['billable_item_id'], [
             'academic_year_id' => (int) $validated['academic_year_id'],
-            'branch_id' => isset($validated['branch_id']) ? (int) $validated['branch_id'] : null,
+            'branch_id' => $branchId,
             'educational_stage_id' => isset($validated['educational_stage_id']) ? (int) $validated['educational_stage_id'] : null,
             'grade_level_id' => isset($validated['grade_level_id']) ? (int) $validated['grade_level_id'] : null,
             'study_system' => $validated['study_system'] ?? null,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\TeacherPortal\Services;
 
 use App\Models\User;
+use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\Staff\Models\EmployeeBranchAssignment;
 use App\Modules\Staff\Models\StaffProfile;
 use App\Modules\Staff\Models\TeacherProfile;
@@ -13,6 +14,7 @@ use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\StudentEnrollment;
 use App\Modules\TeacherPortal\Models\TeacherNote;
 use App\Modules\TeacherPortal\Models\TeacherRequest;
+use App\Modules\TeacherPortal\Models\TeacherTask;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -47,6 +49,7 @@ final class TeacherScopeService
      *     staff_profile: StaffProfile|null,
      *     teacher_profile: TeacherProfile|null,
      *     branch_ids: list<int>,
+     *     academic_year_ids: list<int>,
      *     subject_ids: list<int>,
      *     school_class_ids: list<int>,
      *     student_ids: list<int>,
@@ -63,7 +66,7 @@ final class TeacherScopeService
 
         if ($teacherProfile !== null) {
             $assignments = TeachingAssignment::query()
-                ->with(['subject', 'schoolClass.gradeLevel', 'schoolClass.branch', 'academicYear'])
+                ->with(['subject.academicDepartment', 'schoolClass.gradeLevel', 'schoolClass.branch', 'academicYear'])
                 ->where('teacher_profile_id', $teacherProfile->id)
                 ->where('is_active', true)
                 ->get();
@@ -84,12 +87,14 @@ final class TeacherScopeService
             }
         }
 
+        $academicYearIds = [];
         $subjectIds = [];
         $schoolClassIds = [];
 
         foreach ($assignments as $assignment) {
             $subjectIds[] = (int) $assignment->subject_id;
             $schoolClassIds[] = (int) $assignment->school_class_id;
+            $academicYearIds[] = (int) $assignment->academic_year_id;
 
             if ($assignment->schoolClass !== null) {
                 $branchIds[] = (int) $assignment->schoolClass->branch_id;
@@ -97,8 +102,16 @@ final class TeacherScopeService
         }
 
         $branchIds = array_values(array_unique(array_filter($branchIds, static fn (int $id): bool => $id > 0)));
+        $academicYearIds = array_values(array_unique(array_filter($academicYearIds, static fn (int $id): bool => $id > 0)));
         $subjectIds = array_values(array_unique(array_filter($subjectIds, static fn (int $id): bool => $id > 0)));
         $schoolClassIds = array_values(array_unique(array_filter($schoolClassIds, static fn (int $id): bool => $id > 0)));
+
+        if ($academicYearIds === []) {
+            $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
+            if ($currentYearId !== null) {
+                $academicYearIds[] = (int) $currentYearId;
+            }
+        }
 
         $studentIds = [];
         if ($schoolClassIds !== []) {
@@ -116,6 +129,7 @@ final class TeacherScopeService
             'staff_profile' => $staffProfile,
             'teacher_profile' => $teacherProfile,
             'branch_ids' => $branchIds,
+            'academic_year_ids' => $academicYearIds,
             'subject_ids' => $subjectIds,
             'school_class_ids' => $schoolClassIds,
             'student_ids' => $studentIds,
@@ -128,6 +142,7 @@ final class TeacherScopeService
      *     staff_profile: StaffProfile|null,
      *     teacher_profile: TeacherProfile|null,
      *     branch_ids: list<int>,
+     *     academic_year_ids: list<int>,
      *     subject_ids: list<int>,
      *     school_class_ids: list<int>,
      *     student_ids: list<int>,
@@ -150,6 +165,7 @@ final class TeacherScopeService
      *     staff_profile: StaffProfile|null,
      *     teacher_profile: TeacherProfile|null,
      *     branch_ids: list<int>,
+     *     academic_year_ids: list<int>,
      *     subject_ids: list<int>,
      *     school_class_ids: list<int>,
      *     student_ids: list<int>,
@@ -172,6 +188,7 @@ final class TeacherScopeService
      *     staff_profile: StaffProfile|null,
      *     teacher_profile: TeacherProfile|null,
      *     branch_ids: list<int>,
+     *     academic_year_ids: list<int>,
      *     subject_ids: list<int>,
      *     school_class_ids: list<int>,
      *     student_ids: list<int>,
@@ -220,5 +237,12 @@ final class TeacherScopeService
         }
 
         return $staffProfile;
+    }
+
+    public function assertOwnsTask(User $user, TeacherTask $task): void
+    {
+        if ((int) $task->teacher_user_id !== (int) $user->id) {
+            abort(403, 'You are not authorized to manage this teacher task.');
+        }
     }
 }

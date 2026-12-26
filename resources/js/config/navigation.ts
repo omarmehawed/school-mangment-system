@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+    ArrowLeftRight,
     Award,
+    Bell,
     BookOpen,
     Building2,
     Calendar,
@@ -8,26 +10,39 @@ import {
     ClipboardCheck,
     ClipboardList,
     Clock,
+    CreditCard,
     DoorOpen,
     FileSpreadsheet,
+    FileText,
+    FolderOpen,
     FolderTree,
     GitBranch,
     Globe,
     GraduationCap,
+    HelpCircle,
     History,
+    Home,
+    IdCard,
+    Inbox,
     Layers,
     LayoutGrid,
     ListChecks,
+    MessageSquare,
+    PackageSearch,
     Palette,
     Puzzle,
+    Receipt,
     Scale,
     Settings,
     ShieldCheck,
     Sliders,
     Sparkles,
     Tag,
+    TrendingUp,
+    User,
     UserCheck,
     Users,
+    Wallet,
 } from 'lucide-react';
 import type { TranslationKey } from '@/i18n/en';
 
@@ -51,6 +66,7 @@ export type NavigationItemConfig = {
     order: number;
     permission?: string;
     anyPermissions?: string[];
+    moduleKey?: string;
     resolveHref?: (permissions: string[]) => string;
     children?: NavigationItemConfig[];
     disabled?: boolean;
@@ -248,7 +264,7 @@ export const navigationItems: NavigationItemConfig[] = [
     },
     {
         id: 'timetable-student',
-        labelKey: 'navigation.student_timetable',
+        labelKey: 'navigation.class_timetable',
         href: '/timetable/student',
         icon: Calendar,
         group: 'student_affairs',
@@ -359,6 +375,7 @@ export const navigationItems: NavigationItemConfig[] = [
         group: 'finance',
         order: 1,
         permission: 'finance.view',
+        moduleKey: 'finance',
     },
 
     // Teacher Personal Timetable
@@ -472,28 +489,138 @@ export const navigationItems: NavigationItemConfig[] = [
         order: 11,
         permission: 'modules.view',
     },
-    {
-        id: 'account-settings',
-        labelKey: 'navigation.settings',
-        href: '/settings/profile',
-        icon: Settings,
-        group: 'settings',
-        order: 12,
-    },
 ];
 
-export function getVisibleNavigationGroups(permissions: string[]): NavigationGroupConfig[] {
-    const canSee = (item: NavigationItemConfig): boolean => {
+const STUDENT_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
+    { id: 'student-home', labelKey: 'navigation.student_home', href: '/portal/student', icon: Home, group: 'overview', order: 1 },
+    { id: 'student-subjects', labelKey: 'navigation.student_subjects', href: '/portal/student/subjects', icon: BookOpen, group: 'overview', order: 2 },
+    { id: 'student-homework', labelKey: 'navigation.student_homework', href: '/portal/student/homework', icon: ClipboardList, group: 'overview', order: 3 },
+    { id: 'student-online-exams', labelKey: 'navigation.student_online_exams', href: '/examinations/online', icon: ClipboardCheck, group: 'overview', order: 4 },
+    { id: 'student-timetable', labelKey: 'navigation.student_timetable', href: '/portal/student/timetable', icon: CalendarClock, group: 'overview', order: 5 },
+    { id: 'student-attendance', labelKey: 'navigation.student_attendance', href: '/portal/student/attendance', icon: UserCheck, group: 'overview', order: 6 },
+    { id: 'student-exam-card', labelKey: 'navigation.student_exam_card', href: '/portal/student/exam-card', icon: IdCard, group: 'overview', order: 7 },
+    { id: 'student-results', labelKey: 'navigation.student_results', href: '/portal/student/results', icon: Award, group: 'overview', order: 8 },
+    { id: 'student-teachers', labelKey: 'navigation.student_teachers', href: '/portal/student/teachers', icon: GraduationCap, group: 'overview', order: 9 },
+    { id: 'student-transfers', labelKey: 'navigation.student_transfers', href: '/portal/student/transfers', icon: ArrowLeftRight, group: 'overview', order: 10 },
+    { id: 'student-lost-and-found', labelKey: 'navigation.student_lost_and_found', href: '/portal/student/lost-and-found', icon: PackageSearch, group: 'overview', order: 11 },
+    { id: 'student-notifications', labelKey: 'navigation.student_notifications', href: '/portal/student/notifications', icon: Bell, group: 'overview', order: 12 },
+    { id: 'student-profile', labelKey: 'navigation.student_profile', href: '/portal/student/profile', icon: User, group: 'overview', order: 13 },
+];
+
+const TEACHER_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
+    { id: 'teacher-dashboard', labelKey: 'navigation.teacher_dashboard', href: '/teacher', icon: LayoutGrid, group: 'overview', order: 1, permission: 'teacher_portal.access' },
+    { id: 'teacher-calendar', labelKey: 'navigation.teacher_calendar', href: '/teacher/calendar', icon: Calendar, group: 'overview', order: 2, permission: 'teacher_portal.access' },
+    { id: 'teacher-schedule', labelKey: 'navigation.teacher_schedule', href: '/teacher/schedule', icon: CalendarClock, group: 'overview', order: 3, permission: 'teacher_portal.access' },
+    { id: 'teacher-classes', labelKey: 'navigation.teacher_classes', href: '/teacher/classes', icon: DoorOpen, group: 'overview', order: 4, permission: 'teacher_portal.access' },
+    { id: 'teacher-students', labelKey: 'navigation.teacher_students', href: '/teacher/students', icon: Users, group: 'overview', order: 5, permission: 'teacher_portal.access' },
+    { id: 'teacher-subjects', labelKey: 'navigation.teacher_subjects', href: '/teacher/subjects', icon: BookOpen, group: 'overview', order: 6, permission: 'teacher_portal.access' },
+    { id: 'teacher-attendance', labelKey: 'navigation.teacher_attendance', href: '/teacher/attendance', icon: UserCheck, group: 'overview', order: 7, permission: 'teacher_portal.access' },
+    { id: 'teacher-lessons', labelKey: 'navigation.teacher_lessons', href: '/teacher/lessons', icon: FileText, group: 'overview', order: 8, permission: 'teacher_portal.access' },
+    { id: 'teacher-resources', labelKey: 'navigation.teacher_resources', href: '/teacher/resources', icon: FolderOpen, group: 'overview', order: 9, permission: 'teacher_portal.access' },
+    { id: 'teacher-homework', labelKey: 'navigation.teacher_homework', href: '/teacher/homework', icon: ClipboardList, group: 'overview', order: 10, permission: 'teacher_portal.access' },
+    { id: 'teacher-question-bank', labelKey: 'navigation.teacher_question_bank', href: '/teacher/question-bank', icon: HelpCircle, group: 'overview', order: 11, permission: 'teacher_portal.access' },
+    { id: 'teacher-quizzes', labelKey: 'navigation.teacher_quizzes', href: '/teacher/quizzes', icon: ListChecks, group: 'overview', order: 12, permission: 'teacher_portal.access' },
+    { id: 'teacher-examinations', labelKey: 'navigation.teacher_examinations', href: '/teacher/examinations', icon: ClipboardCheck, group: 'overview', order: 13, permission: 'teacher_portal.access' },
+    { id: 'teacher-gradebook', labelKey: 'navigation.teacher_gradebook', href: '/teacher/gradebook', icon: Award, group: 'overview', order: 14, permission: 'teacher_portal.access' },
+    { id: 'teacher-progress', labelKey: 'navigation.teacher_progress', href: '/teacher/progress', icon: TrendingUp, group: 'overview', order: 15, permission: 'teacher_portal.access' },
+    { id: 'teacher-notes', labelKey: 'navigation.teacher_notes', href: '/teacher/notes', icon: MessageSquare, group: 'overview', order: 16, permission: 'teacher_portal.access' },
+    { id: 'teacher-requests', labelKey: 'navigation.teacher_requests', href: '/teacher/requests', icon: Inbox, group: 'overview', order: 17, permission: 'teacher_portal.access' },
+    { id: 'teacher-profile', labelKey: 'navigation.teacher_profile', href: '/teacher/profile', icon: User, group: 'overview', order: 18, permission: 'teacher_portal.access' },
+];
+
+const PARENT_PORTAL_NAV_ITEMS: NavigationItemConfig[] = [
+    { id: 'parent-home', labelKey: 'navigation.parent_home', href: '/portal/parent', icon: Home, group: 'overview', order: 1 },
+    { id: 'parent-children', labelKey: 'navigation.parent_children', href: '/portal/parent/children', icon: Users, group: 'overview', order: 2 },
+    { id: 'parent-attendance', labelKey: 'navigation.parent_attendance', href: '/portal/parent/attendance', icon: UserCheck, group: 'overview', order: 3 },
+    { id: 'parent-timetable', labelKey: 'navigation.parent_timetable', href: '/portal/parent/timetable', icon: CalendarClock, group: 'overview', order: 4 },
+    { id: 'parent-homework', labelKey: 'navigation.parent_homework', href: '/portal/parent/homework', icon: ClipboardList, group: 'overview', order: 5 },
+    { id: 'parent-online-exams', labelKey: 'navigation.parent_online_exams', href: '/portal/parent/online-exams', icon: ClipboardCheck, group: 'overview', order: 6 },
+    { id: 'parent-exam-schedule', labelKey: 'navigation.parent_exam_schedule', href: '/portal/parent/exam-schedule', icon: IdCard, group: 'overview', order: 7 },
+    { id: 'parent-results', labelKey: 'navigation.parent_results', href: '/portal/parent/results', icon: Award, group: 'overview', order: 8 },
+    { id: 'parent-fees', labelKey: 'navigation.parent_fees', href: '/portal/parent/fees', icon: Wallet, group: 'overview', order: 9, moduleKey: 'finance' },
+    { id: 'parent-payments', labelKey: 'navigation.parent_payments', href: '/portal/parent/payments', icon: Receipt, group: 'overview', order: 10, moduleKey: 'finance' },
+    { id: 'parent-requests', labelKey: 'navigation.parent_requests', href: '/portal/parent/requests', icon: Inbox, group: 'overview', order: 11 },
+    { id: 'parent-transfers', labelKey: 'navigation.parent_transfers', href: '/portal/parent/transfers', icon: ArrowLeftRight, group: 'overview', order: 12 },
+    { id: 'parent-summons', labelKey: 'navigation.parent_summons', href: '/portal/parent/summons', icon: Calendar, group: 'overview', order: 13 },
+    { id: 'parent-lost-and-found', labelKey: 'navigation.parent_lost_and_found', href: '/portal/parent/lost-and-found', icon: PackageSearch, group: 'overview', order: 14 },
+    { id: 'parent-notifications', labelKey: 'navigation.parent_notifications', href: '/portal/parent/notifications', icon: Bell, group: 'overview', order: 15 },
+    { id: 'parent-profile', labelKey: 'navigation.parent_profile', href: '/portal/parent/profile', icon: User, group: 'overview', order: 16 },
+];
+
+export type NavigationVisibilityOptions = {
+    isSchoolAdministrator?: boolean;
+    enabledModules?: string[] | null;
+};
+
+export function getVisibleNavigationGroups(
+    permissions: string[],
+    options: NavigationVisibilityOptions = {},
+): NavigationGroupConfig[] {
+    const isAdmin = Boolean(options.isSchoolAdministrator);
+    const isStudentOnly = !isAdmin && permissions.includes('portal.student.access') && !permissions.includes('portal.parent.access');
+    const isParentOnly = !isAdmin && permissions.includes('portal.parent.access') && !permissions.includes('portal.student.access');
+    const isTeacherOnly =
+        !isAdmin &&
+        permissions.includes('teacher_portal.access') &&
+        !permissions.includes('portal.student.access') &&
+        !permissions.includes('portal.parent.access');
+    const enabledModules = options.enabledModules;
+
+    const canSeeItem = (item: NavigationItemConfig): boolean => {
+        if (item.moduleKey && enabledModules && !enabledModules.includes(item.moduleKey)) {
+            return false;
+        }
+
         if (item.anyPermissions && item.anyPermissions.length > 0) {
             return item.anyPermissions.some((permission) => permissions.includes(permission));
         }
+
         return !item.permission || permissions.includes(item.permission);
     };
+
+    if (isStudentOnly) {
+        return [
+            {
+                id: 'overview',
+                labelKey: 'navigation.student_portal',
+                icon: GraduationCap,
+                order: 1,
+                collapsible: false,
+                items: STUDENT_PORTAL_NAV_ITEMS.filter(canSeeItem),
+            },
+        ];
+    }
+
+    if (isParentOnly) {
+        return [
+            {
+                id: 'overview',
+                labelKey: 'navigation.parent_portal',
+                icon: Users,
+                order: 1,
+                collapsible: false,
+                items: PARENT_PORTAL_NAV_ITEMS.filter(canSeeItem),
+            },
+        ];
+    }
+
+    if (isTeacherOnly) {
+        return [
+            {
+                id: 'overview',
+                labelKey: 'navigation.teacher_portal',
+                icon: GraduationCap,
+                order: 1,
+                collapsible: false,
+                items: TEACHER_PORTAL_NAV_ITEMS.filter(canSeeItem),
+            },
+        ];
+    }
 
     return GROUP_ORDER.map((group) => ({
         ...group,
         items: navigationItems
-            .filter((item) => item.group === group.id && canSee(item))
+            .filter((item) => item.group === group.id && canSeeItem(item))
             .map((item) => ({
                 ...item,
                 href: item.resolveHref ? item.resolveHref(permissions) : item.href,

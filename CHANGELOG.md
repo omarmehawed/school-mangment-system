@@ -4,6 +4,21 @@ All notable milestones, architectural decisions, and phase deliveries for the **
 
 ---
 
+## Batches 3, 4 & 5 — LMS Quizzes & Offline/Monitoring Engine, Teacher Portal Overhaul, and Parent Portal Overhaul (2026-12-26)
+
+- **Batch 3 — LMS Quizzes, Shared Excel Templates, Offline Exam Persistence & Configurable Anti-Cheating Monitoring:**
+  - Added `lms_quizzes`, `lms_quiz_class`, `lms_quiz_questions`, `lms_quiz_attempts`, `lms_quiz_answers`, and `lms_quiz_templates` plus monitoring/offline-sync columns on `exams` and `exam_attempts`.
+  - Implemented `LmsQuizController`, `StudentQuizController`, `QuizTemplateController`, `LmsQuizService`, and `QuizTemplateExcelService` (versioned v1.0 `.xlsx` export with zero student data, row-level validated preview rejecting invalid rows, and fail-closed import creating independent unpublished draft copies).
+  - Implemented IndexedDB offline answer persistence (`resources/js/lib/exam-indexeddb.ts`), offline submission lock + monotonic `sync-offline` endpoint with grace window, configurable anti-cheating monitoring (`fullscreen_exit`, `tab_switch`, `copy_attempt`, `max_warnings`, `flag_only` vs `auto_submit`, with `disconnected` never incrementing warnings), and Live Monitor timeline/filter enhancements.
+- **Batch 4 — Dedicated Teacher Portal Workspace (`/teacher/*`):**
+  - Added `teacher_tasks` table (`TeacherTask` model with CRUD + strict IDOR protection) and expanded `TeacherPortalController`, `TeacherWorkspaceService`, and `TeacherAcademicWorkspaceService` across all 18 Teacher Portal routes.
+  - Wired `TeacherLayout` (`resources/js/layouts/teacher/layout.tsx`) in `resources/js/app.tsx`, replaced the Teacher sidebar in `resources/js/config/navigation.ts` with the complete 18-item Teacher workspace navigation, and delivered 18 Light-Mode bilingual EN/AR pages under `resources/js/pages/teacher/` (including `can_publish_final_results === false` on Teacher Gradebook).
+- **Batch 5 — Dedicated Parent Portal Workspace (`/portal/parent/*`):**
+  - Added `ParentFinanceDataService` and expanded `ParentPortalController` & `ParentPortalDataService` across all 16 Parent Portal routes with persistent child switcher, Exam Card seat allocations/issuance state, `can_view_financial` + `finance` module-gated My Fees & Payments, non-mutating `pending` Class Transfer Requests, Summons acknowledge/reschedule, and branch-scoped published Lost & Found.
+  - Updated `resources/js/config/navigation.ts` with the 16-item Parent sidebar (`moduleKey: 'finance'` on Fees & Payments) and delivered 16 Light-Mode bilingual EN/AR pages under `resources/js/pages/portals/parent/`.
+
+---
+
 ## Phase 17 — Finance Core & Billing (Optional Module) & Phase 23 — Teacher Portal (2026-12-25)
 
 - **Shared Registry & Permissions:** Registered `FinanceServiceProvider` and `TeacherPortalServiceProvider` in `bootstrap/providers.php`, registered `teacher_portal` (core) in `ModuleRegistry` alongside optional `finance` & `installments`, and bumped `PermissionCatalog::CURRENT_VERSION` to `17` with 15 new `finance.*` keys and 5 `teacher_portal.*` keys mapped in `RoleCatalog` with Segregation of Duties (SoD).

@@ -10,7 +10,10 @@ use App\Modules\Finance\Models\Charge;
 use App\Modules\Finance\Models\ChargeDiscount;
 use App\Modules\Finance\Models\Discount;
 use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\StudentFinancialAccount;
 use App\Modules\Finance\Services\FinanceBillingService;
+use App\Modules\Finance\Support\FinanceBranchScope;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +41,12 @@ final class FinanceBillingController extends Controller
             'source_id' => ['sometimes', 'string', 'max:100'],
         ]);
 
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
+
         $this->billingService->createCharge(
             sourceType: $validated['source_type'] ?? 'manual_charge',
             sourceId: $validated['source_id'] ?? ('manual_'.Str::uuid()->toString()),
@@ -49,10 +58,10 @@ final class FinanceBillingController extends Controller
                 'branch_id' => (int) $validated['branch_id'],
                 'quantity' => (int) ($validated['quantity'] ?? 1),
                 'unit_amount' => $validated['unit_amount'] ?? null,
-                'currency_code' => $validated['currency_code'] ?? 'USD',
+                'currency_code' => $validated['currency_code'] ?? FinanceCurrency::defaultCode(),
                 'due_date' => $validated['due_date'] ?? null,
-                'created_by' => $request->user()?->id,
-                'bypass_module_check' => true,
+                'created_by' => $user->id,
+                'bypass_module_check' => false,
             ],
         );
 
@@ -61,6 +70,12 @@ final class FinanceBillingController extends Controller
 
     public function cancelCharge(Request $request, Charge $charge): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $charge->branch_id);
+
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
@@ -83,6 +98,12 @@ final class FinanceBillingController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
+
         /** @var list<int> $chargeIds */
         $chargeIds = array_map(static fn (mixed $id): int => (int) $id, $validated['charge_ids']);
 
@@ -99,8 +120,14 @@ final class FinanceBillingController extends Controller
         return back()->with('success', 'Invoice created.');
     }
 
-    public function voidInvoice(Invoice $invoice): RedirectResponse
+    public function voidInvoice(Request $request, Invoice $invoice): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $invoice->branch_id);
+
         $this->billingService->voidInvoice($invoice);
 
         return back()->with('success', 'Invoice voided.');
@@ -120,6 +147,13 @@ final class FinanceBillingController extends Controller
             'interval_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'grace_period_days' => ['sometimes', 'integer', 'min:0', 'max:60'],
         ]);
+
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        $account = StudentFinancialAccount::query()->findOrFail((int) $validated['student_financial_account_id']);
+        FinanceBranchScope::assertBranchAccess($user, $account->branch_id);
 
         $this->billingService->createInstallmentPlan([
             'student_financial_account_id' => (int) $validated['student_financial_account_id'],
@@ -172,8 +206,9 @@ final class FinanceBillingController extends Controller
         $discount = Discount::query()->findOrFail((int) $validated['discount_id']);
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $charge->branch_id);
 
         $this->billingService->applyDiscount($charge, $discount, $user->id, $validated['reason'] ?? null);
 
@@ -184,8 +219,9 @@ final class FinanceBillingController extends Controller
     {
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $chargeDiscount->charge?->branch_id);
         $this->billingService->approveDiscount($chargeDiscount, $user->id);
 
         return back()->with('success', 'Discount approved.');
@@ -198,8 +234,9 @@ final class FinanceBillingController extends Controller
         ]);
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $chargeDiscount->charge?->branch_id);
 
         $this->billingService->rejectDiscount($chargeDiscount, $user->id, $validated['reason'] ?? null);
 

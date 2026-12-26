@@ -159,6 +159,7 @@ final class ResultsHubController extends Controller
 
         return Inertia::render('results/index', [
             'activeTab' => $tab,
+            'can_manage_promotion' => $request->user()?->can('promotion.manage') ?? false,
             'filters' => [
                 'search' => $search,
                 'academic_year_id' => $academicYearId,

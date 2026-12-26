@@ -313,7 +313,7 @@ test('admin guardian block sets audit fields, hides blocked child, and blocks di
         ->get('/portal/parent')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('portals/parent/index')
+            ->component('portals/parent/home')
             ->has('children', 0)
             ->where('selected_child_id', null)
         );

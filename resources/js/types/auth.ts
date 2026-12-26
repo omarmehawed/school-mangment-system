@@ -16,8 +16,42 @@ export type User = {
     [key: string]: unknown;
 };
 
+export type AccountSummary = {
+    full_name: string;
+    email: string | null;
+    username: string;
+    phone: string | null;
+    status: string;
+    avatar_url: string | null;
+    account_number: string | null;
+    role_type: 'student' | 'parent' | 'teacher' | 'administrator' | 'staff';
+    role_label: string;
+    role_names: string[];
+    grade_name: string | null;
+    class_name: string | null;
+    student_class_label: string | null;
+    job_title: string | null;
+    department_name: string | null;
+    linked_children_count: number | null;
+    last_login_at: string | null;
+    created_at: string | null;
+    profile_url: string;
+};
+
+export type ActiveSession = {
+    id: string;
+    device: string;
+    browser: string;
+    platform: string;
+    ip_address: string | null;
+    last_activity_at: string | null;
+    login_at: string | null;
+    is_current: boolean;
+};
+
 export type Auth = {
     user: User;
+    account?: AccountSummary | null;
     roles?: string[];
     permissions?: string[];
     is_school_administrator?: boolean;

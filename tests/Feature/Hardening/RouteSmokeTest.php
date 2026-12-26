@@ -24,11 +24,15 @@ use App\Modules\Learning\Enums\HomeworkStatus;
 use App\Modules\Learning\Enums\HomeworkSubmissionType;
 use App\Modules\Learning\Enums\PublicationStatus;
 use App\Modules\Learning\Enums\QuestionType;
+use App\Modules\Learning\Enums\QuizAttemptStatus;
+use App\Modules\Learning\Enums\QuizStatus;
 use App\Modules\Learning\Models\Homework;
 use App\Modules\Learning\Models\LearningContentSet;
 use App\Modules\Learning\Models\LearningSpace;
 use App\Modules\Learning\Models\Lesson;
 use App\Modules\Learning\Models\LessonPublication;
+use App\Modules\Learning\Models\LmsQuiz;
+use App\Modules\Learning\Models\LmsQuizAttempt;
 use App\Modules\Learning\Models\Question;
 use App\Modules\Learning\Services\LearningSpaceSyncService;
 use App\Modules\Results\Enums\AcademicDocumentType;
@@ -316,6 +320,27 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
         'status' => HomeworkStatus::Published,
         'created_by' => $teacherUser->id,
     ]);
+    $lmsQuiz = LmsQuiz::query()->create([
+        'title' => 'Smoke LMS Quiz 1',
+        'subject_id' => $subject->id,
+        'academic_year_id' => $year->id,
+        'branch_id' => $branch->id,
+        'max_score' => 10,
+        'pass_mark' => 5,
+        'duration_minutes' => 15,
+        'status' => QuizStatus::Published,
+        'created_by' => $teacherUser->id,
+    ]);
+    $lmsQuiz->targetClasses()->sync([$schoolClass->id]);
+    LmsQuizAttempt::query()->create([
+        'lms_quiz_id' => $lmsQuiz->id,
+        'student_id' => $student->id,
+        'attempt_number' => 1,
+        'status' => QuizAttemptStatus::InProgress,
+        'started_at' => now(),
+        'deadline_at' => now()->addMinutes(15),
+        'random_seed' => 54321,
+    ]);
 
     // Examinations fixtures
     $examType = ExamType::query()->create([
@@ -449,6 +474,7 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
         'space' => $space->id,
         'lesson' => $lesson->id,
         'homework' => $homework->id,
+        'quiz' => $lmsQuiz->id,
         'exam' => $exam->id,
         'attempt' => $attempt->id,
         'question' => $question->id,
@@ -595,40 +621,100 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
         }
     }
 
+    $teacherPortalRoutes = [
+        '/teacher',
+        '/teacher/calendar',
+        '/teacher/schedule',
+        '/teacher/classes',
+        '/teacher/students',
+        '/teacher/subjects',
+        '/teacher/attendance',
+        '/teacher/lessons',
+        '/teacher/resources',
+        '/teacher/homework',
+        '/teacher/question-bank',
+        '/teacher/quizzes',
+        '/teacher/examinations',
+        '/teacher/gradebook',
+        '/teacher/progress',
+        '/teacher/notes',
+        '/teacher/requests',
+        '/teacher/profile',
+    ];
+
+    $parentPortalRoutes = [
+        '/portal/parent',
+        '/portal/parent/children',
+        '/portal/parent/attendance',
+        '/portal/parent/timetable',
+        '/portal/parent/homework',
+        '/portal/parent/online-exams',
+        '/portal/parent/exam-schedule',
+        '/portal/parent/results',
+        '/portal/parent/fees',
+        '/portal/parent/payments',
+        '/portal/parent/requests',
+        '/portal/parent/transfers',
+        '/portal/parent/summons',
+        '/portal/parent/lost-and-found',
+        '/portal/parent/notifications',
+        '/portal/parent/profile',
+    ];
+
     // Explicit allow/deny matrix per role (assert exact 200 for allowed and 403 for forbidden)
     $explicitMatrix = [
         'School Administrator' => [
             'allow' => [
                 '/dashboard', '/admin/users', '/admin/roles', '/academic', '/staff', '/students',
                 '/student-affairs/dashboard', '/timetable', '/attendance', '/learning',
+                '/learning/quizzes', '/learning/quizzes/templates',
                 '/examinations', '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day', '/examinations/reports',
                 '/examinations/online', "/examinations/exams/{$onlineExam->id}/live-monitor", '/examinations/accommodations',
                 '/results', '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
                 "/results/students/{$student->id}/academic-history", "/verify/document/{$issuedDocument->verification_token}",
-                '/teacher', '/finance',
+                ...$teacherPortalRoutes,
+                '/finance',
             ],
             'deny' => [
                 "/examinations/online/{$onlineExam->id}/readiness",
                 "/examinations/online/attempts/{$attempt->id}",
                 '/portal/student',
-                '/portal/parent',
+                '/portal/student/subjects',
+                "/portal/student/subjects/{$subject->id}",
+                '/portal/student/homework',
+                '/portal/student/timetable',
+                '/portal/student/attendance',
+                '/portal/student/exam-card',
+                '/portal/student/results',
+                '/portal/student/teachers',
+                '/portal/student/transfers',
+                '/portal/student/lost-and-found',
+                '/portal/student/notifications',
+                '/portal/student/profile',
+                ...$parentPortalRoutes,
             ],
         ],
         'Principal' => [
             'allow' => [
-                '/dashboard', '/students', '/timetable', '/attendance', '/learning', '/examinations', '/examinations/reports',
+                '/dashboard', '/students', '/timetable', '/attendance', '/learning',
+                '/learning/quizzes', '/learning/quizzes/templates',
+                '/examinations', '/examinations/reports',
                 "/examinations/exams/{$onlineExam->id}/live-monitor", '/examinations/accommodations',
                 '/results', '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
                 "/results/students/{$student->id}/academic-history", "/verify/document/{$issuedDocument->verification_token}",
                 '/finance',
             ],
             'deny' => [
-                '/student/learning', '/guardian/learning', '/guardian/attendance',
+                '/student/learning', '/student/learning/quizzes', '/guardian/learning', '/guardian/attendance',
                 '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
-                '/portal/student', '/portal/parent', '/teacher',
+                '/portal/student', '/portal/student/subjects', '/portal/student/homework', '/portal/student/timetable',
+                '/portal/student/attendance', '/portal/student/exam-card', '/portal/student/results', '/portal/student/teachers',
+                '/portal/student/transfers', '/portal/student/lost-and-found', '/portal/student/notifications', '/portal/student/profile',
+                ...$parentPortalRoutes,
+                ...$teacherPortalRoutes,
             ],
         ],
         'Branch Manager' => [
@@ -640,30 +726,39 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
                 '/finance',
             ],
             'deny' => [
-                '/student/learning', '/guardian/learning', '/guardian/attendance', '/admin/roles',
+                '/student/learning', '/student/learning/quizzes', '/guardian/learning', '/guardian/attendance', '/admin/roles',
                 '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 "/results/templates/{$reportCardTemplate->id}/designer",
-                '/portal/student', '/portal/parent', '/teacher',
+                '/portal/student', '/portal/student/subjects', '/portal/student/homework', '/portal/student/timetable',
+                '/portal/student/attendance', '/portal/student/exam-card', '/portal/student/results', '/portal/student/teachers',
+                '/portal/student/transfers', '/portal/student/lost-and-found', '/portal/student/notifications', '/portal/student/profile',
+                ...$parentPortalRoutes,
+                ...$teacherPortalRoutes,
             ],
         ],
         'Teacher' => [
             'allow' => [
                 '/dashboard', '/attendance', '/learning', "/learning/spaces/{$space->id}",
+                '/learning/quizzes', '/learning/quizzes/templates',
                 '/examinations', '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day',
                 "/examinations/exams/{$onlineExam->id}/live-monitor",
                 '/results', "/results/students/{$student->id}/academic-history",
                 "/verify/document/{$issuedDocument->verification_token}",
-                '/teacher',
+                ...$teacherPortalRoutes,
             ],
             'deny' => [
-                '/admin/users', '/admin/roles', '/student/learning', '/guardian/learning', '/guardian/attendance', '/examinations/reports',
+                '/admin/users', '/admin/roles', '/student/learning', '/student/learning/quizzes', '/guardian/learning', '/guardian/attendance', '/examinations/reports',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 '/examinations/accommodations',
                 '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
-                '/portal/student', '/portal/parent', '/finance',
+                '/portal/student', '/portal/student/subjects', '/portal/student/homework', '/portal/student/timetable',
+                '/portal/student/attendance', '/portal/student/exam-card', '/portal/student/results', '/portal/student/teachers',
+                '/portal/student/transfers', '/portal/student/lost-and-found', '/portal/student/notifications', '/portal/student/profile',
+                ...$parentPortalRoutes,
+                '/finance',
             ],
         ],
         'Floor Supervisor' => [
@@ -673,14 +768,19 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
                 "/verify/document/{$issuedDocument->verification_token}",
             ],
             'deny' => [
-                '/admin/users', '/admin/roles', '/learning', '/student/learning', '/guardian/learning',
+                '/admin/users', '/admin/roles', '/learning', '/learning/quizzes', '/learning/quizzes/templates', '/student/learning', '/student/learning/quizzes', '/guardian/learning',
                 '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/reports',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 '/examinations/accommodations',
                 '/results', '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
                 "/results/students/{$student->id}/academic-history",
-                '/portal/student', '/portal/parent', '/teacher', '/finance',
+                '/portal/student', '/portal/student/subjects', '/portal/student/homework', '/portal/student/timetable',
+                '/portal/student/attendance', '/portal/student/exam-card', '/portal/student/results', '/portal/student/teachers',
+                '/portal/student/transfers', '/portal/student/lost-and-found', '/portal/student/notifications', '/portal/student/profile',
+                ...$parentPortalRoutes,
+                ...$teacherPortalRoutes,
+                '/finance',
             ],
         ],
         'Student Affairs Officer' => [
@@ -690,30 +790,49 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
                 "/verify/document/{$issuedDocument->verification_token}",
             ],
             'deny' => [
-                '/admin/users', '/admin/roles', '/learning', '/student/learning', '/guardian/learning',
+                '/admin/users', '/admin/roles', '/learning', '/learning/quizzes', '/learning/quizzes/templates', '/student/learning', '/student/learning/quizzes', '/guardian/learning',
                 '/examinations', '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day', '/examinations/reports',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 "/examinations/exams/{$onlineExam->id}/live-monitor",
                 "/results/templates/{$reportCardTemplate->id}/designer",
-                '/portal/student', '/portal/parent', '/teacher', '/finance',
+                '/portal/student', '/portal/student/subjects', '/portal/student/homework', '/portal/student/timetable',
+                '/portal/student/attendance', '/portal/student/exam-card', '/portal/student/results', '/portal/student/teachers',
+                '/portal/student/transfers', '/portal/student/lost-and-found', '/portal/student/notifications', '/portal/student/profile',
+                ...$parentPortalRoutes,
+                ...$teacherPortalRoutes,
+                '/finance',
             ],
         ],
         'Student' => [
             'allow' => [
-                '/dashboard', '/student/learning', "/student/learning/spaces/{$space->id}", "/student/learning/lessons/{$lesson->id}",
+                '/dashboard', '/student/learning', '/student/learning/quizzes', "/student/learning/spaces/{$space->id}", "/student/learning/lessons/{$lesson->id}",
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 '/results', "/results/students/{$student->id}/academic-history",
                 "/verify/document/{$issuedDocument->verification_token}",
                 '/portal/student',
+                '/portal/student/subjects',
+                "/portal/student/subjects/{$subject->id}",
+                '/portal/student/homework',
+                '/portal/student/timetable',
+                '/portal/student/attendance',
+                '/portal/student/exam-card',
+                '/portal/student/results',
+                '/portal/student/teachers',
+                '/portal/student/transfers',
+                '/portal/student/lost-and-found',
+                '/portal/student/notifications',
+                '/portal/student/profile',
             ],
             'deny' => [
-                '/admin/users', '/admin/roles', '/staff', '/attendance', '/learning', '/guardian/learning', '/guardian/attendance',
+                '/admin/users', '/admin/roles', '/staff', '/attendance', '/learning', '/learning/quizzes', '/learning/quizzes/templates', '/guardian/learning', '/guardian/attendance',
                 '/examinations', '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day', '/examinations/reports',
                 "/examinations/exams/{$onlineExam->id}/live-monitor", '/examinations/accommodations',
                 '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
-                '/portal/parent', '/teacher', '/finance',
+                ...$parentPortalRoutes,
+                ...$teacherPortalRoutes,
+                '/finance',
             ],
         ],
         'Parent' => [
@@ -721,16 +840,18 @@ test('every GET page route across all 8 roles returns no 500 and enforces 403 on
                 '/dashboard', '/guardian/attendance', '/guardian/learning', '/guardian/summons',
                 '/results', "/results/students/{$student->id}/academic-history",
                 "/verify/document/{$issuedDocument->verification_token}",
-                '/portal/parent',
+                ...$parentPortalRoutes,
             ],
             'deny' => [
-                '/admin/users', '/admin/roles', '/staff', '/learning', '/student/learning',
+                '/admin/users', '/admin/roles', '/staff', '/learning', '/learning/quizzes', '/learning/quizzes/templates', '/student/learning', '/student/learning/quizzes',
                 '/examinations', '/examinations/question-bank', "/examinations/exams/{$exam->id}/paper-builder",
                 "/examinations/exams/{$exam->id}/grading", '/examinations/invigilator/exam-day', '/examinations/reports',
                 '/examinations/online', "/examinations/online/{$onlineExam->id}/readiness", "/examinations/online/attempts/{$attempt->id}",
                 "/examinations/exams/{$onlineExam->id}/live-monitor", '/examinations/accommodations',
                 '/results/promotion-wizard', "/results/templates/{$reportCardTemplate->id}/designer",
-                '/portal/student', '/teacher', '/finance',
+                '/portal/student',
+                ...$teacherPortalRoutes,
+                '/finance',
             ],
         ],
     ];

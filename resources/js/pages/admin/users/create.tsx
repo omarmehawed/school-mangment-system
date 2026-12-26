@@ -79,18 +79,6 @@ export default function UsersCreate({ roles, statuses }: Props) {
                         <InputError message={errors.phone} />
                     </div>
                     <div className="grid gap-2">
-                        <Label htmlFor="preferred_locale">{t('users.preferred_locale')}</Label>
-                        <select
-                            id="preferred_locale"
-                            value={data.preferred_locale}
-                            onChange={(e) => setData('preferred_locale', e.target.value)}
-                            className="h-9 rounded-md border bg-background px-3 text-sm"
-                        >
-                            <option value="en">{t('dashboard.lang_en')}</option>
-                            <option value="ar">{t('dashboard.lang_ar')}</option>
-                        </select>
-                    </div>
-                    <div className="grid gap-2">
                         <Label htmlFor="status">{t('common.status')}</Label>
                         <select
                             id="status"

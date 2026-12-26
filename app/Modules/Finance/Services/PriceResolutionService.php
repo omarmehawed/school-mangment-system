@@ -7,6 +7,7 @@ namespace App\Modules\Finance\Services;
 use App\Modules\Finance\Enums\PriceListStatus;
 use App\Modules\Finance\Models\BillableItem;
 use App\Modules\Finance\Models\PriceListItem;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Support\Carbon;
 
@@ -140,7 +141,7 @@ final class PriceResolutionService
                 'resolved' => false,
                 'conflict' => false,
                 'price' => null,
-                'currency_code' => 'USD',
+                'currency_code' => FinanceCurrency::defaultCode(),
                 'price_list_item' => null,
                 'explanation' => 'No active published price list rule matched the provided context.',
                 'conflicts' => [],
@@ -175,7 +176,7 @@ final class PriceResolutionService
                 'resolved' => false,
                 'conflict' => true,
                 'price' => null,
-                'currency_code' => $firstList !== null ? $firstList->currency_code : 'USD',
+                'currency_code' => $firstList !== null ? $firstList->currency_code : FinanceCurrency::defaultCode(),
                 'price_list_item' => null,
                 'explanation' => sprintf(
                     'Conflicting active price rules detected (%d rules at specificity %d).',
@@ -195,7 +196,7 @@ final class PriceResolutionService
         $winner = $topMatches[0]['item'];
         $winnerList = $winner->priceList;
         $price = MoneyMath::normalize((string) $winner->price);
-        $currency = $winnerList !== null ? $winnerList->currency_code : 'USD';
+        $currency = $winnerList !== null ? $winnerList->currency_code : FinanceCurrency::defaultCode();
         $explanation = sprintf(
             'Matched %s (v%d) with specificity %d via [%s].',
             $winnerList !== null ? $winnerList->code : 'unknown',

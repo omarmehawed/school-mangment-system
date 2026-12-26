@@ -41,6 +41,13 @@ use Illuminate\Support\Carbon;
  * @property int $attempts_allowed
  * @property ExamScoringRule $scoring_rule
  * @property string|null $instructions
+ * @property bool $shuffle_questions
+ * @property bool $shuffle_options
+ * @property bool $fullscreen_required
+ * @property bool $copy_paste_restricted
+ * @property bool $warnings_enabled
+ * @property int $max_warnings
+ * @property string $warning_action
  * @property ExamLifecycleStatus $status
  * @property GradingLifecycleStatus $grading_status
  * @property Carbon|null $published_at
@@ -71,6 +78,13 @@ class Exam extends Model
         'attempts_allowed',
         'scoring_rule',
         'instructions',
+        'shuffle_questions',
+        'shuffle_options',
+        'fullscreen_required',
+        'copy_paste_restricted',
+        'warnings_enabled',
+        'max_warnings',
+        'warning_action',
         'status',
         'grading_status',
         'published_at',
@@ -90,6 +104,12 @@ class Exam extends Model
             'delivery_mode' => ExamDeliveryMode::class,
             'attempts_allowed' => 'integer',
             'scoring_rule' => ExamScoringRule::class,
+            'shuffle_questions' => 'boolean',
+            'shuffle_options' => 'boolean',
+            'fullscreen_required' => 'boolean',
+            'copy_paste_restricted' => 'boolean',
+            'warnings_enabled' => 'boolean',
+            'max_warnings' => 'integer',
             'status' => ExamLifecycleStatus::class,
             'grading_status' => GradingLifecycleStatus::class,
             'published_at' => 'datetime',

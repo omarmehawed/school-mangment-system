@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Modules\Attendance\Services\SidebarBadgeService;
+use App\Modules\Auth\Services\UserAccountSummaryService;
+use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use App\Modules\SchoolSetup\Models\SchoolProfile;
 use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Shared\Enums\Locale;
@@ -71,15 +73,26 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        $enabledModules = null;
+        if (Schema::hasTable('school_module_settings') && SchoolModuleSetting::query()->exists()) {
+            $enabledModules = SchoolModuleSetting::query()
+                ->where('is_enabled', true)
+                ->pluck('module_key')
+                ->values()
+                ->all();
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'locale' => $locale->value,
             'direction' => $locale->direction(),
             'school' => $schoolContext,
+            'enabledModules' => $enabledModules,
             'academicYearContext' => app(AcademicYearContext::class)->toInertiaProp(),
             'auth' => [
                 'user' => $user,
+                'account' => $user !== null ? app(UserAccountSummaryService::class)->forUser($user) : null,
                 'roles' => $user !== null ? $user->getRoleNames()->values()->all() : [],
                 'permissions' => $user !== null ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
                 'is_school_administrator' => $user?->isSchoolAdministrator() ?? false,

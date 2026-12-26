@@ -384,15 +384,19 @@ it('isolates multi-branch multi-subject multi-class teacher dashboard to assigne
     $response = $this->actingAs($fx['teacherUser'])->get(route('teacher.dashboard'));
 
     $response->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('teacher/index')
+        ->component('teacher/dashboard')
         ->where('summary.assigned_subjects_count', 2)
         ->where('summary.assigned_classes_count', 2)
         ->where('summary.assigned_students_count', 2)
-        ->has('classes', 2)
+    );
+
+    $studentsResponse = $this->actingAs($fx['teacherUser'])->get(route('teacher.students'));
+    $studentsResponse->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('teacher/students')
         ->has('students.data', 2)
     );
 
-    $studentNumbers = collect($response->viewData('page')['props']['students']['data'])
+    $studentNumbers = collect($studentsResponse->viewData('page')['props']['students']['data'])
         ->pluck('student_number')
         ->all();
 

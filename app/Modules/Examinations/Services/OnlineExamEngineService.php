@@ -41,6 +41,12 @@ use Random\Randomizer;
  */
 final class OnlineExamEngineService
 {
+    /**
+     * Documented offline-reconnection sync grace window (seconds) after server deadline_at
+     * when the student finalized locally before the deadline while offline.
+     */
+    public const int OFFLINE_SYNC_GRACE_SECONDS = 300;
+
     public function __construct(
         private readonly AttemptLifecycleMachine $attemptMachine,
     ) {}
@@ -400,7 +406,9 @@ final class OnlineExamEngineService
             }
 
             $rawItems = is_array($section['items'] ?? null) ? array_values($section['items']) : [];
-            $shuffledItems = $rawItems !== [] ? $randomizer->shuffleArray($rawItems) : [];
+            $shouldShuffleQuestions = (bool) $exam->shuffle_questions;
+            $shouldShuffleOptions = (bool) $exam->shuffle_options;
+            $shuffledItems = ($shouldShuffleQuestions && $rawItems !== []) ? $randomizer->shuffleArray($rawItems) : $rawItems;
 
             $sanitizedItems = [];
             foreach ($shuffledItems as $iIdx => $item) {
@@ -409,7 +417,7 @@ final class OnlineExamEngineService
                 }
 
                 $rawOptions = is_array($item['options'] ?? null) ? array_values($item['options']) : [];
-                $shuffledOptions = $rawOptions !== [] ? $randomizer->shuffleArray($rawOptions) : [];
+                $shuffledOptions = ($shouldShuffleOptions && $rawOptions !== []) ? $randomizer->shuffleArray($rawOptions) : $rawOptions;
 
                 $sanitizedOptions = [];
                 foreach ($shuffledOptions as $oIdx => $opt) {
@@ -678,7 +686,459 @@ final class OnlineExamEngineService
     }
 
     /**
-     * Light activity logging for client events: disconnected, reconnected, and (when enabled) focus_lost.
+     * Offline-submission sync endpoint backing logic:
+     * - Validates attempt state (idempotent if already submitted/auto_submitted/graded)
+     * - Validates deadline + documented grace window (OFFLINE_SYNC_GRACE_SECONDS)
+     * - Applies only strictly newer monotonic sequence_number answers idempotently
+     * - Marks attempt submitted cleanly and dispatches AutoGradeExamAttemptJob when $finalize is true
+     *
+     * @param  list<array{question_id: int, answer_payload?: mixed, sequence_number: int, flagged_for_review?: bool}>  $queuedAnswers
+     * @return array{
+     *     attempt_id: int,
+     *     status: string,
+     *     synced_count: int,
+     *     skipped_stale_count: int,
+     *     last_sequence_number: int,
+     *     submitted_at: string|null,
+     *     local_finalized_at: string|null,
+     *     server_time: string
+     * }
+     */
+    public function syncOfflineSubmission(
+        ExamAttempt $attempt,
+        array $queuedAnswers,
+        ?string $localFinalizedAt = null,
+        bool $finalize = true,
+        ?User $actor = null,
+    ): array {
+        $now = Carbon::now();
+
+        if (in_array($attempt->status, [
+            AttemptLifecycleStatus::Submitted,
+            AttemptLifecycleStatus::AutoSubmitted,
+            AttemptLifecycleStatus::Graded,
+        ], true)) {
+            return [
+                'attempt_id' => $attempt->id,
+                'status' => $attempt->status->value,
+                'synced_count' => 0,
+                'skipped_stale_count' => count($queuedAnswers),
+                'last_sequence_number' => $attempt->last_sequence_number,
+                'submitted_at' => $attempt->submitted_at?->toIso8601String(),
+                'local_finalized_at' => $attempt->local_finalized_at?->toIso8601String(),
+                'server_time' => $now->toIso8601String(),
+            ];
+        }
+
+        if ($attempt->status !== AttemptLifecycleStatus::InProgress) {
+            throw ValidationException::withMessages([
+                'attempt' => sprintf('Cannot sync offline answers for an attempt in "%s" status.', $attempt->status->value),
+            ]);
+        }
+
+        $exam = $attempt->exam()->firstOrFail();
+        $settings = $this->resolveSettings($exam);
+        $autosaveGrace = max(0, $settings->autosave_grace_seconds);
+        $offlineSyncGrace = max(self::OFFLINE_SYNC_GRACE_SECONDS, $autosaveGrace);
+
+        $parsedLocalFinalized = $localFinalizedAt !== null && trim($localFinalizedAt) !== ''
+            ? Carbon::parse($localFinalizedAt)
+            : null;
+
+        if ($attempt->deadline_at !== null) {
+            $maxSyncDeadline = $attempt->deadline_at->copy()->addSeconds($offlineSyncGrace);
+            if ($now->gt($maxSyncDeadline)) {
+                throw ValidationException::withMessages([
+                    'deadline_exceeded' => 'The offline sync grace window has expired for this attempt.',
+                ]);
+            }
+
+            if ($parsedLocalFinalized !== null && $parsedLocalFinalized->gt($attempt->deadline_at->copy()->addSeconds($autosaveGrace))) {
+                throw ValidationException::withMessages([
+                    'local_finalized_at' => 'The local finalization timestamp exceeds the allowed exam deadline grace window.',
+                ]);
+            }
+        }
+
+        $paperQuestionIds = $this->approvedPaperQuestionIds($exam);
+
+        // Sort by sequence_number ascending so queued edits apply deterministically
+        usort($queuedAnswers, static fn (array $a, array $b): int => ((int) $a['sequence_number']) <=> ((int) $b['sequence_number']));
+
+        $result = DB::transaction(function () use (
+            $attempt,
+            $queuedAnswers,
+            $paperQuestionIds,
+            $parsedLocalFinalized,
+            $finalize,
+            $actor,
+            $now,
+        ): array {
+            /** @var ExamAttempt $locked */
+            $locked = ExamAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            if (in_array($locked->status, [
+                AttemptLifecycleStatus::Submitted,
+                AttemptLifecycleStatus::AutoSubmitted,
+                AttemptLifecycleStatus::Graded,
+            ], true)) {
+                return [
+                    'synced_count' => 0,
+                    'skipped_stale_count' => count($queuedAnswers),
+                    'should_dispatch' => false,
+                ];
+            }
+
+            $syncedCount = 0;
+            $skippedStaleCount = 0;
+            $highestSeq = $locked->last_sequence_number;
+
+            foreach ($queuedAnswers as $item) {
+                $questionId = (int) $item['question_id'];
+                $seq = (int) $item['sequence_number'];
+                $flagged = (bool) ($item['flagged_for_review'] ?? false);
+
+                if ($paperQuestionIds !== [] && ! in_array($questionId, $paperQuestionIds, true)) {
+                    $skippedStaleCount++;
+
+                    continue;
+                }
+
+                $rawPayload = $item['answer_payload'] ?? null;
+                $normalizedPayload = match (true) {
+                    is_array($rawPayload) => $rawPayload,
+                    $rawPayload === null => null,
+                    default => ['value' => $rawPayload],
+                };
+                $encodedPayload = $normalizedPayload !== null
+                    ? json_encode($normalizedPayload, JSON_THROW_ON_ERROR)
+                    : null;
+
+                $updated = DB::table('exam_attempt_answers')
+                    ->where('exam_attempt_id', $locked->id)
+                    ->where('question_id', $questionId)
+                    ->where('sequence_number', '<', $seq)
+                    ->update([
+                        'answer_payload' => $encodedPayload,
+                        'sequence_number' => $seq,
+                        'flagged_for_review' => $flagged,
+                        'saved_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+
+                $accepted = $updated > 0;
+                if (! $accepted) {
+                    $inserted = DB::table('exam_attempt_answers')->insertOrIgnore([
+                        'exam_attempt_id' => $locked->id,
+                        'question_id' => $questionId,
+                        'answer_payload' => $encodedPayload,
+                        'sequence_number' => $seq,
+                        'flagged_for_review' => $flagged,
+                        'saved_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $accepted = $inserted > 0;
+                }
+
+                if ($accepted) {
+                    $syncedCount++;
+                    if ($seq > $highestSeq) {
+                        $highestSeq = $seq;
+                    }
+                } else {
+                    $skippedStaleCount++;
+                }
+            }
+
+            if ($highestSeq > $locked->last_sequence_number) {
+                $locked->last_sequence_number = $highestSeq;
+            }
+            if ($parsedLocalFinalized !== null) {
+                $locked->local_finalized_at = $parsedLocalFinalized;
+            }
+            $locked->pending_sync_at = null;
+            $locked->save();
+
+            $this->attemptMachine->recordEvent(
+                attempt: $locked,
+                eventType: ExamAttemptEvent::EVENT_OFFLINE_SYNCED,
+                actor: $actor,
+                payload: [
+                    'synced_count' => $syncedCount,
+                    'skipped_stale_count' => $skippedStaleCount,
+                    'local_finalized_at' => $parsedLocalFinalized?->toIso8601String(),
+                    'finalized' => $finalize,
+                ],
+            );
+
+            $shouldDispatch = false;
+            if ($finalize && $locked->status === AttemptLifecycleStatus::InProgress) {
+                $this->attemptMachine->transition(
+                    attempt: $locked,
+                    to: AttemptLifecycleStatus::Submitted,
+                    actor: $actor,
+                    payload: [
+                        'synced_offline' => true,
+                        'local_finalized_at' => $parsedLocalFinalized?->toIso8601String(),
+                    ],
+                );
+                $shouldDispatch = true;
+            }
+
+            return [
+                'synced_count' => $syncedCount,
+                'skipped_stale_count' => $skippedStaleCount,
+                'should_dispatch' => $shouldDispatch,
+            ];
+        }, 5);
+
+        if ($result['should_dispatch']) {
+            AutoGradeExamAttemptJob::dispatch($attempt->id);
+        }
+
+        $refreshed = $attempt->refresh();
+
+        return [
+            'attempt_id' => $refreshed->id,
+            'status' => $refreshed->status->value,
+            'synced_count' => $result['synced_count'],
+            'skipped_stale_count' => $result['skipped_stale_count'],
+            'last_sequence_number' => $refreshed->last_sequence_number,
+            'submitted_at' => $refreshed->submitted_at?->toIso8601String(),
+            'local_finalized_at' => $refreshed->local_finalized_at?->toIso8601String(),
+            'server_time' => $now->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Records technically observable browser events & connectivity telemetry.
+     * - Applies configurable warning policy (`warnings_enabled`, `max_warnings`, `warning_action`)
+     *   ONLY for monitoring violation events (`fullscreen_exit`, `visibility_change`, `tab_switch`,
+     *   `page_blur`, `copy_attempt`, `paste_attempt`, `external_link_attempt`).
+     * - NEVER treats `disconnected`, `reconnected`, or offline sync as cheating.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{
+     *     logged: bool,
+     *     event_type: string,
+     *     warning_count: int,
+     *     max_warnings: int,
+     *     warnings_enabled: bool,
+     *     warning_action: string,
+     *     warning_issued: bool,
+     *     flagged_for_review: bool,
+     *     auto_submitted: bool,
+     *     attempt_status: string,
+     *     server_time: string
+     * }
+     */
+    public function recordMonitoringEvent(
+        ExamAttempt $attempt,
+        string $eventType,
+        ?User $actor = null,
+        array $payload = [],
+    ): array {
+        $allowed = array_merge(
+            [
+                ExamAttemptEvent::EVENT_DISCONNECTED,
+                ExamAttemptEvent::EVENT_RECONNECTED,
+                ExamAttemptEvent::EVENT_FOCUS_LOST,
+            ],
+            ExamAttemptEvent::MONITORING_VIOLATION_EVENTS,
+        );
+
+        if (! in_array($eventType, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'event_type' => 'Unsupported client event type.',
+            ]);
+        }
+
+        $exam = $attempt->exam()->firstOrFail();
+        $now = Carbon::now();
+
+        if ($eventType === ExamAttemptEvent::EVENT_FOCUS_LOST) {
+            $settings = $this->resolveSettings($exam);
+            if (! $settings->focus_loss_logging_enabled) {
+                return [
+                    'logged' => false,
+                    'event_type' => $eventType,
+                    'warning_count' => $attempt->warning_count,
+                    'max_warnings' => (int) $exam->max_warnings,
+                    'warnings_enabled' => (bool) $exam->warnings_enabled,
+                    'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
+                    'warning_issued' => false,
+                    'flagged_for_review' => (bool) $attempt->flagged_for_review,
+                    'auto_submitted' => false,
+                    'attempt_status' => $attempt->status->value,
+                    'server_time' => $now->toIso8601String(),
+                ];
+            }
+        }
+
+        // Network disconnect/reconnect is NEVER cheating; optionally track pending_sync_at when client reports queued answers
+        if ($eventType === ExamAttemptEvent::EVENT_DISCONNECTED) {
+            if (! empty($payload['has_pending_sync']) && $attempt->pending_sync_at === null) {
+                $attempt->pending_sync_at = $now;
+                $attempt->save();
+            }
+
+            $this->attemptMachine->recordEvent(
+                attempt: $attempt,
+                eventType: $eventType,
+                actor: $actor,
+                payload: $payload !== [] ? $payload : null,
+            );
+
+            return [
+                'logged' => true,
+                'event_type' => $eventType,
+                'warning_count' => $attempt->warning_count,
+                'max_warnings' => (int) $exam->max_warnings,
+                'warnings_enabled' => (bool) $exam->warnings_enabled,
+                'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
+                'warning_issued' => false,
+                'flagged_for_review' => (bool) $attempt->flagged_for_review,
+                'auto_submitted' => false,
+                'attempt_status' => $attempt->status->value,
+                'server_time' => $now->toIso8601String(),
+            ];
+        }
+
+        if ($eventType === ExamAttemptEvent::EVENT_RECONNECTED) {
+            $this->attemptMachine->recordEvent(
+                attempt: $attempt,
+                eventType: $eventType,
+                actor: $actor,
+                payload: $payload !== [] ? $payload : null,
+            );
+
+            return [
+                'logged' => true,
+                'event_type' => $eventType,
+                'warning_count' => $attempt->warning_count,
+                'max_warnings' => (int) $exam->max_warnings,
+                'warnings_enabled' => (bool) $exam->warnings_enabled,
+                'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
+                'warning_issued' => false,
+                'flagged_for_review' => (bool) $attempt->flagged_for_review,
+                'auto_submitted' => false,
+                'attempt_status' => $attempt->status->value,
+                'server_time' => $now->toIso8601String(),
+            ];
+        }
+
+        $isViolation = in_array($eventType, ExamAttemptEvent::MONITORING_VIOLATION_EVENTS, true);
+        $warningsEnabled = (bool) $exam->warnings_enabled;
+        $maxWarnings = (int) $exam->max_warnings;
+        $warningAction = (string) ($exam->warning_action ?: 'flag_only');
+
+        $outcome = DB::transaction(function () use (
+            $attempt,
+            $eventType,
+            $actor,
+            $payload,
+            $isViolation,
+            $warningsEnabled,
+            $maxWarnings,
+            $warningAction,
+        ): array {
+            /** @var ExamAttempt $locked */
+            $locked = ExamAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            $this->attemptMachine->recordEvent(
+                attempt: $locked,
+                eventType: $eventType,
+                actor: $actor,
+                payload: $payload !== [] ? $payload : null,
+            );
+
+            $warningIssued = false;
+            $autoSubmitted = false;
+
+            if ($isViolation && $warningsEnabled && $locked->status === AttemptLifecycleStatus::InProgress) {
+                $locked->warning_count = min(255, $locked->warning_count + 1);
+                $threshold = max(1, $maxWarnings);
+
+                if ($warningAction === 'flag_only') {
+                    if (! $locked->flagged_for_review) {
+                        $locked->flagged_for_review = true;
+                        $this->attemptMachine->recordEvent(
+                            attempt: $locked,
+                            eventType: ExamAttemptEvent::EVENT_FLAGGED_FOR_REVIEW,
+                            actor: $actor,
+                            payload: ['trigger_event' => $eventType, 'warning_count' => $locked->warning_count],
+                        );
+                    }
+                } elseif ($warningAction === 'warn') {
+                    $warningIssued = true;
+                    $this->attemptMachine->recordEvent(
+                        attempt: $locked,
+                        eventType: ExamAttemptEvent::EVENT_WARNING_ISSUED,
+                        actor: $actor,
+                        payload: ['trigger_event' => $eventType, 'warning_count' => $locked->warning_count, 'max_warnings' => $maxWarnings],
+                    );
+                    if ($locked->warning_count >= $threshold) {
+                        $locked->flagged_for_review = true;
+                    }
+                } elseif ($warningAction === 'auto_submit') {
+                    $warningIssued = true;
+                    $this->attemptMachine->recordEvent(
+                        attempt: $locked,
+                        eventType: ExamAttemptEvent::EVENT_WARNING_ISSUED,
+                        actor: $actor,
+                        payload: ['trigger_event' => $eventType, 'warning_count' => $locked->warning_count, 'max_warnings' => $maxWarnings],
+                    );
+
+                    if ($maxWarnings > 0 && $locked->warning_count >= $threshold) {
+                        $locked->flagged_for_review = true;
+                        $locked->save();
+                        $this->attemptMachine->transition(
+                            attempt: $locked,
+                            to: AttemptLifecycleStatus::AutoSubmitted,
+                            actor: $actor,
+                            reason: "Warning threshold ({$maxWarnings}) reached via {$eventType}.",
+                            payload: ['trigger_event' => $eventType, 'warning_count' => $locked->warning_count],
+                        );
+                        $autoSubmitted = true;
+                    }
+                }
+
+                if (! $autoSubmitted) {
+                    $locked->save();
+                }
+            }
+
+            return [
+                'warning_count' => $locked->warning_count,
+                'flagged_for_review' => (bool) $locked->flagged_for_review,
+                'warning_issued' => $warningIssued,
+                'auto_submitted' => $autoSubmitted,
+                'attempt_status' => $locked->status->value,
+            ];
+        }, 5);
+
+        if ($outcome['auto_submitted']) {
+            AutoGradeExamAttemptJob::dispatch($attempt->id);
+        }
+
+        return [
+            'logged' => true,
+            'event_type' => $eventType,
+            'warning_count' => $outcome['warning_count'],
+            'max_warnings' => $maxWarnings,
+            'warnings_enabled' => $warningsEnabled,
+            'warning_action' => $warningAction,
+            'warning_issued' => $outcome['warning_issued'],
+            'flagged_for_review' => $outcome['flagged_for_review'],
+            'auto_submitted' => $outcome['auto_submitted'],
+            'attempt_status' => $outcome['attempt_status'],
+            'server_time' => $now->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Backward-compatible light activity logging wrapper.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -688,32 +1148,17 @@ final class OnlineExamEngineService
         ?User $actor = null,
         array $payload = [],
     ): ?ExamAttemptEvent {
-        $allowed = [
-            ExamAttemptEvent::EVENT_DISCONNECTED,
-            ExamAttemptEvent::EVENT_RECONNECTED,
-            ExamAttemptEvent::EVENT_FOCUS_LOST,
-        ];
+        $result = $this->recordMonitoringEvent($attempt, $eventType, $actor, $payload);
 
-        if (! in_array($eventType, $allowed, true)) {
-            throw ValidationException::withMessages([
-                'event_type' => 'Unsupported client event type.',
-            ]);
+        if (! $result['logged']) {
+            return null;
         }
 
-        if ($eventType === ExamAttemptEvent::EVENT_FOCUS_LOST) {
-            $exam = $attempt->exam()->firstOrFail();
-            $settings = $this->resolveSettings($exam);
-            if (! $settings->focus_loss_logging_enabled) {
-                return null;
-            }
-        }
-
-        return $this->attemptMachine->recordEvent(
-            attempt: $attempt,
-            eventType: $eventType,
-            actor: $actor,
-            payload: $payload !== [] ? $payload : null,
-        );
+        return ExamAttemptEvent::query()
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('event_type', $eventType)
+            ->orderByDesc('id')
+            ->first();
     }
 
     public function approvedPaperVersion(Exam $exam): ?ExamPaperVersion

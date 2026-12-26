@@ -66,6 +66,7 @@ Enterprise School Management System and Learning Management Platform built nativ
 - [Phase 15 — Student & Parent Portals (Stage 15)](docs/portals/STUDENT-AND-PARENT-PORTALS.md) ([Permissions Matrix](docs/portals/PORTALS-PERMISSIONS-MATRIX.md))
 - [Phase 17 — Finance Core & Billing (Optional Module)](docs/finance/FINANCIAL-ARCHITECTURE-DECISIONS.md) ([Audit](docs/finance/FINANCE-AUDIT.md) · [ERD](docs/finance/FINANCE-ERD-PROPOSAL.md) · [Payment Flows](docs/finance/PAYMENT-FLOW-SPEC.md))
 - [Phase 23 — Teacher Portal](docs/development/PHASE-23-TEACHER-PORTAL.md)
+- [Master System Audit & Requirements Traceability Matrix (Batches 1–5)](docs/audit/MASTER-SYSTEM-AUDIT-AND-TRACEABILITY.md)
 
 ### School Setup & Configuration (Phase 05)
 - [School Setup Initial Audit](docs/school-setup/PHASE-05-INITIAL-AUDIT.md)

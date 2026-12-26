@@ -54,6 +54,13 @@ final class OnlineExamMonitorController extends Controller
                 'status' => $exam->status->value,
                 'delivery_mode' => $exam->delivery_mode->value,
                 'attempts_allowed' => $exam->attempts_allowed,
+                'shuffle_questions' => (bool) $exam->shuffle_questions,
+                'shuffle_options' => (bool) $exam->shuffle_options,
+                'fullscreen_required' => (bool) $exam->fullscreen_required,
+                'copy_paste_restricted' => (bool) $exam->copy_paste_restricted,
+                'warnings_enabled' => (bool) $exam->warnings_enabled,
+                'max_warnings' => (int) $exam->max_warnings,
+                'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
             ],
             'monitor' => $monitor,
             'settings' => [

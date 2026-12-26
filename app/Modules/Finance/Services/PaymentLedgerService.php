@@ -27,6 +27,7 @@ use App\Modules\Finance\Models\ReconciliationItem;
 use App\Modules\Finance\Models\ReconciliationRun;
 use App\Modules\Finance\Models\Refund;
 use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,7 @@ final class PaymentLedgerService
                 'amount' => $amount,
                 'allocated_amount' => '0.00',
                 'refunded_amount' => '0.00',
-                'currency_code' => strtoupper($data['currency_code'] ?? 'USD'),
+                'currency_code' => strtoupper($data['currency_code'] ?? FinanceCurrency::defaultCode()),
                 'status' => $status,
                 'verification_source' => $requiresVerification ? 'none' : 'manual_cashier',
                 'external_bank_reference' => $data['external_bank_reference'] ?? null,
@@ -218,7 +219,7 @@ final class PaymentLedgerService
                 'amount' => $amount,
                 'allocated_amount' => '0.00',
                 'refunded_amount' => '0.00',
-                'currency_code' => strtoupper($data['currency_code'] ?? 'USD'),
+                'currency_code' => strtoupper($data['currency_code'] ?? FinanceCurrency::defaultCode()),
                 'status' => PaymentStatus::Pending,
                 'verification_source' => 'none',
                 'expires_at' => now()->addMinutes(30),
@@ -859,7 +860,7 @@ final class PaymentLedgerService
         int $branchId,
         int $cashierUserId,
         string $openingFloat = '0.00',
-        string $currencyCode = 'USD',
+        ?string $currencyCode = null,
     ): CashDrawerSession {
         $existingOpen = CashDrawerSession::query()
             ->where('branch_id', $branchId)
@@ -877,7 +878,7 @@ final class PaymentLedgerService
             'branch_id' => $branchId,
             'cashier_user_id' => $cashierUserId,
             'session_number' => $this->nextReference('DRW'),
-            'currency_code' => strtoupper($currencyCode),
+            'currency_code' => strtoupper($currencyCode ?? FinanceCurrency::defaultCode()),
             'opening_float' => $float,
             'expected_cash_total' => $float,
             'status' => CashDrawerStatus::Open,

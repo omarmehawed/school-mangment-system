@@ -22,6 +22,7 @@ fi
 
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=E2eSmokeSeeder --force --no-interaction
+php artisan permission:cache-reset --no-interaction || true
 
 php artisan serve --host=127.0.0.1 --port="${E2E_PORT}" > /tmp/e2e_laravel.log 2>&1 &
 SERVER_PID=$!

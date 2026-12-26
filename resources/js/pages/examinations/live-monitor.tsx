@@ -1,15 +1,21 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
+    AlertTriangle,
     ArrowLeft,
     Ban,
+    ChevronDown,
+    ChevronUp,
     Clock,
+    CloudOff,
+    Flag,
     PlusCircle,
     RefreshCw,
     RotateCcw,
     Search,
+    ShieldAlert,
     WifiOff,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
@@ -42,12 +48,24 @@ type MonitorExam = {
 type MonitorCounts = {
     total: number;
     not_started: number;
+    active?: number;
     in_progress: number;
     disconnected: number;
+    pending_sync?: number;
+    expired?: number;
     submitted: number;
     auto_submitted: number;
     graded: number;
     invalidated: number;
+    warnings_total?: number;
+    flagged_count?: number;
+};
+
+type MonitorEventItem = {
+    id: number;
+    event_type: string;
+    payload: Record<string, unknown> | null;
+    created_at: string | null;
 };
 
 type MonitorStudentRow = {
@@ -62,11 +80,16 @@ type MonitorStudentRow = {
     started_at: string | null;
     deadline_at: string | null;
     submitted_at: string | null;
+    pending_sync_at?: string | null;
+    local_finalized_at?: string | null;
     extra_time_minutes: number;
     remaining_seconds: number | null;
     answered_count: number;
+    warning_count?: number;
+    flagged_for_review?: boolean;
     last_event_type: string | null;
     last_event_at: string | null;
+    event_timeline?: MonitorEventItem[];
     has_accommodation: boolean;
     accommodation_summary: string | null;
     invalidation_reason: string | null;
@@ -133,6 +156,7 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
     const [polling, setPolling] = useState(false);
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
+    const [expandedStudentId, setExpandedStudentId] = useState<number | null>(null);
 
     const [extendTarget, setExtendTarget] = useState<MonitorStudentRow | null>(null);
     const [invalidateTarget, setInvalidateTarget] = useState<MonitorStudentRow | null>(null);
@@ -178,7 +202,19 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
             if (statusFilter === 'disconnected' && !row.is_disconnected) {
                 return false;
             }
-            if (statusFilter !== 'all' && statusFilter !== 'disconnected' && row.status !== statusFilter) {
+            if (statusFilter === 'pending_sync' && !row.pending_sync_at) {
+                return false;
+            }
+            if (statusFilter === 'flagged' && !row.flagged_for_review) {
+                return false;
+            }
+            if (
+                statusFilter !== 'all' &&
+                statusFilter !== 'disconnected' &&
+                statusFilter !== 'pending_sync' &&
+                statusFilter !== 'flagged' &&
+                row.status !== statusFilter
+            ) {
                 return false;
             }
             if (query !== '') {
@@ -242,34 +278,46 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
     const kpis = [
         { key: 'total', label: t('examinations.monitor.kpi_total'), value: monitor.counts.total, accent: '' },
         {
-            key: 'in_progress',
+            key: 'active',
             label: t('examinations.monitor.kpi_in_progress'),
-            value: monitor.counts.in_progress,
-            accent: 'text-sky-600 dark:text-sky-400',
+            value: monitor.counts.active ?? monitor.counts.in_progress,
+            accent: 'text-sky-600',
         },
         {
             key: 'disconnected',
             label: t('examinations.monitor.kpi_disconnected'),
             value: monitor.counts.disconnected,
-            accent: 'text-rose-600 dark:text-rose-400',
+            accent: 'text-rose-600',
+        },
+        {
+            key: 'pending_sync',
+            label: t('examinations.monitoring.kpi_pending_sync'),
+            value: monitor.counts.pending_sync ?? 0,
+            accent: 'text-amber-600',
+        },
+        {
+            key: 'expired',
+            label: t('examinations.monitoring.kpi_expired'),
+            value: monitor.counts.expired ?? 0,
+            accent: 'text-orange-600',
         },
         {
             key: 'submitted',
             label: t('examinations.monitor.kpi_submitted'),
             value: monitor.counts.submitted + monitor.counts.graded,
-            accent: 'text-emerald-600 dark:text-emerald-400',
+            accent: 'text-emerald-600',
         },
         {
-            key: 'auto_submitted',
-            label: t('examinations.monitor.kpi_auto_submitted'),
-            value: monitor.counts.auto_submitted,
-            accent: 'text-amber-600 dark:text-amber-400',
+            key: 'warnings_total',
+            label: t('examinations.monitoring.kpi_warnings_total'),
+            value: monitor.counts.warnings_total ?? 0,
+            accent: 'text-amber-700',
         },
         {
-            key: 'invalidated',
-            label: t('examinations.monitor.kpi_invalidated'),
-            value: monitor.counts.invalidated,
-            accent: 'text-rose-600 dark:text-rose-400',
+            key: 'flagged_count',
+            label: t('examinations.monitoring.kpi_flagged_count'),
+            value: monitor.counts.flagged_count ?? 0,
+            accent: 'text-rose-700',
         },
     ];
 
@@ -303,7 +351,7 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
             />
 
             {/* KPI Summary Cards */}
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
                 {kpis.map((kpi) => (
                     <Card key={kpi.key}>
                         <CardContent className="p-4">
@@ -334,6 +382,8 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                         <option value="all">{t('examinations.monitor.filter_all')}</option>
                         <option value="in_progress">{t('examinations.attempt_status.in_progress')}</option>
                         <option value="disconnected">{t('examinations.monitor.filter_disconnected')}</option>
+                        <option value="pending_sync">{t('examinations.monitoring.filter_pending_sync')}</option>
+                        <option value="flagged">{t('examinations.monitoring.filter_flagged')}</option>
                         <option value="not_started">{t('examinations.attempt_status.not_started')}</option>
                         <option value="submitted">{t('examinations.attempt_status.submitted')}</option>
                         <option value="auto_submitted">{t('examinations.attempt_status.auto_submitted')}</option>
@@ -379,11 +429,22 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                                         const canReopen =
                                             row.attempt_id !== null &&
                                             ['submitted', 'auto_submitted', 'graded', 'invalidated'].includes(row.status);
+                                        const timeline = row.event_timeline ?? [];
+                                        const isExpanded = expandedStudentId === row.student_id;
 
                                         return (
-                                            <tr key={row.student_id} className="hover:bg-muted/20">
+                                            <Fragment key={row.student_id}>
+                                            <tr className="hover:bg-muted/20">
                                                 <td className="px-4 py-3">
-                                                    <div className="font-medium">{studentName}</div>
+                                                    <div className="flex items-center gap-1.5 font-medium">
+                                                        <span>{studentName}</span>
+                                                        {row.flagged_for_review && (
+                                                            <Badge variant="destructive" className="gap-1 text-[10px]">
+                                                                <Flag className="h-2.5 w-2.5" />
+                                                                {t('examinations.monitoring.flagged_badge')}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
                                                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                                                         <span>{row.student_number || `#${row.student_id}`}</span>
                                                         {row.attempt_number !== null && (
@@ -392,7 +453,7 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                                                         {row.has_accommodation && (
                                                             <Badge
                                                                 variant="secondary"
-                                                                className="bg-amber-100 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                                                className="bg-amber-100 text-[10px] text-amber-800"
                                                             >
                                                                 {t('examinations.monitor.accommodation_badge')}
                                                                 {row.accommodation_summary ? `: ${row.accommodation_summary}` : ''}
@@ -417,6 +478,24 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                                                                 {t('examinations.monitor.disconnected_badge')}
                                                             </Badge>
                                                         )}
+                                                        {row.pending_sync_at && (
+                                                            <Badge
+                                                                variant="secondary"
+                                                                className="gap-1 bg-amber-100 text-[10px] text-amber-900"
+                                                            >
+                                                                <CloudOff className="h-3 w-3" />
+                                                                {t('examinations.monitoring.pending_sync_badge')}
+                                                            </Badge>
+                                                        )}
+                                                        {(row.warning_count ?? 0) > 0 && (
+                                                            <Badge
+                                                                variant="secondary"
+                                                                className="gap-1 bg-orange-100 text-[10px] text-orange-900"
+                                                            >
+                                                                <ShieldAlert className="h-3 w-3" />
+                                                                {formatNumber(row.warning_count ?? 0)}
+                                                            </Badge>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3 font-medium">
@@ -428,17 +507,41 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                                                         <span>{formatRemaining(row.remaining_seconds)}</span>
                                                     </div>
                                                     {row.extra_time_minutes > 0 && (
-                                                        <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                                                        <div className="text-[11px] text-amber-700">
                                                             +{formatNumber(row.extra_time_minutes)}{' '}
                                                             {t('examinations.online.minutes_unit')}
                                                         </div>
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-3 text-xs text-muted-foreground">
-                                                    <div>{row.last_event_type ?? '—'}</div>
-                                                    {row.last_event_at && (
-                                                        <div>{new Date(row.last_event_at).toLocaleTimeString()}</div>
-                                                    )}
+                                                    <div className="flex items-center gap-2">
+                                                        <div>
+                                                            <div>{row.last_event_type ?? '—'}</div>
+                                                            {row.last_event_at && (
+                                                                <div>{new Date(row.last_event_at).toLocaleTimeString()}</div>
+                                                            )}
+                                                        </div>
+                                                        {timeline.length > 0 && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-7 px-2 text-[11px]"
+                                                                onClick={() =>
+                                                                    setExpandedStudentId(isExpanded ? null : row.student_id)
+                                                                }
+                                                            >
+                                                                {isExpanded ? (
+                                                                    <ChevronUp className="me-1 h-3.5 w-3.5" />
+                                                                ) : (
+                                                                    <ChevronDown className="me-1 h-3.5 w-3.5" />
+                                                                )}
+                                                                {t('examinations.monitoring.timeline_btn', {
+                                                                    count: formatNumber(timeline.length),
+                                                                })}
+                                                            </Button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="px-4 py-3 text-end">
                                                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -491,6 +594,34 @@ export default function OnlineExamLiveMonitorPage({ exam, monitor: initialMonito
                                                     </div>
                                                 </td>
                                             </tr>
+                                            {isExpanded && timeline.length > 0 && (
+                                                <tr className="bg-muted/30">
+                                                    <td colSpan={6} className="px-6 py-3">
+                                                        <div className="space-y-2">
+                                                            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                                                <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                                                                <span>{t('examinations.monitoring.event_timeline_title')}</span>
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {timeline.map((evt) => (
+                                                                    <div
+                                                                        key={evt.id}
+                                                                        className="flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs"
+                                                                    >
+                                                                        <span className="font-medium">{evt.event_type}</span>
+                                                                        {evt.created_at && (
+                                                                            <span className="text-muted-foreground">
+                                                                                · {new Date(evt.created_at).toLocaleTimeString()}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            </Fragment>
                                         );
                                     })
                                 )}

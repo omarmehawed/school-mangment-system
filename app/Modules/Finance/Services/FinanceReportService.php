@@ -19,6 +19,7 @@ use App\Modules\Finance\Models\PaymentTransaction;
 use App\Modules\Finance\Models\ReconciliationItem;
 use App\Modules\Finance\Models\Refund;
 use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Support\FinanceBranchScope;
 use App\Modules\Finance\Support\MoneyMath;
 use App\Modules\Students\Models\Student;
 use App\Support\Exports\XlsxExporter;
@@ -48,6 +49,7 @@ final class FinanceReportService
     /**
      * Role/branch-scoped dashboard metrics strictly separating collected cash vs outstanding receivables.
      *
+     * @param  int|list<int>|null  $branchScope
      * @return array{
      *     collected_cash: string,
      *     outstanding_receivables: string,
@@ -59,13 +61,13 @@ final class FinanceReportService
      *     under_review_payments_count: int
      * }
      */
-    public function dashboardMetrics(?int $branchId = null, ?int $academicYearId = null): array
+    public function dashboardMetrics(int|array|null $branchScope = null, ?int $academicYearId = null): array
     {
+        $branchIds = $this->normalizeBranchScope($branchScope);
+
         $txQuery = PaymentTransaction::query()
             ->whereIn('status', [PaymentStatus::Succeeded->value, PaymentStatus::PartiallyRefunded->value]);
-        if ($branchId !== null) {
-            $txQuery->where('branch_id', $branchId);
-        }
+        FinanceBranchScope::applyToQuery($txQuery, $branchIds);
 
         $collectedCash = '0.00';
         foreach ($txQuery->get(['amount', 'refunded_amount']) as $tx) {
@@ -75,9 +77,7 @@ final class FinanceReportService
 
         $chargeQuery = Charge::query()
             ->whereIn('status', [ChargeStatus::Open->value, ChargeStatus::PartiallyPaid->value]);
-        if ($branchId !== null) {
-            $chargeQuery->where('branch_id', $branchId);
-        }
+        FinanceBranchScope::applyToQuery($chargeQuery, $branchIds);
         if ($academicYearId !== null) {
             $chargeQuery->where('academic_year_id', $academicYearId);
         }
@@ -94,8 +94,8 @@ final class FinanceReportService
         }
 
         $discountQuery = ChargeDiscount::query()->where('status', DiscountStatus::Approved->value);
-        if ($branchId !== null) {
-            $discountQuery->whereHas('charge', static fn ($q) => $q->where('branch_id', $branchId));
+        if ($branchIds !== null) {
+            $discountQuery->whereHas('charge', static fn ($q) => FinanceBranchScope::applyToQuery($q, $branchIds));
         }
         $totalDiscounts = '0.00';
         foreach ($discountQuery->get(['calculated_amount']) as $d) {
@@ -103,28 +103,26 @@ final class FinanceReportService
         }
 
         $refundQuery = Refund::query()->where('status', RefundStatus::Completed->value);
-        if ($branchId !== null) {
-            $refundQuery->where('branch_id', $branchId);
-        }
+        FinanceBranchScope::applyToQuery($refundQuery, $branchIds);
         $totalRefunds = '0.00';
         foreach ($refundQuery->get(['amount']) as $r) {
             $totalRefunds = MoneyMath::add($totalRefunds, (string) $r->amount);
         }
 
-        $pendingVerifications = PaymentTransaction::query()
-            ->where('status', PaymentStatus::Pending->value)
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->count();
+        $pendingVerificationsQuery = PaymentTransaction::query()
+            ->where('status', PaymentStatus::Pending->value);
+        FinanceBranchScope::applyToQuery($pendingVerificationsQuery, $branchIds);
+        $pendingVerifications = $pendingVerificationsQuery->count();
 
-        $underReview = PaymentTransaction::query()
-            ->where('status', PaymentStatus::UnderReview->value)
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->count();
+        $underReviewQuery = PaymentTransaction::query()
+            ->where('status', PaymentStatus::UnderReview->value);
+        FinanceBranchScope::applyToQuery($underReviewQuery, $branchIds);
+        $underReview = $underReviewQuery->count();
 
-        $openDrawers = CashDrawerSession::query()
-            ->where('status', CashDrawerStatus::Open->value)
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->count();
+        $openDrawersQuery = CashDrawerSession::query()
+            ->where('status', CashDrawerStatus::Open->value);
+        FinanceBranchScope::applyToQuery($openDrawersQuery, $branchIds);
+        $openDrawers = $openDrawersQuery->count();
 
         return [
             'collected_cash' => $collectedCash,
@@ -153,19 +151,19 @@ final class FinanceReportService
     public function reportData(string $reportType, array $filters = [], int $perPage = 15): array
     {
         $type = in_array($reportType, self::REPORT_TYPES, true) ? $reportType : 'collections';
-        $branchId = isset($filters['branch_id']) && is_numeric($filters['branch_id']) ? (int) $filters['branch_id'] : null;
+        $branchIds = $this->extractBranchIdsFromFilters($filters);
         $page = isset($filters['page']) && is_numeric($filters['page']) ? max(1, (int) $filters['page']) : 1;
 
         return match ($type) {
-            'collections' => $this->collectionsReport($branchId, $perPage, $page),
-            'outstanding' => $this->outstandingReport($branchId, $perPage, $page),
-            'overdue' => $this->overdueReport($branchId, $perPage, $page),
-            'installments' => $this->installmentsReport($branchId, $perPage, $page),
-            'discounts' => $this->discountsReport($branchId, $perPage, $page),
-            'refunds' => $this->refundsReport($branchId, $perPage, $page),
-            'daily_cash' => $this->dailyCashReport($branchId, $perPage, $page),
-            'student_statement' => $this->studentStatementReport($branchId, $perPage, $page),
-            'reconciliation' => $this->reconciliationReport($perPage, $page),
+            'collections' => $this->collectionsReport($branchIds, $perPage, $page),
+            'outstanding' => $this->outstandingReport($branchIds, $perPage, $page),
+            'overdue' => $this->overdueReport($branchIds, $perPage, $page),
+            'installments' => $this->installmentsReport($branchIds, $perPage, $page),
+            'discounts' => $this->discountsReport($branchIds, $perPage, $page),
+            'refunds' => $this->refundsReport($branchIds, $perPage, $page),
+            'daily_cash' => $this->dailyCashReport($branchIds, $perPage, $page),
+            'student_statement' => $this->studentStatementReport($branchIds, $perPage, $page),
+            'reconciliation' => $this->reconciliationReport($branchIds, $perPage, $page),
         };
     }
 
@@ -205,16 +203,16 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function collectionsReport(?int $branchId, int $perPage, int $page): array
+    private function collectionsReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = PaymentTransaction::query()
+        $query = PaymentTransaction::query()
             ->with(['financialAccount.student', 'paymentMethod'])
-            ->whereIn('status', [PaymentStatus::Succeeded->value, PaymentStatus::PartiallyRefunded->value])
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderByDesc('confirmed_at')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->whereIn('status', [PaymentStatus::Succeeded->value, PaymentStatus::PartiallyRefunded->value]);
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderByDesc('confirmed_at')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $tx) {
@@ -235,16 +233,16 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function outstandingReport(?int $branchId, int $perPage, int $page): array
+    private function outstandingReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = Invoice::query()
+        $query = Invoice::query()
             ->with('student')
-            ->whereIn('status', [InvoiceStatus::Issued->value, InvoiceStatus::PartiallyPaid->value, InvoiceStatus::Overdue->value])
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderByDesc('issue_date')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->whereIn('status', [InvoiceStatus::Issued->value, InvoiceStatus::PartiallyPaid->value, InvoiceStatus::Overdue->value]);
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderByDesc('issue_date')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $inv) {
@@ -264,17 +262,17 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function overdueReport(?int $branchId, int $perPage, int $page): array
+    private function overdueReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = Charge::query()
+        $query = Charge::query()
             ->with('student')
             ->whereIn('status', [ChargeStatus::Open->value, ChargeStatus::PartiallyPaid->value])
-            ->whereDate('due_date', '<', now()->toDateString())
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderBy('due_date')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->whereDate('due_date', '<', now()->toDateString());
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderBy('due_date')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $c) {
@@ -293,15 +291,17 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function installmentsReport(?int $branchId, int $perPage, int $page): array
+    private function installmentsReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = Installment::query()
-            ->with('plan.financialAccount.student')
-            ->when($branchId !== null, static fn ($q) => $q->whereHas('plan.financialAccount', static fn ($aq) => $aq->where('branch_id', $branchId)))
-            ->orderBy('due_date')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = Installment::query()
+            ->with('plan.financialAccount.student');
+        if ($branchIds !== null) {
+            $query->whereHas('plan.financialAccount', static fn ($aq) => FinanceBranchScope::applyToQuery($aq, $branchIds));
+        }
+        $paginator = $query->orderBy('due_date')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $inst) {
@@ -322,15 +322,17 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function discountsReport(?int $branchId, int $perPage, int $page): array
+    private function discountsReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = ChargeDiscount::query()
-            ->with('charge.student')
-            ->when($branchId !== null, static fn ($q) => $q->whereHas('charge', static fn ($cq) => $cq->where('branch_id', $branchId)))
-            ->orderByDesc('created_at')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = ChargeDiscount::query()
+            ->with('charge.student');
+        if ($branchIds !== null) {
+            $query->whereHas('charge', static fn ($cq) => FinanceBranchScope::applyToQuery($cq, $branchIds));
+        }
+        $paginator = $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $cd) {
@@ -349,15 +351,15 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function refundsReport(?int $branchId, int $perPage, int $page): array
+    private function refundsReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = Refund::query()
-            ->with(['transaction', 'financialAccount.student'])
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderByDesc('created_at')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = Refund::query()
+            ->with(['transaction', 'financialAccount.student']);
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $r) {
@@ -377,15 +379,15 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function dailyCashReport(?int $branchId, int $perPage, int $page): array
+    private function dailyCashReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = CashDrawerSession::query()
-            ->with('cashier')
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderByDesc('opened_at')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = CashDrawerSession::query()
+            ->with('cashier');
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderByDesc('opened_at')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $s) {
@@ -405,15 +407,15 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function studentStatementReport(?int $branchId, int $perPage, int $page): array
+    private function studentStatementReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = StudentFinancialAccount::query()
-            ->with('student')
-            ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-            ->orderByDesc('balance')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = StudentFinancialAccount::query()
+            ->with('student');
+        FinanceBranchScope::applyToQuery($query, $branchIds);
+        $paginator = $query->orderByDesc('balance')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $acc) {
@@ -432,14 +434,17 @@ final class FinanceReportService
     }
 
     /**
+     * @param  list<int>|null  $branchIds
      * @return array{report_type: string, title: string, headers: list<string>, rows: list<list<string>>, pagination: array{current_page: int, last_page: int, per_page: int, total: int}}
      */
-    private function reconciliationReport(int $perPage, int $page): array
+    private function reconciliationReport(?array $branchIds, int $perPage, int $page): array
     {
-        $paginator = ReconciliationItem::query()
-            ->with(['run', 'transaction'])
-            ->orderByDesc('checked_at')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $query = ReconciliationItem::query()
+            ->with(['run', 'transaction']);
+        if ($branchIds !== null) {
+            $query->whereHas('transaction', static fn ($tq) => FinanceBranchScope::applyToQuery($tq, $branchIds));
+        }
+        $paginator = $query->orderByDesc('checked_at')->paginate($perPage, ['*'], 'page', $page);
 
         $rows = [];
         foreach ($paginator->items() as $item) {
@@ -457,6 +462,52 @@ final class FinanceReportService
         }
 
         return $this->formatReport('reconciliation', 'Gateway Reconciliation Log', ['Run #', 'Payment Ref', 'Local Status', 'Gateway Status', 'Local Amount', 'Gateway Amount', 'Action'], $rows, $paginator);
+    }
+
+    /**
+     * @param  int|list<int>|null  $branchScope
+     * @return list<int>|null
+     */
+    private function normalizeBranchScope(int|array|null $branchScope): ?array
+    {
+        if ($branchScope === null) {
+            return null;
+        }
+
+        if (is_int($branchScope)) {
+            return [$branchScope];
+        }
+
+        return $branchScope;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return list<int>|null
+     */
+    private function extractBranchIdsFromFilters(array $filters): ?array
+    {
+        if (array_key_exists('branch_ids', $filters)) {
+            if ($filters['branch_ids'] === null) {
+                return null;
+            }
+            if (is_array($filters['branch_ids'])) {
+                $ids = [];
+                foreach ($filters['branch_ids'] as $id) {
+                    if (is_numeric($id)) {
+                        $ids[] = (int) $id;
+                    }
+                }
+
+                return array_values(array_unique($ids));
+            }
+        }
+
+        if (isset($filters['branch_id']) && is_numeric($filters['branch_id'])) {
+            return [(int) $filters['branch_id']];
+        }
+
+        return null;
     }
 
     private function studentName(?Student $student): string

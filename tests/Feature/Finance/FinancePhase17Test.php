@@ -31,6 +31,8 @@ use App\Modules\Finance\Services\PaymentLedgerService;
 use App\Modules\Finance\Services\PriceResolutionService;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Models\SchoolLocalizationSetting;
+use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use App\Modules\SchoolSetup\Models\SchoolProfile;
 use App\Modules\Students\Models\Student;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -739,4 +741,147 @@ it('enforces strict RBAC and branch isolation on Finance Hub', function (): void
             ->has('charges.data', 1)
             ->where('charges.data.0.branch_id', $fx['branchA']->id)
         );
+});
+
+it('enforces server-side branch scoping for branch-assigned finance users', function (): void {
+    $this->withoutVite();
+    $fx = seedFinancePhase17Fixture();
+    $billing = app(FinanceBillingService::class);
+
+    $chargeA = $billing->createCharge('manual_charge', 'br-scope-a', $fx['studentA']->id, null, $fx['tuitionItem']->id, [
+        'academic_year_id' => $fx['year']->id,
+        'branch_id' => $fx['branchA']->id,
+        'unit_amount' => '250.00',
+    ]);
+    $chargeB = $billing->createCharge('manual_charge', 'br-scope-b', $fx['studentB']->id, null, $fx['tuitionItem']->id, [
+        'academic_year_id' => $fx['year']->id,
+        'branch_id' => $fx['branchB']->id,
+        'unit_amount' => '450.00',
+    ]);
+    expect($chargeA)->not->toBeNull()->and($chargeB)->not->toBeNull();
+
+    $branchCashier = User::factory()->create([
+        'name' => 'Branch A Cashier',
+        'email' => 'branch-a-cashier@example.com',
+        'email_verified_at' => now(),
+    ]);
+    $branchCashier->assignRole('Cashier');
+    DB::table('user_branch_assignments')->insert([
+        'user_id' => $branchCashier->id,
+        'branch_id' => $fx['branchA']->id,
+        'is_primary' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    // Removing branch_id filter still restricts to Branch A only (zero Branch B data)
+    $this->actingAs($branchCashier)
+        ->get(route('finance.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('finance/index')
+            ->has('charges.data', 1)
+            ->where('charges.data.0.branch_id', $fx['branchA']->id)
+            ->has('lookups.branches', 1)
+            ->where('lookups.branches.0.id', $fx['branchA']->id)
+        );
+
+    // Manipulating branch_id to Branch B returns 403
+    $this->actingAs($branchCashier)
+        ->get(route('finance.index', ['branch_id' => $fx['branchB']->id]))
+        ->assertForbidden();
+
+    // Mutating Branch B payment returns 403
+    $this->actingAs($branchCashier)
+        ->post(route('finance.payments.manual.store'), [
+            'branch_id' => $fx['branchB']->id,
+            'payment_method_id' => $fx['cashMethod']->id,
+            'amount' => '100.00',
+        ])
+        ->assertForbidden();
+});
+
+it('returns 403 on finance routes when finance module is disabled in school_module_settings', function (): void {
+    $this->withoutVite();
+    $fx = seedFinancePhase17Fixture();
+    $school = SchoolProfile::query()->firstOrFail();
+
+    SchoolModuleSetting::query()->updateOrCreate(
+        ['school_profile_id' => $school->id, 'module_key' => 'finance'],
+        ['is_enabled' => false, 'disabled_at' => now()],
+    );
+
+    $this->actingAs($fx['financeApprover'])
+        ->get(route('finance.index'))
+        ->assertForbidden();
+
+    $this->actingAs($fx['financeApprover'])
+        ->get(route('finance.students.search'))
+        ->assertForbidden();
+
+    expect(app(FinanceChargeContract::class)->isFinanceEnabled())->toBeFalse();
+});
+
+it('uses SchoolLocalizationSetting currency_code instead of hardcoded USD', function (): void {
+    $fx = seedFinancePhase17Fixture();
+    $school = SchoolProfile::query()->firstOrFail();
+
+    SchoolLocalizationSetting::query()->create([
+        'school_profile_id' => $school->id,
+        'default_locale' => 'ar',
+        'enabled_locales' => ['ar', 'en'],
+        'timezone' => 'Africa/Cairo',
+        'date_format' => 'Y-m-d',
+        'time_format' => 'H:i',
+        'week_start_day' => 6,
+        'number_format' => '1,234.56',
+        'decimal_separator' => '.',
+        'thousands_separator' => ',',
+        'currency_code' => 'SAR',
+    ]);
+
+    $billing = app(FinanceBillingService::class);
+    $charge = $billing->createCharge('manual_charge', 'curr-sar-1', $fx['studentA']->id, null, $fx['tuitionItem']->id, [
+        'academic_year_id' => $fx['year']->id,
+        'branch_id' => $fx['branchA']->id,
+        'unit_amount' => '500.00',
+    ]);
+
+    expect($charge)->not->toBeNull()
+        ->and($charge?->currency_code)->toBe('SAR');
+});
+
+it('returns branch-scoped paginated results from finance student search', function (): void {
+    $fx = seedFinancePhase17Fixture();
+    $billing = app(FinanceBillingService::class);
+    $billing->getOrCreateAccount($fx['studentA']->id, $fx['branchA']->id);
+    $billing->getOrCreateAccount($fx['studentB']->id, $fx['branchB']->id);
+
+    $branchCashier = User::factory()->create([
+        'name' => 'Branch A Search Cashier',
+        'email' => 'branch-a-search@example.com',
+        'email_verified_at' => now(),
+    ]);
+    $branchCashier->assignRole('Cashier');
+    DB::table('user_branch_assignments')->insert([
+        'user_id' => $branchCashier->id,
+        'branch_id' => $fx['branchA']->id,
+        'is_primary' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $response = $this->actingAs($branchCashier)
+        ->getJson(route('finance.students.search', ['search' => 'STU-F17']))
+        ->assertOk()
+        ->assertJsonPath('per_page', 15)
+        ->assertJsonPath('total', 1)
+        ->assertJsonPath('data.0.id', $fx['studentA']->id);
+
+    expect($response->json('data.0.student_number'))->toBe('STU-F17-001');
+
+    // Requesting unauthorized branch returns 403
+    $this->actingAs($branchCashier)
+        ->getJson(route('finance.students.search', ['branch_id' => $fx['branchB']->id]))
+        ->assertForbidden();
 });

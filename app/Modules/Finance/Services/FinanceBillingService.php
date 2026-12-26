@@ -21,7 +21,9 @@ use App\Modules\Finance\Models\InstallmentPlan;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\InvoiceItem;
 use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
+use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,23 +36,31 @@ final class FinanceBillingService implements FinanceChargeContract
 
     public function isFinanceEnabled(?int $branchId = null): bool
     {
-        if (! Schema::hasTable('school_modules')) {
-            return true;
+        if (Schema::hasTable('school_module_settings')) {
+            $setting = SchoolModuleSetting::query()
+                ->where('module_key', 'finance')
+                ->first();
+
+            if ($setting !== null) {
+                return (bool) $setting->is_enabled;
+            }
         }
 
-        $record = DB::table('school_modules')->where('module_key', 'finance')->first();
-        if ($record === null) {
-            return false;
+        if (Schema::hasTable('school_modules')) {
+            $record = DB::table('school_modules')->where('module_key', 'finance')->first();
+            if ($record !== null) {
+                return (bool) ($record->is_enabled ?? false);
+            }
         }
 
-        return (bool) ($record->is_enabled ?? false);
+        return true;
     }
 
     public function getOrCreateAccount(
         int $studentId,
         int $branchId,
         ?int $primaryPayerGuardianId = null,
-        string $currencyCode = 'USD',
+        ?string $currencyCode = null,
     ): StudentFinancialAccount {
         $existing = StudentFinancialAccount::query()->where('student_id', $studentId)->first();
         if ($existing !== null) {
@@ -59,13 +69,14 @@ final class FinanceBillingService implements FinanceChargeContract
 
         $nextSeq = (int) StudentFinancialAccount::query()->max('id') + 1;
         $accountNumber = sprintf('FIN-ACC-%06d', $nextSeq);
+        $resolvedCurrency = strtoupper($currencyCode ?? FinanceCurrency::defaultCode());
 
         return StudentFinancialAccount::query()->create([
             'student_id' => $studentId,
             'primary_payer_guardian_id' => $primaryPayerGuardianId,
             'branch_id' => $branchId,
             'account_number' => $accountNumber,
-            'currency_code' => strtoupper($currencyCode),
+            'currency_code' => $resolvedCurrency,
             'balance' => '0.00',
             'total_charged' => '0.00',
             'total_discounted' => '0.00',
@@ -118,7 +129,7 @@ final class FinanceBillingService implements FinanceChargeContract
 
         $quantity = isset($context['quantity']) && is_numeric($context['quantity']) ? max(1, (int) $context['quantity']) : 1;
         $priceListItemId = null;
-        $currencyCode = is_string($context['currency_code'] ?? null) ? strtoupper($context['currency_code']) : 'USD';
+        $currencyCode = is_string($context['currency_code'] ?? null) ? strtoupper($context['currency_code']) : FinanceCurrency::defaultCode();
         $priceSnapshot = [];
 
         if (isset($context['unit_amount']) && is_numeric($context['unit_amount'])) {
@@ -286,7 +297,7 @@ final class FinanceBillingService implements FinanceChargeContract
             $taxTotal = '0.00';
             $totalAmount = '0.00';
             $paidAmount = '0.00';
-            $currency = $charges->first()->currency_code ?? 'USD';
+            $currency = $charges->first()->currency_code ?? FinanceCurrency::defaultCode();
 
             foreach ($charges as $charge) {
                 $subtotal = MoneyMath::add($subtotal, (string) $charge->original_amount);

@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -10,8 +10,11 @@ import {
     CloudOff,
     Flag,
     Loader2,
+    Lock,
+    Maximize2,
     RefreshCw,
     Send,
+    ShieldAlert,
     XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,6 +25,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import {
+    clearAttemptQueue,
+    getPendingSubmission,
+    getQueuedAnswers,
+    markPendingOfflineSubmission,
+    requestPersistentStorage,
+    saveQueuedAnswer,
+    syncAttemptToServer,
+} from '@/lib/exam-indexeddb';
 import { useLocale } from '@/lib/i18n';
 
 type TakeExam = {
@@ -34,6 +46,13 @@ type TakeExam = {
     max_score: number;
     pass_mark: number;
     instructions: string | null;
+    shuffle_questions?: boolean;
+    shuffle_options?: boolean;
+    fullscreen_required?: boolean;
+    copy_paste_restricted?: boolean;
+    warnings_enabled?: boolean;
+    max_warnings?: number;
+    warning_action?: string;
     published: boolean;
 };
 
@@ -45,8 +64,12 @@ type TakeAttempt = {
     started_at: string | null;
     deadline_at: string | null;
     submitted_at: string | null;
+    pending_sync_at?: string | null;
+    local_finalized_at?: string | null;
     extra_time_minutes: number;
     last_sequence_number: number;
+    warning_count?: number;
+    flagged_for_review?: boolean;
     server_remaining_seconds: number;
     is_submitted: boolean;
     is_invalidated: boolean;
@@ -112,6 +135,7 @@ type Props = {
     receipt: ReceiptInfo | null;
     settings: {
         autosave_grace_seconds: number;
+        offline_sync_grace_seconds?: number;
         focus_loss_logging_enabled: boolean;
     };
     server_time: string;
@@ -177,8 +201,10 @@ function getCsrfToken(): string {
 }
 
 export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers, receipt, settings }: Props) {
-    const { t, locale, formatNumber } = useLocale();
+    const { t, locale, formatNumber, formatDateTime } = useLocale();
     const isAr = locale === 'ar';
+    const page = usePage<{ auth?: { user?: { id?: number | string } } }>();
+    const userId = page.props.auth?.user?.id ?? 'student';
 
     useBreadcrumbs([
         { title: t('examinations.online.title'), href: '/examinations/online' },
@@ -223,21 +249,44 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
     const [pendingCount, setPendingCount] = useState(0);
     const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [pendingOfflineAt, setPendingOfflineAt] = useState<string | null>(attempt.local_finalized_at ?? null);
+    const [syncingOfflineSubmission, setSyncingOfflineSubmission] = useState(false);
+    const [warningCount, setWarningCount] = useState<number>(attempt.warning_count ?? 0);
+    const [flaggedForReview, setFlaggedForReview] = useState<boolean>(Boolean(attempt.flagged_for_review));
+    const [latestWarningMessage, setLatestWarningMessage] = useState<string | null>(null);
+    const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
+        typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+    );
 
     const sequenceRef = useRef<number>(attempt.last_sequence_number ?? 0);
     const pendingQueueRef = useRef<Map<number, QueuedSave>>(new Map());
     const flushingRef = useRef<boolean>(false);
     const debounceTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+    const enteredFullscreenRef = useRef<boolean>(false);
+    const lastBlurEventAtRef = useRef<number>(0);
 
     const isActiveAttempt = !attempt.is_submitted && !attempt.is_invalidated;
+    const isLockedOffline = pendingOfflineAt !== null;
 
     const sendActivityEvent = useCallback(
-        async (eventType: 'disconnected' | 'reconnected' | 'focus_lost') => {
-            if (!isActiveAttempt) {
+        async (
+            eventType:
+                | 'fullscreen_exit'
+                | 'visibility_change'
+                | 'tab_switch'
+                | 'page_blur'
+                | 'copy_attempt'
+                | 'paste_attempt'
+                | 'external_link_attempt'
+                | 'disconnected'
+                | 'reconnected'
+                | 'focus_lost',
+        ) => {
+            if (!isActiveAttempt || isLockedOffline) {
                 return;
             }
             try {
-                await fetch(`/examinations/online/attempts/${attempt.id}/event`, {
+                const res = await fetch(`/examinations/online/attempts/${attempt.id}/events`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -246,12 +295,145 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                     },
                     body: JSON.stringify({ event_type: eventType }),
                 });
+                if (!res.ok) {
+                    return;
+                }
+                const data = (await res.json()) as {
+                    warning_count?: number;
+                    max_warnings?: number;
+                    warning_issued?: boolean;
+                    flagged_for_review?: boolean;
+                    auto_submitted?: boolean;
+                };
+                if (typeof data.warning_count === 'number') {
+                    setWarningCount(data.warning_count);
+                }
+                if (typeof data.flagged_for_review === 'boolean') {
+                    setFlaggedForReview(data.flagged_for_review);
+                }
+                if (data.warning_issued) {
+                    setLatestWarningMessage(
+                        t('examinations.monitoring.warning_recorded', {
+                            count: formatNumber(data.warning_count ?? warningCount + 1),
+                            max: formatNumber(data.max_warnings ?? exam.max_warnings ?? 3),
+                        }),
+                    );
+                }
+                if (data.auto_submitted) {
+                    void clearAttemptQueue(userId, attempt.id);
+                    router.reload({ only: ['attempt', 'receipt'] });
+                }
             } catch {
-                // Best-effort light event logging
+                // Best-effort light event logging — network errors never penalize the student
             }
         },
-        [attempt.id, isActiveAttempt],
+        [attempt.id, exam.max_warnings, formatNumber, isActiveAttempt, isLockedOffline, t, userId, warningCount],
     );
+
+    const flushOfflineSyncToServer = useCallback(
+        async (finalize = false) => {
+            if (!isActiveAttempt || syncingOfflineSubmission) {
+                return false;
+            }
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                setIsOnline(false);
+                setSyncStatus('offline_pending');
+                return false;
+            }
+
+            setSyncingOfflineSubmission(true);
+            setSyncStatus('saving');
+            try {
+                const result = await syncAttemptToServer(userId, attempt.id, getCsrfToken(), { finalize });
+                if (result.ok) {
+                    if (
+                        finalize ||
+                        result.data?.status === 'submitted' ||
+                        result.data?.status === 'auto_submitted' ||
+                        result.data?.status === 'graded'
+                    ) {
+                        setPendingOfflineAt(null);
+                        setPendingCount(0);
+                        setSyncStatus('saved');
+                        router.reload({ only: ['attempt', 'receipt', 'saved_answers'] });
+                    } else {
+                        if (result.data && result.data.last_sequence_number > sequenceRef.current) {
+                            sequenceRef.current = result.data.last_sequence_number;
+                        }
+                        setSyncStatus('saved');
+                    }
+                    return true;
+                }
+                setSyncStatus('sync_error');
+                return false;
+            } catch {
+                setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline_pending' : 'sync_error');
+                return false;
+            } finally {
+                setSyncingOfflineSubmission(false);
+            }
+        },
+        [attempt.id, isActiveAttempt, syncingOfflineSubmission, userId],
+    );
+
+    // Hydrate queued answers & pending offline submission snapshot from IndexedDB on mount
+    useEffect(() => {
+        if (!isActiveAttempt) {
+            void clearAttemptQueue(userId, attempt.id);
+            return;
+        }
+        let cancelled = false;
+
+        const hydrateFromIndexedDb = async () => {
+            await requestPersistentStorage();
+            const [queuedAnswers, pendingSnapshot] = await Promise.all([
+                getQueuedAnswers(userId, attempt.id),
+                getPendingSubmission(userId, attempt.id),
+            ]);
+
+            if (cancelled) {
+                return;
+            }
+
+            if (queuedAnswers.length > 0) {
+                let maxSeq = sequenceRef.current;
+                setAnswers((prev) => {
+                    const merged = { ...prev };
+                    for (const item of queuedAnswers) {
+                        const serverEntry = saved_answers[String(item.question_id)];
+                        const serverSeq = serverEntry?.sequence_number ?? 0;
+                        if (item.sequence_number > serverSeq) {
+                            merged[item.question_id] = {
+                                payload: item.answer_payload,
+                                flagged: item.flagged_for_review,
+                            };
+                        }
+                        if (item.sequence_number > maxSeq) {
+                            maxSeq = item.sequence_number;
+                        }
+                    }
+                    return merged;
+                });
+                sequenceRef.current = maxSeq;
+                setPendingCount(queuedAnswers.length);
+            }
+
+            if (pendingSnapshot && pendingSnapshot.pending_submission) {
+                setPendingOfflineAt(pendingSnapshot.local_finalized_at ?? new Date().toISOString());
+                setSyncStatus('offline_pending');
+                if (typeof navigator !== 'undefined' && navigator.onLine) {
+                    void flushOfflineSyncToServer(true);
+                }
+            } else if (queuedAnswers.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {
+                void flushOfflineSyncToServer(false);
+            }
+        };
+
+        void hydrateFromIndexedDb();
+        return () => {
+            cancelled = true;
+        };
+    }, [attempt.id, flushOfflineSyncToServer, isActiveAttempt, saved_answers, userId]);
 
     const flushPendingQueue = useCallback(async () => {
         if (!isActiveAttempt || flushingRef.current) {
@@ -347,9 +529,19 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
 
     const enqueueSave = useCallback(
         (questionId: number, payload: Record<string, unknown> | null, flagged: boolean, debounceMs = 0) => {
-            if (!isActiveAttempt) {
+            if (!isActiveAttempt || isLockedOffline) {
                 return;
             }
+
+            // Persist immediately in IndexedDB with a monotonic sequence number
+            const localSeq = sequenceRef.current + 1;
+            sequenceRef.current = localSeq;
+            void saveQueuedAnswer(userId, attempt.id, {
+                question_id: questionId,
+                answer_payload: payload,
+                sequence_number: localSeq,
+                flagged_for_review: flagged,
+            });
 
             const existingTimer = debounceTimersRef.current.get(questionId);
             if (existingTimer) {
@@ -380,7 +572,7 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                 queueAndFlush();
             }
         },
-        [flushPendingQueue, isActiveAttempt, isOnline],
+        [attempt.id, flushPendingQueue, isActiveAttempt, isLockedOffline, isOnline, userId],
     );
 
     // Server-synced countdown timer
@@ -409,7 +601,12 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
         const handleOnline = () => {
             setIsOnline(true);
             void sendActivityEvent('reconnected');
-            void flushPendingQueue();
+            if (isLockedOffline) {
+                void flushOfflineSyncToServer(true);
+            } else {
+                void flushPendingQueue();
+                void flushOfflineSyncToServer(false);
+            }
         };
 
         window.addEventListener('offline', handleOffline);
@@ -418,21 +615,103 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
             window.removeEventListener('offline', handleOffline);
             window.removeEventListener('online', handleOnline);
         };
-    }, [flushPendingQueue, isActiveAttempt, sendActivityEvent]);
+    }, [flushOfflineSyncToServer, flushPendingQueue, isActiveAttempt, isLockedOffline, sendActivityEvent]);
 
-    // Optional light focus-loss logging (only when explicitly enabled in settings)
+    // Periodic retry while pending offline submission is waiting for server confirmation
     useEffect(() => {
-        if (!isActiveAttempt || !settings.focus_loss_logging_enabled) {
+        if (!isActiveAttempt || !isLockedOffline) {
             return;
         }
+        const retryInterval = setInterval(() => {
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                void flushOfflineSyncToServer(true);
+            }
+        }, 15000);
+        return () => clearInterval(retryInterval);
+    }, [flushOfflineSyncToServer, isActiveAttempt, isLockedOffline]);
+
+    // Configurable Anti-Cheating Browser Monitoring Listeners (technically observable browser events only)
+    useEffect(() => {
+        if (!isActiveAttempt || isLockedOffline) {
+            return;
+        }
+
         const handleVisibility = () => {
-            if (document.hidden) {
-                void sendActivityEvent('focus_lost');
+            if (document.hidden && (exam.warnings_enabled || settings.focus_loss_logging_enabled)) {
+                void sendActivityEvent('visibility_change');
             }
         };
+
+        const handleBlur = () => {
+            if (!exam.warnings_enabled) {
+                return;
+            }
+            const now = Date.now();
+            if (now - lastBlurEventAtRef.current < 3000) {
+                return;
+            }
+            lastBlurEventAtRef.current = now;
+            void sendActivityEvent('page_blur');
+        };
+
+        const handleFullscreenChange = () => {
+            const active = Boolean(document.fullscreenElement);
+            setIsFullscreen(active);
+            if (active) {
+                enteredFullscreenRef.current = true;
+            } else if (exam.fullscreen_required && enteredFullscreenRef.current) {
+                void sendActivityEvent('fullscreen_exit');
+            }
+        };
+
+        const handleCopy = (e: ClipboardEvent) => {
+            if (exam.copy_paste_restricted) {
+                e.preventDefault();
+                void sendActivityEvent('copy_attempt');
+            }
+        };
+
+        const handlePaste = (e: ClipboardEvent) => {
+            if (exam.copy_paste_restricted) {
+                e.preventDefault();
+                void sendActivityEvent('paste_attempt');
+            }
+        };
+
         document.addEventListener('visibilitychange', handleVisibility);
-        return () => document.removeEventListener('visibilitychange', handleVisibility);
-    }, [isActiveAttempt, sendActivityEvent, settings.focus_loss_logging_enabled]);
+        window.addEventListener('blur', handleBlur);
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('copy', handleCopy);
+        document.addEventListener('paste', handlePaste);
+
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('blur', handleBlur);
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('copy', handleCopy);
+            document.removeEventListener('paste', handlePaste);
+        };
+    }, [
+        exam.copy_paste_restricted,
+        exam.fullscreen_required,
+        exam.warnings_enabled,
+        isActiveAttempt,
+        isLockedOffline,
+        sendActivityEvent,
+        settings.focus_loss_logging_enabled,
+    ]);
+
+    const requestFullscreenMode = async () => {
+        try {
+            if (typeof document !== 'undefined' && document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+                enteredFullscreenRef.current = true;
+                setIsFullscreen(true);
+            }
+        } catch {
+            // Browser blocked fullscreen request
+        }
+    };
 
     // Clear debounce timers on unmount
     useEffect(() => {
@@ -469,7 +748,7 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
     };
 
     const handleConfirmSubmit = async () => {
-        if (submitting) {
+        if (submitting || isLockedOffline) {
             return;
         }
         setSubmitting(true);
@@ -488,14 +767,57 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                 });
             }
         }
-        if (isOnline && pendingQueueRef.current.size > 0) {
+
+        const buildAllSnapshot = () => {
+            const nowIso = new Date().toISOString();
+            return Object.entries(answers).map(([qIdStr, state]) => {
+                sequenceRef.current += 1;
+                return {
+                    question_id: Number(qIdStr),
+                    answer_payload: state.payload,
+                    sequence_number: sequenceRef.current,
+                    flagged_for_review: state.flagged,
+                    saved_at: nowIso,
+                };
+            });
+        };
+
+        // Offline Submission: lock locally in IndexedDB and wait for reconnect
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            const snapshot = await markPendingOfflineSubmission(userId, attempt.id, buildAllSnapshot());
+            setPendingOfflineAt(snapshot.local_finalized_at ?? new Date().toISOString());
+            setSyncStatus('offline_pending');
+            setSubmitting(false);
+            return;
+        }
+
+        if (pendingQueueRef.current.size > 0) {
             await flushPendingQueue();
+        }
+
+        // If network dropped during flush, fall back to offline submission lock
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            const snapshot = await markPendingOfflineSubmission(userId, attempt.id, buildAllSnapshot());
+            setPendingOfflineAt(snapshot.local_finalized_at ?? new Date().toISOString());
+            setSyncStatus('offline_pending');
+            setSubmitting(false);
+            return;
         }
 
         router.post(
             `/examinations/online/attempts/${attempt.id}/submit`,
             {},
             {
+                onSuccess: () => {
+                    void clearAttemptQueue(userId, attempt.id);
+                },
+                onError: async () => {
+                    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                        const snapshot = await markPendingOfflineSubmission(userId, attempt.id, buildAllSnapshot());
+                        setPendingOfflineAt(snapshot.local_finalized_at ?? new Date().toISOString());
+                        setSyncStatus('offline_pending');
+                    }
+                },
                 onFinish: () => setSubmitting(false),
             },
         );
@@ -702,10 +1024,31 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                             )}
                         </div>
 
+                        {/* Configurable Anti-Cheating Warning Badge */}
+                        {(exam.warnings_enabled || warningCount > 0) && (
+                            <Badge
+                                variant={warningCount > 0 || flaggedForReview ? 'destructive' : 'outline'}
+                                className="gap-1"
+                            >
+                                <ShieldAlert className="h-3.5 w-3.5" />
+                                {t('examinations.monitoring.warnings_badge', {
+                                    count: formatNumber(warningCount),
+                                    max: formatNumber(exam.max_warnings ?? 3),
+                                })}
+                            </Badge>
+                        )}
+
+                        {exam.fullscreen_required && !isFullscreen && !isLockedOffline && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => void requestFullscreenMode()}>
+                                <Maximize2 className="me-1 h-3.5 w-3.5" />
+                                {t('examinations.monitoring.enter_fullscreen')}
+                            </Button>
+                        )}
+
                         <Button
                             type="button"
                             size="sm"
-                            disabled={submitting}
+                            disabled={submitting || isLockedOffline}
                             onClick={() => setConfirmSubmitOpen(true)}
                         >
                             <Send className="me-1.5 h-3.5 w-3.5" />
@@ -714,12 +1057,62 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                     </div>
                 </div>
 
-                {settings.focus_loss_logging_enabled && (
+                {(settings.focus_loss_logging_enabled ||
+                    exam.fullscreen_required ||
+                    exam.copy_paste_restricted ||
+                    exam.warnings_enabled) && (
                     <div className="mt-2 border-t pt-1.5 text-[11px] text-muted-foreground">
-                        {t('examinations.take.focus_notice')}
+                        {t('examinations.monitoring.active_banner')}
                     </div>
                 )}
             </div>
+
+            {/* Latest Warning Notification Banner */}
+            {latestWarningMessage && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <div className="flex items-center gap-2">
+                        <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" />
+                        <span>{latestWarningMessage}</span>
+                    </div>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setLatestWarningMessage(null)}>
+                        {t('common.close')}
+                    </Button>
+                </div>
+            )}
+
+            {/* Pending Offline Synchronization Lock Banner */}
+            {isLockedOffline && (
+                <Card className="border-amber-300 bg-amber-50/80">
+                    <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+                        <div className="flex items-start gap-3">
+                            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                            <div className="space-y-1 text-sm text-amber-950">
+                                <div className="font-semibold">
+                                    {t('examinations.monitoring.pending_sync_title')}
+                                </div>
+                                <p className="text-xs text-amber-900/90">
+                                    {t('examinations.monitoring.pending_sync_desc')}
+                                </p>
+                                {pendingOfflineAt && (
+                                    <div className="text-xs font-medium text-amber-800">
+                                        {t('examinations.monitoring.local_finalized_at')}:{' '}
+                                        {formatDateTime(pendingOfflineAt)}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={!isOnline || syncingOfflineSubmission}
+                            onClick={() => void flushOfflineSyncToServer(true)}
+                        >
+                            <RefreshCw className={`me-1.5 h-3.5 w-3.5 ${syncingOfflineSubmission ? 'animate-spin' : ''}`} />
+                            {t('examinations.monitoring.retry_sync_now')}
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
 
             {flatItems.length === 0 || !currentItem ? (
                 <Card>
@@ -728,7 +1121,7 @@ export default function OnlineExamTakePage({ exam, attempt, paper, saved_answers
                     </CardContent>
                 </Card>
             ) : (
-                <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+                <div className={`grid gap-4 lg:grid-cols-[1fr_280px] ${isLockedOffline ? 'pointer-events-none opacity-60' : ''}`}>
                     {/* Active Question Card */}
                     <Card>
                         <CardHeader className="border-b pb-3">

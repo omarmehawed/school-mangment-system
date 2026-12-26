@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Modules\Examinations\Enums\AttemptLifecycleStatus;
 use App\Modules\Examinations\Models\Exam;
 use App\Modules\Examinations\Models\ExamAttempt;
+use App\Modules\Examinations\Models\ExamAttemptEvent;
 use App\Modules\Examinations\Models\ExamScore;
 use App\Modules\Examinations\Services\OnlineExamEngineService;
 use App\Modules\Students\Models\Student;
@@ -109,6 +110,13 @@ final class OnlineExamController extends Controller
                 'window_start_at' => $exam->window_start_at?->toIso8601String(),
                 'window_end_at' => $exam->window_end_at?->toIso8601String(),
                 'instructions' => $exam->instructions,
+                'shuffle_questions' => (bool) $exam->shuffle_questions,
+                'shuffle_options' => (bool) $exam->shuffle_options,
+                'fullscreen_required' => (bool) $exam->fullscreen_required,
+                'copy_paste_restricted' => (bool) $exam->copy_paste_restricted,
+                'warnings_enabled' => (bool) $exam->warnings_enabled,
+                'max_warnings' => (int) $exam->max_warnings,
+                'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
                 'status' => $exam->status->value,
             ],
             'eligibility' => $eligibility,
@@ -120,6 +128,7 @@ final class OnlineExamController extends Controller
             ] : null,
             'settings' => [
                 'autosave_grace_seconds' => $settings->autosave_grace_seconds,
+                'offline_sync_grace_seconds' => OnlineExamEngineService::OFFLINE_SYNC_GRACE_SECONDS,
                 'focus_loss_logging_enabled' => (bool) $settings->focus_loss_logging_enabled,
             ],
             'server_time' => Carbon::now()->toIso8601String(),
@@ -236,6 +245,13 @@ final class OnlineExamController extends Controller
                 'max_score' => (float) $exam->max_score,
                 'pass_mark' => (float) $exam->pass_mark,
                 'instructions' => $exam->instructions,
+                'shuffle_questions' => (bool) $exam->shuffle_questions,
+                'shuffle_options' => (bool) $exam->shuffle_options,
+                'fullscreen_required' => (bool) $exam->fullscreen_required,
+                'copy_paste_restricted' => (bool) $exam->copy_paste_restricted,
+                'warnings_enabled' => (bool) $exam->warnings_enabled,
+                'max_warnings' => (int) $exam->max_warnings,
+                'warning_action' => (string) ($exam->warning_action ?: 'flag_only'),
                 'published' => $exam->published_at !== null,
             ],
             'attempt' => [
@@ -246,8 +262,12 @@ final class OnlineExamController extends Controller
                 'started_at' => $attempt->started_at?->toIso8601String(),
                 'deadline_at' => $attempt->deadline_at?->toIso8601String(),
                 'submitted_at' => $attempt->submitted_at?->toIso8601String(),
+                'pending_sync_at' => $attempt->pending_sync_at?->toIso8601String(),
+                'local_finalized_at' => $attempt->local_finalized_at?->toIso8601String(),
                 'extra_time_minutes' => $attempt->extra_time_minutes,
                 'last_sequence_number' => $attempt->last_sequence_number,
+                'warning_count' => $attempt->warning_count,
+                'flagged_for_review' => (bool) $attempt->flagged_for_review,
                 'server_remaining_seconds' => $remainingSeconds,
                 'is_submitted' => $isSubmitted,
                 'is_invalidated' => $isInvalidated,
@@ -258,6 +278,7 @@ final class OnlineExamController extends Controller
             'receipt' => $receipt,
             'settings' => [
                 'autosave_grace_seconds' => $settings->autosave_grace_seconds,
+                'offline_sync_grace_seconds' => OnlineExamEngineService::OFFLINE_SYNC_GRACE_SECONDS,
                 'focus_loss_logging_enabled' => (bool) $settings->focus_loss_logging_enabled,
             ],
             'server_time' => $now->toIso8601String(),
@@ -294,8 +315,17 @@ final class OnlineExamController extends Controller
     {
         $this->assertAttemptOwnership($request, $attempt);
 
+        $allowedEvents = array_merge(
+            [
+                ExamAttemptEvent::EVENT_DISCONNECTED,
+                ExamAttemptEvent::EVENT_RECONNECTED,
+                ExamAttemptEvent::EVENT_FOCUS_LOST,
+            ],
+            ExamAttemptEvent::MONITORING_VIOLATION_EVENTS,
+        );
+
         $validated = $request->validate([
-            'event_type' => ['required', 'string', Rule::in(['disconnected', 'reconnected', 'focus_lost'])],
+            'event_type' => ['required', 'string', Rule::in($allowedEvents)],
             'payload' => ['nullable', 'array'],
         ]);
 
@@ -305,18 +335,45 @@ final class OnlineExamController extends Controller
         /** @var array<string, mixed> $payload */
         $payload = is_array($validated['payload'] ?? null) ? $validated['payload'] : [];
 
-        $event = $this->engineService->recordEvent(
+        $result = $this->engineService->recordMonitoringEvent(
             attempt: $attempt,
             eventType: (string) $validated['event_type'],
             actor: $user,
             payload: $payload,
         );
 
-        return response()->json([
-            'logged' => $event !== null,
-            'event_type' => (string) $validated['event_type'],
-            'server_time' => Carbon::now()->toIso8601String(),
+        return response()->json($result);
+    }
+
+    public function syncOffline(Request $request, ExamAttempt $attempt): JsonResponse
+    {
+        $this->assertAttemptOwnership($request, $attempt);
+
+        $validated = $request->validate([
+            'answers' => ['required', 'array'],
+            'answers.*.question_id' => ['required', 'integer', 'min:1'],
+            'answers.*.answer_payload' => ['nullable'],
+            'answers.*.sequence_number' => ['required', 'integer', 'min:1'],
+            'answers.*.flagged_for_review' => ['sometimes', 'boolean'],
+            'local_finalized_at' => ['nullable', 'date'],
+            'finalize' => ['sometimes', 'boolean'],
         ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        /** @var list<array{question_id: int, answer_payload?: mixed, sequence_number: int, flagged_for_review?: bool}> $answers */
+        $answers = $validated['answers'];
+
+        $result = $this->engineService->syncOfflineSubmission(
+            attempt: $attempt,
+            queuedAnswers: $answers,
+            localFinalizedAt: isset($validated['local_finalized_at']) ? (string) $validated['local_finalized_at'] : null,
+            finalize: (bool) ($validated['finalize'] ?? true),
+            actor: $user,
+        );
+
+        return response()->json($result);
     }
 
     public function submit(Request $request, ExamAttempt $attempt): RedirectResponse|JsonResponse

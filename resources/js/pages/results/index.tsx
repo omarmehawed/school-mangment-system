@@ -31,6 +31,7 @@ import type {
 
 type Props = {
     activeTab: string;
+    can_manage_promotion?: boolean;
     filters: ResultsFilters;
     kpis: ResultsKpis;
     readinessMatrix: ReadinessRow[];
@@ -50,6 +51,7 @@ const SELECT_CLASS =
 
 export default function ResultsHubPage({
     activeTab,
+    can_manage_promotion = false,
     filters,
     kpis,
     readinessMatrix,
@@ -107,12 +109,14 @@ export default function ResultsHubPage({
                 title={t('results.title')}
                 description={t('results.subtitle')}
                 actions={
-                    <Button asChild>
-                        <Link href="/results/promotion-wizard">
-                            <GraduationCap className="me-1.5 h-4 w-4" />
-                            {t('results.promotion_wizard')}
-                        </Link>
-                    </Button>
+                    can_manage_promotion ? (
+                        <Button asChild>
+                            <Link href="/results/promotion-wizard">
+                                <GraduationCap className="me-1.5 h-4 w-4" />
+                                {t('results.promotion_wizard')}
+                            </Link>
+                        </Button>
+                    ) : undefined
                 }
             />
 

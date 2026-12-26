@@ -11,6 +11,8 @@ use App\Modules\Finance\Models\CashDrawerSession;
 use App\Modules\Finance\Models\PaymentTransaction;
 use App\Modules\Finance\Models\Refund;
 use App\Modules\Finance\Services\PaymentLedgerService;
+use App\Modules\Finance\Support\FinanceBranchScope;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,8 +41,9 @@ final class FinancePaymentController extends Controller
 
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
 
         $this->ledgerService->recordManualPayment([
             'branch_id' => (int) $validated['branch_id'],
@@ -49,7 +52,7 @@ final class FinancePaymentController extends Controller
             'payment_method_id' => (int) $validated['payment_method_id'],
             'cash_drawer_session_id' => isset($validated['cash_drawer_session_id']) ? (int) $validated['cash_drawer_session_id'] : null,
             'amount' => MoneyMath::normalize((string) $validated['amount']),
-            'currency_code' => $validated['currency_code'] ?? 'USD',
+            'currency_code' => $validated['currency_code'] ?? FinanceCurrency::defaultCode(),
             'external_bank_reference' => $validated['external_bank_reference'] ?? null,
             'idempotency_key' => $validated['idempotency_key'] ?? null,
         ], $user->id);
@@ -66,8 +69,9 @@ final class FinancePaymentController extends Controller
 
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
         $this->ledgerService->verifyManualPayment($transaction, $user->id, (bool) $validated['approve'], $validated['reason'] ?? null);
 
         return back()->with('success', (bool) $validated['approve'] ? 'Payment verified.' : 'Payment rejected.');
@@ -75,6 +79,12 @@ final class FinancePaymentController extends Controller
 
     public function allocate(Request $request, PaymentTransaction $transaction): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
+
         $validated = $request->validate([
             'allocations' => ['required', 'array', 'min:1'],
             'allocations.*.charge_id' => ['required', 'integer', 'exists:charges,id'],
@@ -106,8 +116,9 @@ final class FinancePaymentController extends Controller
 
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
 
         $this->ledgerService->requestRefund(
             $transaction,
@@ -124,8 +135,9 @@ final class FinancePaymentController extends Controller
     {
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, $refund->branch_id);
         $this->ledgerService->approveAndProcessRefund($refund, $user->id);
 
         return back()->with('success', 'Refund approved and processed.');
@@ -141,13 +153,14 @@ final class FinancePaymentController extends Controller
 
         $user = $request->user();
         if ($user === null) {
-            throw new \RuntimeException('Authenticated user required.');
+            abort(403);
         }
+        FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
         $this->ledgerService->openCashDrawer(
             (int) $validated['branch_id'],
             $user->id,
             MoneyMath::normalize((string) ($validated['opening_float'] ?? '0.00')),
-            $validated['currency_code'] ?? 'USD'
+            $validated['currency_code'] ?? FinanceCurrency::defaultCode()
         );
 
         return back()->with('success', 'Cash drawer opened.');
@@ -155,6 +168,12 @@ final class FinancePaymentController extends Controller
 
     public function closeCashDrawer(Request $request, CashDrawerSession $session): RedirectResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $session->branch_id);
+
         $validated = $request->validate([
             'counted_cash_total' => ['required', 'numeric', 'min:0'],
             'close_notes' => ['nullable', 'string', 'max:500'],
@@ -181,15 +200,21 @@ final class FinancePaymentController extends Controller
             'scenario' => ['sometimes', 'string', 'in:'.implode(',', FakeSandboxGatewayAdapter::SUPPORTED_SCENARIOS)],
         ]);
 
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, (int) $validated['branch_id']);
+
         $result = $this->ledgerService->initiateGatewayPayment([
             'branch_id' => (int) $validated['branch_id'],
             'student_financial_account_id' => isset($validated['student_financial_account_id']) ? (int) $validated['student_financial_account_id'] : null,
             'guardian_id' => isset($validated['guardian_id']) ? (int) $validated['guardian_id'] : null,
             'payment_method_id' => (int) $validated['payment_method_id'],
             'amount' => MoneyMath::normalize((string) $validated['amount']),
-            'currency_code' => $validated['currency_code'] ?? 'USD',
+            'currency_code' => $validated['currency_code'] ?? FinanceCurrency::defaultCode(),
             'scenario' => $validated['scenario'] ?? 'success',
-        ], $request->user()?->id);
+        ], $user->id);
 
         return response()->json([
             'transaction' => $result['transaction'],
@@ -229,6 +254,12 @@ final class FinancePaymentController extends Controller
 
     public function simulateSandboxWebhook(Request $request, PaymentTransaction $transaction): JsonResponse
     {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
+
         $validated = $request->validate([
             'scenario' => ['required', 'string', 'in:'.implode(',', FakeSandboxGatewayAdapter::SUPPORTED_SCENARIOS)],
             'external_event_id' => ['nullable', 'string', 'max:120'],
@@ -251,7 +282,13 @@ final class FinancePaymentController extends Controller
 
     public function reconcile(Request $request, PaymentTransaction $transaction): RedirectResponse
     {
-        $this->ledgerService->reconcileTransaction($transaction, $request->user()?->id);
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+        FinanceBranchScope::assertBranchAccess($user, $transaction->branch_id);
+
+        $this->ledgerService->reconcileTransaction($transaction, $user->id);
 
         return back()->with('success', 'Transaction reconciled against gateway.');
     }

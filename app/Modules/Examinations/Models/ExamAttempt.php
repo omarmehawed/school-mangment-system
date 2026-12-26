@@ -21,9 +21,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $deadline_at
  * @property Carbon|null $submitted_at
+ * @property Carbon|null $pending_sync_at
+ * @property Carbon|null $local_finalized_at
  * @property int $extra_time_minutes
  * @property int $random_seed
  * @property int $last_sequence_number
+ * @property int $warning_count
+ * @property bool $flagged_for_review
  * @property string|null $ip_address
  * @property string|null $user_agent
  * @property string|null $invalidation_reason
@@ -42,9 +46,13 @@ class ExamAttempt extends Model
         'started_at',
         'deadline_at',
         'submitted_at',
+        'pending_sync_at',
+        'local_finalized_at',
         'extra_time_minutes',
         'random_seed',
         'last_sequence_number',
+        'warning_count',
+        'flagged_for_review',
         'ip_address',
         'user_agent',
         'invalidation_reason',
@@ -60,9 +68,13 @@ class ExamAttempt extends Model
             'started_at' => 'datetime',
             'deadline_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'pending_sync_at' => 'datetime',
+            'local_finalized_at' => 'datetime',
             'extra_time_minutes' => 'integer',
             'random_seed' => 'integer',
             'last_sequence_number' => 'integer',
+            'warning_count' => 'integer',
+            'flagged_for_review' => 'boolean',
         ];
     }
 

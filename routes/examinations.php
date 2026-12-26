@@ -236,6 +236,12 @@ Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->grou
     Route::post('/online/attempts/{attempt}/event', [OnlineExamController::class, 'event'])
         ->middleware('permission:examinations.online.take')
         ->name('online.event');
+    Route::post('/online/attempts/{attempt}/events', [OnlineExamController::class, 'event'])
+        ->middleware('permission:examinations.online.take')
+        ->name('online.events');
+    Route::post('/online/attempts/{attempt}/sync-offline', [OnlineExamController::class, 'syncOffline'])
+        ->middleware('permission:examinations.online.take')
+        ->name('online.sync-offline');
     Route::post('/online/attempts/{attempt}/submit', [OnlineExamController::class, 'submit'])
         ->middleware('permission:examinations.online.take')
         ->name('online.submit');
