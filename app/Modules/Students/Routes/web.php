@@ -11,6 +11,7 @@ use App\Modules\Students\Http\Controllers\PublicAdmissionController;
 use App\Modules\Students\Http\Controllers\StudentClassCardController;
 use App\Modules\Students\Http\Controllers\StudentController;
 use App\Modules\Students\Http\Controllers\StudentDashboardController;
+use App\Modules\Students\Http\Controllers\StudentTrashController;
 use App\Modules\Students\Http\Controllers\StudentDocumentController;
 use App\Modules\Students\Http\Controllers\StudentEnrollmentController;
 use App\Modules\Students\Http\Controllers\StudentImportExportController;
@@ -21,6 +22,19 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
     Route::get('/dashboard', [StudentDashboardController::class, 'index'])
         ->middleware('permission:students.view')
         ->name('dashboard');
+
+    // Students Trash (Permission-Gated, Separate from students.delete)
+    Route::get('/trash', [StudentTrashController::class, 'index'])
+        ->middleware('permission:students.trash.view')
+        ->name('trash.index');
+    Route::delete('/{student}', [StudentTrashController::class, 'destroy'])
+        ->whereNumber('student')
+        ->middleware('permission:students.delete|students.archive|students.update')
+        ->name('destroy');
+    Route::post('/{student}/restore', [StudentTrashController::class, 'restore'])
+        ->whereNumber('student')
+        ->middleware('permission:students.trash.restore')
+        ->name('trash.restore');
 
     // Bulk Student Status Action (Rehabilitation Batch 4)
     Route::post('/bulk-status', [StudentController::class, 'bulkStatus'])

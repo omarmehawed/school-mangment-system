@@ -1043,11 +1043,14 @@ final class TeacherWorkspaceService
             ->values()
             ->all();
 
-        $grades = $scope['subject_ids'] !== []
+        $classSubjectIds = array_values(array_map(static fn (array $s): int => (int) $s['id'], $subjectsTaught));
+        $effectiveSubjectIds = $classSubjectIds !== [] ? $classSubjectIds : $scope['subject_ids'];
+
+        $grades = $effectiveSubjectIds !== []
             ? StudentAssessmentScore::query()
                 ->with(['subject', 'academicTerm'])
                 ->where('student_id', $student->id)
-                ->whereIn('subject_id', $scope['subject_ids'])
+                ->whereIn('subject_id', $effectiveSubjectIds)
                 ->latest('id')
                 ->limit(30)
                 ->get()
@@ -1063,12 +1066,12 @@ final class TeacherWorkspaceService
                 ->all()
             : [];
 
-        $homework = $scope['subject_ids'] !== []
+        $homework = $effectiveSubjectIds !== []
             ? HomeworkSubmission::query()
                 ->with(['homework.subject'])
                 ->where('student_id', $student->id)
-                ->whereHas('homework', static function (Builder $query) use ($scope): void {
-                    $query->whereIn('subject_id', $scope['subject_ids']);
+                ->whereHas('homework', static function (Builder $query) use ($effectiveSubjectIds): void {
+                    $query->whereIn('subject_id', $effectiveSubjectIds);
                 })
                 ->latest('id')
                 ->limit(30)

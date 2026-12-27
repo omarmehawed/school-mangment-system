@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,6 +39,7 @@ use Illuminate\Support\Carbon;
 class Guardian extends Model
 {
     use SoftDeletes;
+    use TracksActorAttribution;
 
     /** @var list<string> */
     protected $fillable = [

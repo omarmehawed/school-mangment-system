@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Academic\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Modules\Academic\Enums\RecordStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class EducationalStage extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'name_ar', 'name_en', 'code', 'description',

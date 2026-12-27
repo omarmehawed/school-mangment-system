@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Finance\Enums\ChargeStatus;
 use App\Modules\SchoolSetup\Models\AcademicYear;
@@ -51,6 +53,8 @@ use Illuminate\Support\Carbon;
  */
 class Charge extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'student_financial_account_id',

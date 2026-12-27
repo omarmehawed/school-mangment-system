@@ -67,6 +67,12 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/staff/{staffProfile}/photo', [\App\Http\Controllers\OfficialPhotoController::class, 'destroyStaff'])
         ->name('staff.photo.destroy');
 
+    // Global Top-Bar Context Switchers (Branch & Academic Year)
+    Route::post('/context/branch', [\App\Http\Controllers\GlobalContextController::class, 'switchBranch'])
+        ->name('context.branch.switch');
+    Route::post('/context/academic-year', [\App\Http\Controllers\GlobalContextController::class, 'switchAcademicYear'])
+        ->name('context.academic-year.switch');
+
     // Central In-App Notification Center (All Workspaces — strictly user-scoped)
     Route::get('/notifications', [\App\Http\Controllers\NotificationCenterController::class, 'index'])
         ->name('notifications.index');
@@ -83,6 +89,24 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/', [\App\Http\Controllers\NotificationCenterController::class, 'announcementsIndex'])->name('index');
             Route::post('/', [\App\Http\Controllers\NotificationCenterController::class, 'publishAnnouncement'])->name('store');
         });
+
+    // System Audit & Deletions Log
+    Route::get('/audit-logs', [\App\Http\Controllers\AuditLogController::class, 'index'])
+        ->middleware('permission:audit_logs.view')
+        ->name('audit-logs.index');
+
+    // Users Trash (Permission-Gated, Separate from users.delete)
+    Route::get('/users/trash', [\App\Modules\Auth\Http\Controllers\UserTrashController::class, 'index'])
+        ->middleware('permission:users.trash.view')
+        ->name('users.trash.index');
+    Route::delete('/users/{user}', [\App\Modules\Auth\Http\Controllers\UserTrashController::class, 'destroy'])
+        ->whereNumber('user')
+        ->middleware('permission:users.delete|users.archive|users.update')
+        ->name('users.destroy');
+    Route::post('/users/{user}/restore', [\App\Modules\Auth\Http\Controllers\UserTrashController::class, 'restore'])
+        ->whereNumber('user')
+        ->middleware('permission:users.trash.restore')
+        ->name('users.trash.restore');
 
     // Digital Consent Forms (Admin / Student Affairs)
     Route::prefix('consent-forms')->name('consent-forms.')->group(static function (): void {

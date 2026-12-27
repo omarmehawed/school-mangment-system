@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\SchoolSetup\Models\AcademicYear;
@@ -32,6 +34,8 @@ use Illuminate\Support\Carbon;
  */
 class AdmissionApplication extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'application_number',

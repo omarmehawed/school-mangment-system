@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\TracksActorAttribution;
 use App\Modules\Auth\Enums\AccountStatus;
 use App\Modules\Auth\Models\AuthenticationLog;
 use App\Modules\Auth\Models\Role;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -51,12 +53,15 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_at',
     'password_changed_at',
     'must_change_password',
+    'created_by',
+    'updated_by',
+    'deleted_by',
 ])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, SoftDeletes, TracksActorAttribution, TwoFactorAuthenticatable;
 
     /** @var list<string> */
     protected $appends = ['avatar_url', 'avatar_thumb_url', 'avatar'];

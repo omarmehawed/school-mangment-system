@@ -175,15 +175,62 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 ],
             );
             $grades[$gd['code']] = $grade;
+            $roomNum = (string) (100 + $gd['order']);
+            $room = \App\Modules\Academic\Models\Classroom::query()->updateOrCreate(
+                ['branch_id' => $branch->id, 'code' => 'RM-'.$roomNum],
+                [
+                    'name' => 'Room '.$roomNum,
+                    'building' => 'Building A',
+                    'floor' => $gd['order'] <= 3 ? '1st Floor' : '2nd Floor',
+                    'room_number' => $roomNum,
+                    'room_type' => 'standard',
+                    'capacity' => 30,
+                    'status' => 'active',
+                ],
+            );
             $classes[$gd['code']] = SchoolClass::query()->updateOrCreate(
                 ['code' => $gd['code'].'-A', 'academic_year_id' => $year->id],
                 [
                     'branch_id' => $branch->id,
                     'grade_level_id' => $grade->id,
+                    'classroom_id' => $room->id,
+                    'capacity' => 30,
                     'section_name' => 'A',
                     'name_en' => $gd['code'].' - Class A',
                     'name_ar' => $gd['ar'].' - فصل أ',
                     'status' => 'active',
+                ],
+            );
+        }
+
+        // Seed 2 Grade 4 students intentionally unassigned to any class for Class Roster modal testing
+        foreach ([['STU-2026-UN1', 'Adam', 'Tarek', 'آدم', 'طارق'], ['STU-2026-UN2', 'Salma', 'Wael', 'سلمى', 'وائل']] as $uDef) {
+            $uStu = Student::query()->updateOrCreate(
+                ['student_number' => $uDef[0]],
+                [
+                    'first_name' => $uDef[1],
+                    'father_full_name' => $uDef[2],
+                    'first_name_en' => $uDef[1],
+                    'last_name_en' => $uDef[2],
+                    'first_name_ar' => $uDef[3],
+                    'last_name_ar' => $uDef[4],
+                    'gender' => $uDef[0] === 'STU-2026-UN1' ? 'male' : 'female',
+                    'date_of_birth' => '2016-06-15',
+                    'identification_type' => 'national_id',
+                    'identification_number' => $uDef[0] === 'STU-2026-UN1' ? '31606150109911' : '31606150109922',
+                    'status' => 'active',
+                ],
+            );
+            StudentEnrollment::query()->firstOrCreate(
+                ['student_id' => $uStu->id, 'academic_year_id' => $year->id],
+                [
+                    'enrollment_number' => 'ENR-'.$uDef[0],
+                    'branch_id' => $branch->id,
+                    'grade_level_id' => $grades['G4']->id,
+                    'school_class_id' => null,
+                    'enrollment_status' => EnrollmentStatus::Active,
+                    'enrollment_date' => '2026-09-01',
+                    'start_date' => '2026-09-01',
                 ],
             );
         }
@@ -716,7 +763,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
             }
         }
 
-        // Previous Academic Year (2025-2026) Arrears on Child 3 (Hana) for Previous-Year Arrears verification
+        // Previous Academic Year (2025-2026) Arrears on Child 3 (Hana) + Historical Context Demo Data
         $prevYear = AcademicYear::query()->firstOrCreate(
             ['school_profile_id' => $year->school_profile_id, 'code' => '2025-2026'],
             [
@@ -728,6 +775,84 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'status' => 'archived',
             ],
         );
+
+        // Historical 2025-2026 enrollment for Child 2 (was Grade 4 in 2025-2026 -> now Grade 5 in 2026-2027)
+        StudentEnrollment::query()->firstOrCreate(
+            ['student_id' => $child2->id, 'academic_year_id' => $prevYear->id],
+            [
+                'enrollment_number' => 'ENR-2025-CHILD2',
+                'branch_id' => $branch->id,
+                'grade_level_id' => $grades['G4']->id,
+                'school_class_id' => null,
+                'enrollment_status' => EnrollmentStatus::Active,
+                'enrollment_date' => '2025-09-01',
+                'start_date' => '2025-09-01',
+            ],
+        );
+
+        // Departed / Transferred student enrolled ONLY in 2025-2026 (NOT in 2026-2027)
+        $departedStudent = Student::query()->updateOrCreate(
+            ['student_number' => 'STU-2025-DEP'],
+            [
+                'first_name' => 'Ziad',
+                'father_full_name' => 'Nabil',
+                'first_name_en' => 'Ziad',
+                'last_name_en' => 'Nabil',
+                'first_name_ar' => 'زياد',
+                'last_name_ar' => 'نبيل',
+                'gender' => 'male',
+                'date_of_birth' => '2015-03-10',
+                'status' => 'withdrawn',
+            ],
+        );
+        StudentEnrollment::query()->firstOrCreate(
+            ['student_id' => $departedStudent->id, 'academic_year_id' => $prevYear->id],
+            [
+                'enrollment_number' => 'ENR-2025-DEP',
+                'branch_id' => $branch->id,
+                'grade_level_id' => $grades['G4']->id,
+                'school_class_id' => null,
+                'enrollment_status' => EnrollmentStatus::Active,
+                'enrollment_date' => '2025-09-01',
+                'start_date' => '2025-09-01',
+            ],
+        );
+
+        // Soft-deleted demo student & soft-deleted demo staff user with deleted_by populated for Trash verification
+        $trashedStu = Student::withTrashed()->firstOrCreate(
+            ['student_number' => 'STU-2026-TRASH'],
+            [
+                'first_name' => 'Tamer',
+                'father_full_name' => 'Adel',
+                'first_name_en' => 'Tamer',
+                'last_name_en' => 'Adel',
+                'first_name_ar' => 'تامر',
+                'last_name_ar' => 'عادل',
+                'gender' => 'male',
+                'status' => 'inactive',
+                'deleted_by' => $admin->id,
+                'deletion_reason' => 'Duplicate registration removed by Admin',
+            ],
+        );
+        if (! $trashedStu->trashed()) {
+            $trashedStu->forceFill(['deleted_by' => $admin->id, 'deletion_reason' => 'Duplicate registration removed by Admin'])->saveQuietly();
+            $trashedStu->delete();
+        }
+
+        $trashedUser = User::withTrashed()->firstOrCreate(
+            ['email' => 'former.staff@school.local'],
+            [
+                'name' => 'Former Staff Member',
+                'username' => 'former_staff',
+                'password' => $password,
+                'status' => 'disabled',
+                'deleted_by' => $admin->id,
+            ],
+        );
+        if (! $trashedUser->trashed()) {
+            $trashedUser->forceFill(['deleted_by' => $admin->id])->saveQuietly();
+            $trashedUser->delete();
+        }
         $c3PriorCharge = $billing->createCharge('demo_seed', 'demo_child3_prior_year_arrears_2500', $child3->id, $guardian->id, $itemTuition->id, [
             'academic_year_id' => $prevYear->id,
             'branch_id' => $branch->id,

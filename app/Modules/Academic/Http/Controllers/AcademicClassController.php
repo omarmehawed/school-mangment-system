@@ -36,7 +36,9 @@ class AcademicClassController extends Controller
         $yearId = $request->has('academic_year_id')
             ? $request->integer('academic_year_id')
             : ($this->yearContext->selectedYearId() ?? 0);
-        $branchId = $request->integer('branch_id');
+        $branchId = $request->filled('branch_id')
+            ? $request->integer('branch_id')
+            : (app(\App\Modules\Auth\Contracts\BranchContext::class)->activeBranchId() ?? 0);
         $stageId = $request->integer('educational_stage_id');
         $gradeId = $request->integer('grade_level_id');
         $classroomId = $request->integer('classroom_id');

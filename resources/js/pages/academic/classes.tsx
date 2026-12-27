@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, DoorOpen, Layers, Pencil, Plus, Search, Users } from 'lucide-react';
+import { Copy, DoorOpen, Eye, Layers, Pencil, Plus, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
@@ -506,15 +506,23 @@ export default function AcademicClassesPage({
                                                 <StatusBadge status={c.status} />
                                             </td>
                                             <td className="p-2 text-end">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    disabled={isReadOnly}
-                                                    onClick={() => openEditClass(c)}
-                                                >
-                                                    <Pencil className="size-3.5" />
-                                                    {isAr ? 'تعديل' : 'Edit'}
-                                                </Button>
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    <Button asChild size="sm" variant="outline" title={isAr ? 'عرض طلاب الفصل' : 'View Class Roster'}>
+                                                        <Link href={`/academic/classes/${c.id}`}>
+                                                            <Eye className="size-3.5 text-primary" />
+                                                            {isAr ? 'الطلاب' : 'Roster'}
+                                                        </Link>
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={isReadOnly}
+                                                        onClick={() => openEditClass(c)}
+                                                    >
+                                                        <Pencil className="size-3.5" />
+                                                        {isAr ? 'تعديل' : 'Edit'}
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))

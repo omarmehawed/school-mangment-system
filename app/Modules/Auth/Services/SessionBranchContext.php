@@ -19,13 +19,9 @@ final class SessionBranchContext implements BranchContext
 
     public function activeBranchId(): ?int
     {
-        if (! $this->isMultiBranchEnabled()) {
-            return null;
-        }
-
         $value = Session::get(self::SESSION_KEY);
 
-        return is_int($value) ? $value : null;
+        return is_numeric($value) ? (int) $value : null;
     }
 
     public function setActiveBranchId(?int $branchId, User $user): void
@@ -34,10 +30,6 @@ final class SessionBranchContext implements BranchContext
             Session::forget(self::SESSION_KEY);
 
             return;
-        }
-
-        if (! $this->isMultiBranchEnabled()) {
-            throw new AuthorizationException('Unauthorized branch context switch.');
         }
 
         if ($user->isSchoolAdministrator()) {

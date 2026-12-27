@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Finance\Enums\PaymentStatus;
 use App\Modules\SchoolSetup\Models\Branch;
@@ -43,6 +45,8 @@ use Illuminate\Support\Carbon;
  */
 class PaymentTransaction extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'reference',

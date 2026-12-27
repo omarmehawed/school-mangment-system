@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\SchoolSetup\Models\Branch;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PayrollRun extends Model
 {
+    use TracksActorAttribution;
+
     protected $table = 'payroll_runs';
 
     /** @var list<string> */

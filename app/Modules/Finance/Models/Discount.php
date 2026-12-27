@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Modules\Finance\Enums\DiscountType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -30,6 +32,8 @@ use Illuminate\Support\Carbon;
  */
 class Discount extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'code',

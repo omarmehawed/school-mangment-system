@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Academic\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
@@ -30,6 +32,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class SchoolClass extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'academic_year_id', 'branch_id', 'grade_level_id', 'educational_system_id', 'classroom_id',

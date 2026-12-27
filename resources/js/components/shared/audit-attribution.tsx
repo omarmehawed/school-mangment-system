@@ -10,16 +10,14 @@ export type AuditActor = {
 type Props = {
     actor?: AuditActor;
     timestamp?: string | null;
-    action?: 'created' | 'updated' | 'recorded' | 'verified';
+    action?: 'created' | 'updated' | 'deleted' | 'recorded' | 'verified';
+    variant?: 'compact' | 'full';
+    creator?: AuditActor;
+    createdAt?: string | null;
+    updater?: AuditActor;
+    updatedAt?: string | null;
     className?: string;
 };
-
-function getInitials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return '?';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function formatRelativeTime(iso: string, isAr: boolean): string {
     const date = new Date(iso);
@@ -39,34 +37,74 @@ function formatRelativeTime(iso: string, isAr: boolean): string {
     });
 }
 
-export function AuditAttribution({ actor, timestamp, action = 'updated', className = '' }: Props) {
-    const { locale } = useLocale();
+export function AuditAttribution({
+    actor,
+    timestamp,
+    action = 'updated',
+    variant = 'compact',
+    creator,
+    createdAt,
+    updater,
+    updatedAt,
+    className = '',
+}: Props) {
+    const { locale, formatDateTime } = useLocale();
     const isAr = locale === 'ar';
+
+    if (variant === 'full' && (creator?.name || updater?.name)) {
+        return (
+            <div className={`flex flex-wrap items-center gap-3 text-xs ${className}`} data-test="audit-attribution-full">
+                {creator?.name && (
+                    <div className="inline-flex items-center gap-1.5 rounded-md border bg-slate-50 px-2 py-1">
+                        <UserAvatar src={creator.avatar_url} name={creator.name} size="xs" />
+                        <span>
+                            <span className="font-semibold text-slate-700">{isAr ? 'تم الإنشاء بواسطة:' : 'Created by:'}</span>{' '}
+                            <strong className="text-slate-900">{creator.name}</strong>
+                            {createdAt ? <span className="ms-1 text-muted-foreground" dir="ltr">({formatDateTime(createdAt)})</span> : null}
+                        </span>
+                    </div>
+                )}
+                {updater?.name && (
+                    <div className="inline-flex items-center gap-1.5 rounded-md border bg-amber-50/60 px-2 py-1">
+                        <UserAvatar src={updater.avatar_url} name={updater.name} size="xs" />
+                        <span>
+                            <span className="font-semibold text-amber-900">{isAr ? 'تم التعديل بواسطة:' : 'Updated by:'}</span>{' '}
+                            <strong className="text-slate-900">{updater.name}</strong>
+                            {updatedAt ? <span className="ms-1 text-muted-foreground" dir="ltr">({formatDateTime(updatedAt)})</span> : null}
+                        </span>
+                    </div>
+                )}
+            </div>
+        );
+    }
 
     if (!actor?.name && !timestamp) {
         return null;
     }
 
     const actionLabel = (() => {
-        if (action === 'created') return isAr ? 'تم الإنشاء بواسطة' : 'Created by';
-        if (action === 'recorded') return isAr ? 'سُجل بواسطة' : 'Recorded by';
-        if (action === 'verified') return isAr ? 'تم التوثيق بواسطة' : 'Verified by';
-        return isAr ? 'تم التعديل بواسطة' : 'Updated by';
+        if (action === 'created') return isAr ? 'تم الإنشاء بواسطة:' : 'Created by:';
+        if (action === 'deleted') return isAr ? 'تم الحذف بواسطة:' : 'Deleted by:';
+        if (action === 'recorded') return isAr ? 'سُجل بواسطة:' : 'Recorded by:';
+        if (action === 'verified') return isAr ? 'تم التوثيق بواسطة:' : 'Verified by:';
+        return isAr ? 'تم التعديل بواسطة:' : 'Updated by:';
     })();
 
     const displayName = actor?.name || (isAr ? 'النظام' : 'System');
-    const initials = getInitials(displayName);
     const relative = timestamp ? formatRelativeTime(timestamp, isAr) : null;
+    const exactTitle = timestamp ? formatDateTime(timestamp) : undefined;
 
     return (
         <div
-            className={`inline-flex items-center gap-1.5 text-[11px] text-muted-foreground ${className}`}
+            className={`inline-flex items-center gap-1.5 text-xs text-slate-700 ${className}`}
+            title={exactTitle}
             data-test="audit-attribution"
         >
             <UserAvatar src={actor?.avatar_url} name={displayName} size="xs" />
             <span>
-                {actionLabel} <span className="font-medium text-foreground/80">{displayName}</span>
-                {relative ? ` · ${relative}` : ''}
+                <span className="font-medium text-muted-foreground">{actionLabel}</span>{' '}
+                <strong className="font-semibold text-foreground">{displayName}</strong>
+                {relative ? <span className="ms-1 text-[11px] text-muted-foreground">· {relative}</span> : null}
             </span>
         </div>
     );

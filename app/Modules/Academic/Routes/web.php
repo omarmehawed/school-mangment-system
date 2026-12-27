@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Academic\Http\Controllers\AcademicClassController;
+use App\Modules\Academic\Http\Controllers\ClassRosterController;
 use App\Modules\Academic\Http\Controllers\AcademicDashboardController;
 use App\Modules\Academic\Http\Controllers\AcademicDepartmentController;
 use App\Modules\Academic\Http\Controllers\BranchAcademicController;
@@ -79,6 +80,11 @@ Route::middleware(['web', 'auth'])->prefix('academic')->name('academic.')->group
 
     // Academic Classes & Sections (with Bulk Generation & Previous-Year Copy)
     Route::get('/classes', [AcademicClassController::class, 'index'])->middleware('permission:academic_classes.view')->name('classes.index');
+    Route::get('/classes/{schoolClass}', [ClassRosterController::class, 'show'])->middleware('permission:academic_classes.view')->name('classes.show');
+    Route::get('/classes/{schoolClass}/unassigned-students', [ClassRosterController::class, 'unassignedStudents'])->middleware('permission:academic_classes.view')->name('classes.unassigned-students');
+    Route::post('/classes/{schoolClass}/assign-students', [ClassRosterController::class, 'assignStudents'])->middleware(['permission:academic_classes.update', ProtectHistoricalAcademicYear::class])->name('classes.assign-students');
+    Route::delete('/classes/{schoolClass}/students/{student}', [ClassRosterController::class, 'removeStudent'])->middleware(['permission:academic_classes.update', ProtectHistoricalAcademicYear::class])->name('classes.students.remove');
+    Route::get('/classes/{schoolClass}/export/{format}', [ClassRosterController::class, 'export'])->middleware('permission:academic_classes.view')->name('classes.export');
     Route::post('/classes', [AcademicClassController::class, 'store'])->middleware(['permission:academic_classes.create', ProtectHistoricalAcademicYear::class])->name('classes.store');
     Route::put('/classes/{schoolClass}', [AcademicClassController::class, 'update'])->middleware(['permission:academic_classes.update', ProtectHistoricalAcademicYear::class])->name('classes.update');
     Route::post('/classes/bulk/preview', [AcademicClassController::class, 'previewBulk'])->middleware('permission:academic_classes.generate')->name('classes.bulk.preview');

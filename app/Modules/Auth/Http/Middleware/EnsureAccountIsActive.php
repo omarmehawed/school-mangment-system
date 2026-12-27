@@ -16,7 +16,12 @@ final class EnsureAccountIsActive
     {
         $user = $request->user();
 
-        if ($user === null || $user->isActive()) {
+        if ($user === null) {
+            return $next($request);
+        }
+
+        $isTrashedUser = method_exists($user, 'trashed') && $user->trashed();
+        if (! $isTrashedUser && $user->isActive()) {
             return $next($request);
         }
 

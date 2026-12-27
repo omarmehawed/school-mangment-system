@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Academic\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Modules\Academic\Enums\ClassroomType;
 use App\Modules\Academic\Enums\RecordStatus;
 use App\Modules\SchoolSetup\Models\Branch;
@@ -29,6 +31,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Classroom extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'branch_id', 'name', 'code', 'building', 'floor', 'room_number',

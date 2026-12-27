@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Staff\Models\FloorSupervisorAssignment;
 use App\Modules\Students\Enums\StudentStatus;
@@ -51,6 +52,7 @@ use Illuminate\Support\Facades\DB;
 class Student extends Model
 {
     use SoftDeletes;
+    use TracksActorAttribution;
 
     /** @var list<string> */
     protected $fillable = [

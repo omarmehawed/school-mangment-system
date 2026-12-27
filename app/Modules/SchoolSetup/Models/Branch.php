@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\SchoolSetup\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 class Branch extends Model
 {
+    use TracksActorAttribution;
+
     /**
      * @var list<string>
      */

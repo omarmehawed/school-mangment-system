@@ -395,6 +395,15 @@ export const navigationItems: NavigationItemConfig[] = [
         order: 5,
         permission: 'roles.view',
     },
+    {
+        id: 'system-audit-logs',
+        labelKey: 'navigation.audit_logs',
+        href: '/audit-logs',
+        icon: ClipboardList,
+        group: 'staff_access',
+        order: 6,
+        permission: 'audit_logs.view',
+    },
 
     // 6. School & System Settings
     {

@@ -46,6 +46,30 @@ class HandleInertiaRequests extends Middleware
 
         $schoolContext = $refCache->schoolContext();
         $enabledModules = $refCache->enabledModules();
+        $yearContextSvc = app(AcademicYearContext::class);
+        $yearContextProp = $yearContextSvc->toInertiaProp();
+        $academicYearsList = \Illuminate\Support\Facades\Schema::hasTable('academic_years')
+            ? \App\Modules\SchoolSetup\Models\AcademicYear::query()
+                ->orderByDesc('is_current')
+                ->orderByDesc('start_date')
+                ->get(['id', 'code', 'name_en', 'name_ar', 'status', 'is_current'])
+                ->map(static fn ($y): array => [
+                    'id' => $y->id,
+                    'code' => $y->code,
+                    'name_en' => $y->name_en,
+                    'name_ar' => $y->name_ar,
+                    'status' => is_object($y->status) ? $y->status->value : (string) $y->status,
+                    'is_current' => (bool) $y->is_current,
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $activeBranchId = $user !== null ? app(\App\Modules\Auth\Contracts\BranchContext::class)->activeBranchId() : null;
+        $activeBranches = $refCache->activeBranches();
+        $selectedBranch = $activeBranchId !== null
+            ? collect($activeBranches)->firstWhere('id', $activeBranchId)
+            : null;
 
         return [
             ...parent::share($request),
@@ -54,7 +78,16 @@ class HandleInertiaRequests extends Middleware
             'direction' => $locale->direction(),
             'school' => $schoolContext,
             'enabledModules' => $enabledModules,
-            'academicYearContext' => app(AcademicYearContext::class)->toInertiaProp(),
+            'academicYearContext' => $yearContextProp,
+            'activeAcademicYear' => $yearContextProp['selected'] ?? null,
+            'academicYears' => $academicYearsList,
+            'branchContext' => [
+                'selected_branch_id' => $activeBranchId,
+                'selected_branch' => $selectedBranch,
+                'branches' => $activeBranches,
+                'is_all_branches' => $activeBranchId === null,
+                'can_switch' => $user !== null && ($user->isSchoolAdministrator() || $user->can('core.dashboard.view')),
+            ],
             'auth' => [
                 'user' => $user,
                 'account' => $user !== null ? app(UserAccountSummaryService::class)->forUser($user) : null,

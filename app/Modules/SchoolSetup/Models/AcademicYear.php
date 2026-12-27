@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\SchoolSetup\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Modules\SchoolSetup\Enums\AcademicYearStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +25,8 @@ use Illuminate\Support\Carbon;
  */
 class AcademicYear extends Model
 {
+    use TracksActorAttribution;
+
     /**
      * @var list<string>
      */

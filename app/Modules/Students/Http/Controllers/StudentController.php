@@ -46,10 +46,18 @@ final class StudentController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
+        $yearContext = app(\App\Modules\SchoolSetup\Services\AcademicYearContext::class);
+        $branchContext = app(\App\Modules\Auth\Contracts\BranchContext::class);
+
         $search = trim((string) $request->query('search', ''));
         $status = $request->query('status');
-        $branchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
-        $academicYearId = $request->filled('academic_year_id') ? $request->integer('academic_year_id') : null;
+        $branchId = $request->filled('branch_id') ? $request->integer('branch_id') : $branchContext->activeBranchId();
+        $isViewingHistorical = $yearContext->isViewingDifferentYear();
+        $currentYear = $yearContext->currentYear();
+        $selectedYear = $yearContext->selectedYear();
+        $academicYearId = $request->filled('academic_year_id')
+            ? $request->integer('academic_year_id')
+            : ($isViewingHistorical ? $selectedYear?->id : null);
         $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
         $schoolClassId = $request->filled('school_class_id') ? $request->integer('school_class_id') : null;
         $financialFilter = (string) $request->query('financial_filter', 'all');
@@ -58,7 +66,13 @@ final class StudentController extends Controller
 
         $students = Student::query()
             ->visibleTo($actor)
-            ->with(['enrollments' => static fn ($q) => $q->with(['academicYear:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])->limit(1)])
+            ->with([
+                'enrollments' => static function ($q) use ($academicYearId): void {
+                    $q->with(['academicYear:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])
+                        ->when($academicYearId !== null, static fn ($sq) => $sq->where('academic_year_id', $academicYearId))
+                        ->latest('id');
+                },
+            ])
             ->when($search !== '', static function ($q) use ($search): void {
                 $q->where(static function ($sub) use ($search): void {
                     $sub->where('student_number', 'like', "%{$search}%")
@@ -121,8 +135,49 @@ final class StudentController extends Controller
             ->paginate(max(1, min((int) $request->integer('per_page', 20), 100)))
             ->withQueryString();
 
+        // Batch-compute current_year_status ONLY when viewing a historical academic year (zero N+1)
+        if ($isViewingHistorical && $currentYear !== null) {
+            $pageStudentIds = collect($students->items())->pluck('id')->all();
+            $currentYearEnrollments = \App\Modules\Students\Models\StudentEnrollment::query()
+                ->with(['gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])
+                ->whereIn('student_id', $pageStudentIds)
+                ->where('academic_year_id', $currentYear->id)
+                ->where('enrollment_status', 'active')
+                ->get()
+                ->keyBy('student_id');
+
+            $students->through(static function (Student $s) use ($currentYearEnrollments, $currentYear): Student {
+                $curEnr = $currentYearEnrollments->get($s->id);
+                if ($curEnr !== null) {
+                    $s->setAttribute('current_year_status', [
+                        'type' => 'currently_in_grade',
+                        'current_year_en' => $currentYear->name_en,
+                        'current_year_ar' => $currentYear->name_ar,
+                        'grade_en' => $curEnr->gradeLevel?->name_en,
+                        'grade_ar' => $curEnr->gradeLevel?->name_ar,
+                        'class_en' => $curEnr->schoolClass?->name_en,
+                        'class_ar' => $curEnr->schoolClass?->name_ar,
+                    ]);
+                } else {
+                    $s->setAttribute('current_year_status', [
+                        'type' => 'no_longer_enrolled',
+                        'current_year_en' => $currentYear->name_en,
+                        'current_year_ar' => $currentYear->name_ar,
+                        'status' => is_object($s->status) ? $s->status->value : (string) $s->status,
+                    ]);
+                }
+
+                return $s;
+            });
+        }
+
+        $canViewTrash = $actor->can('students.trash.view') || $actor->isSchoolAdministrator();
+        $trashedCount = $canViewTrash ? Student::onlyTrashed()->count() : 0;
+
         return Inertia::render('students/index', [
             'students' => $students,
+            'isViewingHistoricalYear' => $isViewingHistorical,
+            'trashedCount' => $trashedCount,
             'statuses' => StudentStatus::values(),
             'filters' => [
                 'search' => $search,
@@ -152,6 +207,8 @@ final class StudentController extends Controller
             'can' => [
                 'bulk_update' => $actor->can('students.update') || $actor->isSchoolAdministrator(),
                 'manage_platform_access' => $actor->can('students.platform_access.manage') || $actor->isSchoolAdministrator(),
+                'view_trash' => $canViewTrash,
+                'delete' => $actor->can('students.delete') || $actor->isSchoolAdministrator(),
             ],
         ]);
     }

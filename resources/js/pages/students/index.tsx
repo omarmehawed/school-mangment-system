@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CheckSquare, FileSpreadsheet, RotateCcw, UserPlus } from 'lucide-react';
+import { CheckSquare, FileSpreadsheet, RotateCcw, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
 import { PageHeader } from '@/components/shared/page-header';
@@ -35,10 +35,20 @@ type StudentRow = {
         grade_level?: { name_en: string; name_ar: string } | null;
         school_class?: { name_en: string; name_ar: string } | null;
     }[];
+    current_year_status?: {
+        type: 'currently_in_grade' | 'no_longer_enrolled';
+        current_year_en: string;
+        current_year_ar: string;
+        grade_en?: string | null;
+        grade_ar?: string | null;
+        status?: string | null;
+    } | null;
 };
 
 type Props = {
     students: { data: StudentRow[]; links?: Array<{ url: string | null; label: string; active: boolean }>; total: number };
+    isViewingHistoricalYear?: boolean;
+    trashedCount?: number;
     statuses: string[];
     filters: {
         search: string;
@@ -60,10 +70,12 @@ type Props = {
     can?: {
         bulk_update: boolean;
         manage_platform_access?: boolean;
+        view_trash?: boolean;
+        delete?: boolean;
     };
 };
 
-export default function StudentsIndex({ students, statuses, filters, options, can }: Props) {
+export default function StudentsIndex({ students, trashedCount = 0, statuses, filters, options, can }: Props) {
     const { locale, t, localized, enumLabel, formatDate, formatNumber } = useLocale();
     const isAr = locale === 'ar';
     const [search, setSearch] = useState(filters.search ?? '');
@@ -164,6 +176,17 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                 }
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {can?.view_trash && (
+                            <Button asChild variant="outline" size="sm" data-test="students-trash-btn">
+                                <Link href="/students/trash">
+                                    <Trash2 className="me-1.5 h-4 w-4 text-rose-600" />
+                                    {isAr ? 'سلة محذوفات الطلاب' : 'Deleted Students Trash'}
+                                    {trashedCount > 0 && (
+                                        <Badge variant="destructive" className="ms-1.5 px-1.5 py-0 text-[10px]">{trashedCount}</Badge>
+                                    )}
+                                </Link>
+                            </Button>
+                        )}
                         <Button asChild variant="outline" size="sm">
                             <a href="/students/class-distribution/export?mode=all_students">
                                 <FileSpreadsheet className="me-1.5 h-4 w-4" />
@@ -432,7 +455,24 @@ export default function StudentsIndex({ students, statuses, filters, options, ca
                                                 <td className="px-4 py-2.5 font-medium">
                                                     <div className="flex items-center gap-2.5">
                                                         <UserAvatar src={(s as { avatar_url?: string | null; photo_url?: string | null }).avatar_url ?? (s as { photo_url?: string | null }).photo_url} name={studentName(s)} size="sm" />
-                                                        <span>{studentName(s)}</span>
+                                                        <div className="space-y-0.5">
+                                                            <div>{studentName(s)}</div>
+                                                            {s.current_year_status && (
+                                                                s.current_year_status.type === 'currently_in_grade' ? (
+                                                                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] text-emerald-800">
+                                                                        {isAr
+                                                                            ? `حالياً: ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
+                                                                            : `Currently: ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] text-rose-800">
+                                                                        {isAr
+                                                                            ? 'لم يعد بالمدرسة حالياً'
+                                                                            : 'No longer at school currently'}
+                                                                    </Badge>
+                                                                )
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-2.5 text-xs text-muted-foreground">

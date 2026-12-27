@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Staff\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Models\SchoolDepartment;
@@ -57,6 +59,8 @@ use Illuminate\Support\Facades\DB;
  */
 class StaffProfile extends Model
 {
+    use TracksActorAttribution;
+
     use SoftDeletes;
 
     /** @var list<string> */

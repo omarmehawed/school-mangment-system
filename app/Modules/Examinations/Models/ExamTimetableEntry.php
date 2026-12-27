@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Examinations\Models;
 
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\Subject;
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
  */
 class ExamTimetableEntry extends Model
 {
+    use TracksActorAttribution;
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_PUBLISHED = 'published';
@@ -46,6 +48,7 @@ class ExamTimetableEntry extends Model
         'start_time',
         'end_time',
         'room_or_committee',
+        'room_ids',
         'notes',
         'status',
         'created_by',
@@ -56,6 +59,7 @@ class ExamTimetableEntry extends Model
     {
         return [
             'exam_date' => 'date',
+            'room_ids' => 'array',
         ];
     }
 
@@ -118,6 +122,7 @@ class ExamTimetableEntry extends Model
             'academic_term_id' => $this->academic_term_id,
             'branch_id' => $this->branch_id,
             'grade_level_id' => $this->grade_level_id,
+            'room_ids' => is_array($this->room_ids) ? array_values(array_map('intval', $this->room_ids)) : [],
             'subject_id' => $this->subject_id,
             'exam_date' => $dateStr,
             'start_time' => $startTime,

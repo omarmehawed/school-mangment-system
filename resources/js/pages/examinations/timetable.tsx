@@ -18,9 +18,20 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
+import { useGlobalContext } from '@/hooks/use-global-context';
 import { useLocale } from '@/lib/i18n';
 
 type NamedOption = { id: number; name_en: string; name_ar: string };
+type ClassroomOption = {
+    id: number;
+    branch_id: number;
+    name: string;
+    code: string;
+    building: string | null;
+    floor: string | null;
+    room_number: string | null;
+    capacity: number;
+};
 
 type Props = {
     entries: ExamTimetableItem[];
@@ -38,13 +49,16 @@ type Props = {
         branches: NamedOption[];
         grades: NamedOption[];
         subjects: NamedOption[];
+        classrooms?: ClassroomOption[];
     };
     can: { manage: boolean };
 };
 
 export default function AdminExamTimetablePage({ entries, serverTime, filters, options, can }: Props) {
     const { locale, localized } = useLocale();
+    const { activeBranchId, activeAcademicYearId } = useGlobalContext();
     const isAr = locale === 'ar';
+    const classrooms = options.classrooms ?? [];
 
     useBreadcrumbs([
         { title: isAr ? 'الامتحانات' : 'Examinations', href: '/examinations' },
@@ -55,15 +69,16 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
     const [editing, setEditing] = useState<ExamTimetableItem | null>(null);
 
     const createForm = useForm({
-        academic_year_id: String(filters.academic_year_id ?? options.academicYears[0]?.id ?? ''),
+        academic_year_id: String(activeAcademicYearId ?? filters.academic_year_id ?? options.academicYears[0]?.id ?? ''),
         academic_term_id: options.terms[0]?.id ? String(options.terms[0].id) : '',
-        branch_id: options.branches[0]?.id ? String(options.branches[0].id) : '',
+        branch_id: String(activeBranchId ?? options.branches[0]?.id ?? ''),
         grade_level_id: options.grades[0]?.id ? String(options.grades[0].id) : '',
         subject_id: options.subjects[0]?.id ? String(options.subjects[0].id) : '',
         exam_date: new Date().toISOString().slice(0, 10),
         start_time: '09:00',
         end_time: '11:00',
         room_or_committee: '',
+        room_ids: [] as number[],
         notes: '',
         status: 'published',
     });
@@ -76,9 +91,20 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
         start_time: '09:00',
         end_time: '11:00',
         room_or_committee: '',
+        room_ids: [] as number[],
         notes: '',
         status: 'published',
     });
+
+    const toggleCreateRoom = (id: number) => {
+        const list = createForm.data.room_ids;
+        createForm.setData('room_ids', list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+    };
+
+    const toggleEditRoom = (id: number) => {
+        const list = editForm.data.room_ids;
+        editForm.setData('room_ids', list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+    };
 
     const applyFilters = (patch: Record<string, string | number | null>) => {
         const merged = { ...filters, ...patch };
@@ -110,6 +136,7 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
             start_time: row.start_time,
             end_time: row.end_time,
             room_or_committee: row.room_or_committee ?? '',
+            room_ids: ((row as unknown as { room_ids?: number[] }).room_ids ?? []),
             notes: row.notes ?? '',
             status: row.status,
         });
@@ -291,17 +318,19 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
                     </DialogHeader>
                     <form onSubmit={submitCreate} className="space-y-3">
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1">
-                                <Label>{isAr ? 'الفرع' : 'Branch'}</Label>
-                                <Select value={createForm.data.branch_id} onValueChange={(v) => createForm.setData('branch_id', v)}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        {options.branches.map((b) => (
-                                            <SelectItem key={b.id} value={String(b.id)}>{localized(b)}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            {activeBranchId === null && (
+                                <div className="space-y-1">
+                                    <Label>{isAr ? 'الفرع' : 'Branch'}</Label>
+                                    <Select value={createForm.data.branch_id} onValueChange={(v) => createForm.setData('branch_id', v)}>
+                                        <SelectTrigger><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {options.branches.map((b) => (
+                                                <SelectItem key={b.id} value={String(b.id)}>{localized(b)}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                             <div className="space-y-1">
                                 <Label>{isAr ? 'الصف الدراسي' : 'Grade Level'}</Label>
                                 <Select value={createForm.data.grade_level_id} onValueChange={(v) => createForm.setData('grade_level_id', v)}>
@@ -351,9 +380,26 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
                                 <Input type="time" value={createForm.data.end_time} onChange={(e) => createForm.setData('end_time', e.target.value)} required />
                             </div>
                         </div>
-                        <div className="space-y-1">
-                            <Label>{isAr ? 'القاعة / اللجنة' : 'Room / Committee'}</Label>
-                            <Input value={createForm.data.room_or_committee} onChange={(e) => createForm.setData('room_or_committee', e.target.value)} />
+                        <div className="space-y-1.5">
+                            <Label>{isAr ? 'قاعات / لجان الامتحان (يمكن اختيار أكثر من قاعة)' : 'Exam Rooms / Committees (Multi-select)'}</Label>
+                            {classrooms.length > 0 ? (
+                                <div className="grid max-h-32 grid-cols-1 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+                                    {classrooms.map((r) => (
+                                        <label key={r.id} className="flex cursor-pointer items-center gap-2 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                checked={createForm.data.room_ids.includes(r.id)}
+                                                onChange={() => toggleCreateRoom(r.id)}
+                                            />
+                                            <span className="truncate">
+                                                {[r.building, r.floor, r.room_number ?? r.code].filter(Boolean).join(' · ')} ({r.capacity})
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Input value={createForm.data.room_or_committee} onChange={(e) => createForm.setData('room_or_committee', e.target.value)} />
+                            )}
                         </div>
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
@@ -384,21 +430,36 @@ export default function AdminExamTimetablePage({ entries, serverTime, filters, o
                                 <Input type="time" value={editForm.data.end_time} onChange={(e) => editForm.setData('end_time', e.target.value)} required />
                             </div>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1">
-                                <Label>{isAr ? 'القاعة / اللجنة' : 'Room / Committee'}</Label>
+                        <div className="space-y-1.5">
+                            <Label>{isAr ? 'قاعات / لجان الامتحان' : 'Exam Rooms / Committees'}</Label>
+                            {classrooms.length > 0 ? (
+                                <div className="grid max-h-32 grid-cols-1 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+                                    {classrooms.map((r) => (
+                                        <label key={r.id} className="flex cursor-pointer items-center gap-2 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                checked={editForm.data.room_ids.includes(r.id)}
+                                                onChange={() => toggleEditRoom(r.id)}
+                                            />
+                                            <span className="truncate">
+                                                {[r.building, r.floor, r.room_number ?? r.code].filter(Boolean).join(' · ')} ({r.capacity})
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            ) : (
                                 <Input value={editForm.data.room_or_committee} onChange={(e) => editForm.setData('room_or_committee', e.target.value)} />
-                            </div>
-                            <div className="space-y-1">
-                                <Label>{isAr ? 'الحالة' : 'Status'}</Label>
-                                <Select value={editForm.data.status} onValueChange={(v) => editForm.setData('status', v)}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="published">{isAr ? 'منشور' : 'Published'}</SelectItem>
-                                        <SelectItem value="draft">{isAr ? 'مسودة' : 'Draft'}</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label>{isAr ? 'الحالة' : 'Status'}</Label>
+                            <Select value={editForm.data.status} onValueChange={(v) => editForm.setData('status', v)}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="published">{isAr ? 'منشور' : 'Published'}</SelectItem>
+                                    <SelectItem value="draft">{isAr ? 'مسودة' : 'Draft'}</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setEditing(null)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>

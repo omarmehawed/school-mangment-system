@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Students\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Students\Enums\StudentDocumentStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +38,8 @@ use Illuminate\Support\Carbon;
  */
 class StudentDocument extends Model
 {
+    use TracksActorAttribution;
+
     use SoftDeletes;
 
     /** @var list<string> */

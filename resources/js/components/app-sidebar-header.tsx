@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Calendar, ChevronDown, Lock, LogOut, RotateCcw, User as UserIcon } from 'lucide-react';
+import { Building2, Calendar, Check, ChevronDown, Lock, LogOut, RotateCcw, User as UserIcon } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { NotificationDropdown } from '@/components/feedback/notification-dropdown';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -15,6 +15,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { useGlobalContext } from '@/hooks/use-global-context';
 import { useInitials } from '@/hooks/use-initials';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { useLocale } from '@/lib/i18n';
@@ -44,9 +45,26 @@ export function AppSidebarHeader({
     const getInitials = useInitials();
     const cleanup = useMobileNavigation();
 
+    const {
+        activeBranchId,
+        activeBranch,
+        branches,
+        canSwitchBranch,
+        activeAcademicYear,
+        academicYears,
+    } = useGlobalContext();
+
     const handleLogout = () => {
         cleanup();
         router.flushAll();
+    };
+
+    const switchBranch = (branchId: number | null) => {
+        router.post('/context/branch', { branch_id: branchId }, { preserveScroll: true });
+    };
+
+    const switchAcademicYear = (academicYearId: number) => {
+        router.post('/context/academic-year', { academic_year_id: academicYearId }, { preserveScroll: true });
     };
 
     const displayName = account?.full_name ?? user?.name ?? '';
@@ -62,12 +80,86 @@ export function AppSidebarHeader({
 
                 <div className="flex shrink-0 items-center gap-2">
                     <GlobalSearchTrigger />
-                    {yearCtx?.selected && !yearCtx.is_viewing_different && (
-                        <Badge variant="outline" className="hidden gap-1.5 font-normal sm:inline-flex">
-                            <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span>{localized(yearCtx.selected)}</span>
-                        </Badge>
+
+                    {/* Global Top-Bar Branch Switcher */}
+                    {canSwitchBranch && branches.length > 0 && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="hidden h-8 gap-1.5 text-xs font-normal sm:inline-flex"
+                                    data-test="topbar-branch-switcher"
+                                >
+                                    <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <span className="max-w-[120px] truncate">
+                                        {activeBranch
+                                            ? (isAr ? activeBranch.name_ar : activeBranch.name_en)
+                                            : (isAr ? 'جميع الفروع' : 'All Branches')}
+                                    </span>
+                                    <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuItem
+                                    onClick={() => switchBranch(null)}
+                                    className="flex cursor-pointer items-center justify-between"
+                                >
+                                    <span>{isAr ? 'جميع الفروع' : 'All Branches'}</span>
+                                    {activeBranchId === null && <Check className="h-3.5 w-3.5 text-primary" />}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                {branches.map((b) => (
+                                    <DropdownMenuItem
+                                        key={b.id}
+                                        onClick={() => switchBranch(b.id)}
+                                        className="flex cursor-pointer items-center justify-between"
+                                    >
+                                        <span className="truncate">{isAr ? b.name_ar : b.name_en}</span>
+                                        {activeBranchId === b.id && <Check className="h-3.5 w-3.5 text-primary" />}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
+
+                    {/* Global Top-Bar Interactive Academic Year Switcher */}
+                    {activeAcademicYear && academicYears.length > 0 && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="hidden h-8 gap-1.5 text-xs font-normal sm:inline-flex"
+                                    data-test="topbar-year-switcher"
+                                >
+                                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                                    <span>{localized(activeAcademicYear)}</span>
+                                    <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                                {academicYears.map((y) => (
+                                    <DropdownMenuItem
+                                        key={y.id}
+                                        onClick={() => switchAcademicYear(y.id)}
+                                        className="flex cursor-pointer items-center justify-between"
+                                    >
+                                        <div className="flex items-center gap-1.5">
+                                            <span>{localized(y)}</span>
+                                            {y.is_current && (
+                                                <Badge variant="secondary" className="px-1 py-0 text-[10px]">
+                                                    {isAr ? 'الحالي' : 'Current'}
+                                                </Badge>
+                                            )}
+                                        </div>
+                                        {activeAcademicYear.id === y.id && <Check className="h-3.5 w-3.5 text-primary" />}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
+
                     <NotificationDropdown />
                     <LanguageSwitcher />
 

@@ -25,6 +25,7 @@ export const en = {
     'navigation.parent_consents': 'Consent Forms',
     'navigation.consent_forms': 'Digital Consent Forms',
     'navigation.ministry_reports': 'Ministry & Statistical Reports',
+    'navigation.audit_logs': 'Audit & Deletions Log',
     'navigation.student_class_card': 'Student Class Card',
     'navigation.setup_wizard': 'Setup Wizard',
     'navigation.school_profile': 'School Profile',

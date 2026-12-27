@@ -25,7 +25,9 @@ class ClassroomController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->string('search'));
-        $branchId = $request->integer('branch_id');
+        $branchId = $request->filled('branch_id')
+            ? $request->integer('branch_id')
+            : (app(\App\Modules\Auth\Contracts\BranchContext::class)->activeBranchId() ?? 0);
         $building = trim((string) $request->string('building'));
         $floor = trim((string) $request->string('floor'));
         $roomType = trim((string) $request->string('room_type'));

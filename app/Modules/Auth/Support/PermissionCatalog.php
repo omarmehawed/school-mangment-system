@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 23;
+    public const int CURRENT_VERSION = 24;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = '1dd533c00d78324f5318d6b3a1765b3e0bf41c5cda8793fd618e3f9f15ca1040';
+    public const string CURRENT_VERSION_HASH = 'db7bf71d94a8715adcbc57dda20020666c6e2132455f2ab0a68b98bc72f30f8d';
 
     public static function catalogHash(): string
     {
@@ -550,6 +550,13 @@ final class PermissionCatalog
             self::item('consents.view', 'student_affairs', 'View Digital Consent Forms', 'عرض الإقرارات والتفويضات الرقمية'),
             self::item('consents.manage', 'student_affairs', 'Create, Edit & Publish Consent Forms', 'إنشاء وتعديل ونشر الإقرارات الرقمية'),
             self::item('consents.remind', 'student_affairs', 'Send Consent Reminders to Parents', 'إرسال تذكيرات الإقرارات لأولياء الأمور'),
+
+            // System Audit Logs & Trash Governance
+            self::item('audit_logs.view', 'core', 'View System Audit & Deletions Log', 'عرض سجل التعديلات والمحذوفات'),
+            self::item('students.trash.view', 'students', 'View Deleted Students Trash', 'عرض سلة محذوفات الطلاب'),
+            self::item('students.trash.restore', 'students', 'Restore Deleted Students', 'استعادة الطلاب المحذوفين'),
+            self::item('users.trash.view', 'users', 'View Deleted Users Trash', 'عرض سلة محذوفات المستخدمين'),
+            self::item('users.trash.restore', 'users', 'Restore Deleted Users', 'استعادة المستخدمين المحذوفين'),
         ];
     }
 

@@ -53,8 +53,14 @@ final class StaffProfileController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
+        $yearContext = app(\App\Modules\SchoolSetup\Services\AcademicYearContext::class);
+        $branchContext = app(\App\Modules\Auth\Contracts\BranchContext::class);
+
         $search = trim((string) $request->query('search', ''));
-        $branchId = $request->query('branch_id');
+        $branchId = $request->filled('branch_id') ? $request->query('branch_id') : $branchContext->activeBranchId();
+        $isViewingHistorical = $yearContext->isViewingDifferentYear();
+        $selectedYear = $yearContext->selectedYear();
+        $currentYear = $yearContext->currentYear();
         $deptId = $request->query('department_id');
         $staffType = $request->query('staff_type');
         $status = $request->query('status');
@@ -86,9 +92,28 @@ final class StaffProfileController extends Controller
             ->when($staffType !== null && $staffType !== '', static fn ($q) => $q->where('staff_type', (string) $staffType))
             ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
             ->when($hasAccount === 'yes', static fn ($q) => $q->whereNotNull('user_id'))
+            ->when($isViewingHistorical && $selectedYear?->end_date !== null, static function ($q) use ($selectedYear): void {
+                $q->where(static function ($sub) use ($selectedYear): void {
+                    $sub->whereNull('hire_date')->orWhereDate('hire_date', '<=', $selectedYear->end_date->toDateString());
+                });
+            })
             ->when($hasAccount === 'no', static fn ($q) => $q->whereNull('user_id'));
 
         $staff = $query->orderByDesc('id')->paginate(15)->withQueryString();
+
+        if ($isViewingHistorical && $currentYear !== null) {
+            $staff->through(static function (StaffProfile $sp) use ($currentYear): StaffProfile {
+                $stVal = is_object($sp->status) ? $sp->status->value : (string) $sp->status;
+                $sp->setAttribute('current_employment_status', [
+                    'type' => $stVal === StaffStatus::Active->value ? 'currently_active' : 'no_longer_employed',
+                    'current_year_en' => $currentYear->name_en,
+                    'current_year_ar' => $currentYear->name_ar,
+                    'status' => $stVal,
+                ]);
+
+                return $sp;
+            });
+        }
 
         $cutoff = now()->addDays($expiringDays)->toDateString();
         $today = now()->toDateString();

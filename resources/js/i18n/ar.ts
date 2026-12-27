@@ -27,6 +27,7 @@ export const ar: Record<TranslationKey, string> = {
     'navigation.parent_consents': 'الإقرارات والموافقات',
     'navigation.consent_forms': 'الإقرارات والتفويضات الرقمية',
     'navigation.ministry_reports': 'تقارير الوزارة والإحصاء',
+    'navigation.audit_logs': 'سجل التعديلات والمحذوفات',
     'navigation.student_class_card': 'بطاقة الفصل',
     'navigation.setup_wizard': 'معالج الإعداد',
     'navigation.school_profile': 'ملف المدرسة',

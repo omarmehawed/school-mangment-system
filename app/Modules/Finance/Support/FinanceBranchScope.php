@@ -56,6 +56,16 @@ final class FinanceBranchScope
     {
         $allowed = self::allowedBranchIds($user);
 
+        // Fall back to Top-Bar SessionBranchContext when no explicit branch_id query param is provided
+        if ($requestedBranchId === null) {
+            $sessionBranchId = app(\App\Modules\Auth\Contracts\BranchContext::class)->activeBranchId();
+            if ($sessionBranchId !== null) {
+                if ($allowed === null || in_array($sessionBranchId, $allowed, true)) {
+                    $requestedBranchId = $sessionBranchId;
+                }
+            }
+        }
+
         if ($allowed === null) {
             return $requestedBranchId !== null ? [$requestedBranchId] : null;
         }

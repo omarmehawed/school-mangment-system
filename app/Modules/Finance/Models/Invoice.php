@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
+
+use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Finance\Enums\InvoiceStatus;
 use App\Modules\SchoolSetup\Models\AcademicYear;
@@ -43,6 +45,8 @@ use Illuminate\Support\Carbon;
  */
 class Invoice extends Model
 {
+    use TracksActorAttribution;
+
     /** @var list<string> */
     protected $fillable = [
         'invoice_number',
