@@ -31,7 +31,7 @@ test('encrypted gateway credentials are masked in UI and preserved on partial up
     $admin->assignRole($adminRole);
 
     PaymentGateway::ensureDefaultsExist();
-    $paymob = PaymentGateway::query()->where('code', 'paymob')->firstOrFail();
+    $paymob = PaymentGateway::query()->where('code', 'gateway_1')->firstOrFail();
 
     // 1. Save live credentials
     $this->actingAs($admin)
@@ -78,29 +78,34 @@ test('encrypted gateway credentials are masked in UI and preserved on partial up
 });
 
 test('multi-gateway category router resolves mapped categories and falls back cleanly on mixed-category invoices', function () {
+    config()->set('finance.gateways', [
+        'gateway_1' => ['key' => 'gateway_1', 'enabled' => true, 'is_default' => true, 'name' => 'Gateway 1', 'driver' => 'generic_http'],
+        'gateway_2' => ['key' => 'gateway_2', 'enabled' => true, 'is_default' => false, 'name' => 'Gateway 2', 'driver' => 'generic_http'],
+        'gateway_3' => ['key' => 'gateway_3', 'enabled' => true, 'is_default' => false, 'name' => 'Gateway 3', 'driver' => 'generic_http'],
+    ]);
     PaymentGateway::ensureDefaultsExist();
-    $paymob = PaymentGateway::query()->where('code', 'paymob')->firstOrFail();
-    $fawry = PaymentGateway::query()->where('code', 'fawry')->firstOrFail();
-    $kashier = PaymentGateway::query()->where('code', 'kashier')->firstOrFail();
+    $gw1 = PaymentGateway::query()->where('code', 'gateway_1')->firstOrFail();
+    $gw2 = PaymentGateway::query()->where('code', 'gateway_2')->firstOrFail();
+    $gw3 = PaymentGateway::query()->where('code', 'gateway_3')->firstOrFail();
 
-    $paymob->update(['is_active' => true, 'is_default' => true]);
-    $fawry->update(['is_active' => true, 'is_default' => false]);
-    $kashier->update(['is_active' => true, 'is_default' => false]);
+    $gw1->update(['is_active' => true, 'is_default' => true]);
+    $gw2->update(['is_active' => true, 'is_default' => false]);
+    $gw3->update(['is_active' => true, 'is_default' => false]);
 
     $tuitionCat = BillableCategory::query()->create(['code' => 'TUIT', 'name_en' => 'Tuition', 'name_ar' => 'مصروفات', 'category_type' => 'tuition']);
     $tripsCat = BillableCategory::query()->create(['code' => 'TRIP', 'name_en' => 'Trips', 'name_ar' => 'رحلات', 'category_type' => 'activity']);
 
-    PaymentGatewayCategoryRoute::query()->create(['billable_category_id' => $tuitionCat->id, 'payment_gateway_id' => $fawry->id]);
-    PaymentGatewayCategoryRoute::query()->create(['billable_category_id' => $tripsCat->id, 'payment_gateway_id' => $kashier->id]);
+    PaymentGatewayCategoryRoute::query()->create(['billable_category_id' => $tuitionCat->id, 'payment_gateway_id' => $gw2->id]);
+    PaymentGatewayCategoryRoute::query()->create(['billable_category_id' => $tripsCat->id, 'payment_gateway_id' => $gw3->id]);
 
     $router = app(PaymentGatewayRouterService::class);
 
     // Single category -> mapped gateway
-    expect($router->resolveForCategoryIds([$tuitionCat->id])?->code)->toBe('fawry');
-    expect($router->resolveForCategoryIds([$tripsCat->id])?->code)->toBe('kashier');
+    expect($router->resolveForCategoryIds([$tuitionCat->id])?->code)->toBe('gateway_2');
+    expect($router->resolveForCategoryIds([$tripsCat->id])?->code)->toBe('gateway_3');
 
-    // Mixed categories -> deterministic fallback to default gateway (paymob)
-    expect($router->resolveForCategoryIds([$tuitionCat->id, $tripsCat->id])?->code)->toBe('paymob');
+    // Mixed categories -> deterministic fallback to default gateway (gateway_1)
+    expect($router->resolveForCategoryIds([$tuitionCat->id, $tripsCat->id])?->code)->toBe('gateway_1');
 });
 
 test('parent checkout enforces IDOR protection, graceful unconfigured notice, and fail-closed idempotent webhooks', function () {
@@ -137,7 +142,7 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
     ]);
 
     PaymentGateway::ensureDefaultsExist();
-    $paymob = PaymentGateway::query()->where('code', 'paymob')->firstOrFail();
+    $paymob = PaymentGateway::query()->where('code', 'gateway_1')->firstOrFail();
 
     // 1. Unrelated parent gets 403 (No IDOR)
     $this->actingAs($otherParentUser)
@@ -178,7 +183,7 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
         ])
         ->assertOk()
         ->assertJsonPath('configured', true)
-        ->assertJsonPath('gateway_code', 'paymob');
+        ->assertJsonPath('gateway_code', 'gateway_1');
 
     $attemptId = $checkoutRes->json('attempt_id');
     $reference = $checkoutRes->json('reference');
@@ -189,7 +194,7 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
         ->assertForbidden();
 
     // 4. Webhook fails closed on invalid signature (401)
-    $this->postJson('/webhooks/payments/paymob', [
+    $this->postJson('/webhooks/payments/gateway_1', [
         'event_id' => 'evt_001',
         'reference' => $reference,
         'status' => 'succeeded',
@@ -199,7 +204,7 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
 
     // 5. Valid signed webhook processes & updates attempt + transaction
     $sig = hash_hmac('sha256', "{$reference}|succeeded|1500.00", 'webhook_secret_xyz');
-    $this->postJson('/webhooks/payments/paymob', [
+    $this->postJson('/webhooks/payments/gateway_1', [
         'event_id' => 'evt_001',
         'reference' => $reference,
         'provider_reference' => 'PM-TX-999',
@@ -213,7 +218,7 @@ test('parent checkout enforces IDOR protection, graceful unconfigured notice, an
     expect(PaymentTransaction::query()->where('reference', $reference)->firstOrFail()->status)->toBe(PaymentStatus::Succeeded);
 
     // 6. Duplicate webhook with same event_id is ignored idempotently
-    $this->postJson('/webhooks/payments/paymob', [
+    $this->postJson('/webhooks/payments/gateway_1', [
         'event_id' => 'evt_001',
         'reference' => $reference,
         'status' => 'succeeded',

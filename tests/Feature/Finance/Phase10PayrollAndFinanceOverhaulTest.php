@@ -53,7 +53,7 @@ it('saves grade prices via Price List Modal (all grades + exceptions) and render
 
     // Student Balances tab renders with exact seeded student rows
     $this->actingAs($admin)
-        ->get('/finance?tab=student_balances')
+        ->get('/finance/hub?tab=student_balances')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('finance/index')
@@ -159,23 +159,23 @@ it('executes full Staff & Teacher Payroll workflow, renders PDFs, and enforces s
 
 it('falls back to .env config when DB gateway credentials are empty and DB credentials take precedence', function (): void {
     PaymentGateway::ensureDefaultsExist();
-    $paymob = PaymentGateway::query()->where('code', 'paymob')->firstOrFail();
+    $gateway = PaymentGateway::query()->where('code', 'gateway_1')->firstOrFail();
 
     // Initially empty DB and empty config
-    config()->set('finance.gateways.paymob.api_key', '');
-    config()->set('finance.gateways.paymob.secret_key', '');
-    expect($paymob->hasLiveCredentials())->toBeFalse();
+    config()->set('finance.gateways.gateway_1.api_key', '');
+    config()->set('finance.gateways.gateway_1.secret_key', '');
+    expect($gateway->hasLiveCredentials())->toBeFalse();
 
     // Fallback to .env / config
-    config()->set('finance.gateways.paymob.api_key', 'env_api_1234');
-    config()->set('finance.gateways.paymob.secret_key', 'env_sec_5678');
-    expect($paymob->hasLiveCredentials())->toBeTrue()
-        ->and($paymob->maskedCredentials()['api_key'])->toBe('••••1234');
+    config()->set('finance.gateways.gateway_1.api_key', 'env_api_1234');
+    config()->set('finance.gateways.gateway_1.secret_key', 'env_sec_5678');
+    expect($gateway->hasLiveCredentials())->toBeTrue()
+        ->and($gateway->maskedCredentials()['api_key'])->toBe('••••1234');
 
     // DB encrypted credentials take precedence over .env
-    $paymob->update(['credentials' => ['api_key' => 'db_api_9999', 'secret_key' => 'db_sec_8888']]);
-    $paymob->refresh();
-    expect($paymob->maskedCredentials()['api_key'])->toBe('••••9999');
+    $gateway->update(['credentials' => ['api_key' => 'db_api_9999', 'secret_key' => 'db_sec_8888']]);
+    $gateway->refresh();
+    expect($gateway->maskedCredentials()['api_key'])->toBe('••••9999');
 });
 
 it('seeds exact clean demo fee math for Child 1, Child 2, and All Children Combined', function (): void {

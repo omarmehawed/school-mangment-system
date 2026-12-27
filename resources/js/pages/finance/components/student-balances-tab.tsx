@@ -1,13 +1,11 @@
-import { Link, router, useForm } from '@inertiajs/react';
-import { ExternalLink, FileText, Percent, Search, Wallet } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { ExternalLink, FileText, Search, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { FormDialog } from '@/components/forms/form-dialog';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useLocale } from '@/lib/i18n';
 import type { GradeLevelLookup } from '../types';
@@ -56,12 +54,6 @@ export function StudentBalancesTab({ data, grades, currencyCode }: Props) {
     const [filter, setFilter] = useState<BalanceFilter>('all');
     const [gradeId, setGradeId] = useState<string>('all');
     const [search, setSearch] = useState('');
-    const [discountStudent, setDiscountStudent] = useState<StudentBalanceRow | null>(null);
-    const discountForm = useForm({
-        discount_type: 'fixed' as 'fixed' | 'percentage',
-        value: '',
-        reason: '',
-    });
 
     const filteredRows = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -262,28 +254,14 @@ export function StudentBalancesTab({ data, grades, currencyCode }: Props) {
                                                 <TableCell className="text-end">
                                                     <div className="flex flex-wrap justify-end gap-1">
                                                         {dueNum > 0 && (
-                                                            <>
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    onClick={() => {
-                                                                        discountForm.reset();
-                                                                        setDiscountStudent(row);
-                                                                    }}
-                                                                    data-test={`quick-discount-btn-${row.id}`}
-                                                                >
-                                                                    <Percent className="me-1 size-3.5" />
-                                                                    {isAr ? 'خصم' : 'Discount'}
-                                                                </Button>
-                                                                <Button
-                                                                    size="sm"
-                                                                    variant="default"
-                                                                    onClick={() => router.get('/finance', { tab: 'payments' }, { preserveState: true })}
-                                                                >
-                                                                    <Wallet className="me-1 size-3.5" />
-                                                                    {isAr ? 'تحصيل' : 'Collect'}
-                                                                </Button>
-                                                            </>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="default"
+                                                                onClick={() => router.get('/finance', { tab: 'payments' }, { preserveState: true })}
+                                                            >
+                                                                <Wallet className="me-1 size-3.5" />
+                                                                {isAr ? 'تحصيل' : 'Collect'}
+                                                            </Button>
                                                         )}
                                                         <Button size="sm" variant="outline" asChild>
                                                             <Link href={`/students/${row.id}`}>
@@ -314,59 +292,6 @@ export function StudentBalancesTab({ data, grades, currencyCode }: Props) {
                     </div>
                 </CardContent>
             </Card>
-
-            <FormDialog
-                open={Boolean(discountStudent)}
-                onOpenChange={(open) => {
-                    if (!open) setDiscountStudent(null);
-                }}
-                title={isAr ? 'إضافة خصم على المصاريف الدراسية' : 'Apply Quick Tuition Discount'}
-                processing={discountForm.processing}
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!discountStudent) return;
-                    discountForm.post(`/finance/students/${discountStudent.id}/quick-discount`, {
-                        preserveScroll: true,
-                        onSuccess: () => setDiscountStudent(null),
-                    });
-                }}
-            >
-                <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label className="text-xs">{isAr ? 'نوع الخصم' : 'Discount Type'}</Label>
-                            <select
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-                                value={discountForm.data.discount_type}
-                                onChange={(e) => discountForm.setData('discount_type', e.target.value as 'fixed' | 'percentage')}
-                            >
-                                <option value="fixed">{isAr ? `مبلغ ثابت (${currencyCode})` : `Fixed Amount (${currencyCode})`}</option>
-                                <option value="percentage">{isAr ? 'نسبة مئوية (%)' : 'Percentage (%)'}</option>
-                            </select>
-                        </div>
-                        <div>
-                            <Label className="text-xs">{isAr ? 'القيمة' : 'Value'}</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                dir="ltr"
-                                value={discountForm.data.value}
-                                onChange={(e) => discountForm.setData('value', e.target.value)}
-                                required
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <Label className="text-xs">{isAr ? 'سبب الخصم (اختياري)' : 'Reason (Optional)'}</Label>
-                        <Input
-                            value={discountForm.data.reason}
-                            onChange={(e) => discountForm.setData('reason', e.target.value)}
-                            placeholder={isAr ? 'مثال: خصم تفوق أو أشقاء' : 'e.g. Sibling or merit discount'}
-                        />
-                    </div>
-                </div>
-            </FormDialog>
         </div>
     );
 }

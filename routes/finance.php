@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Finance\Http\Controllers\FinanceAccountingDashboardController;
 use App\Modules\Finance\Http\Controllers\FinanceBillingController;
 use App\Modules\Finance\Http\Controllers\FinanceCatalogController;
 use App\Modules\Finance\Http\Controllers\FinanceDocumentController;
@@ -10,6 +11,8 @@ use App\Modules\Finance\Http\Controllers\FinancePaymentController;
 use App\Modules\Finance\Http\Controllers\PaymentGatewayAdminController;
 use App\Modules\Finance\Http\Controllers\PaymentWebhookController;
 use App\Modules\Finance\Http\Controllers\PayrollController;
+use App\Modules\Finance\Http\Controllers\SchoolExpenseController;
+use App\Modules\Finance\Http\Controllers\StudentFinanceController;
 use App\Modules\Finance\Http\Middleware\EnsureFinanceModuleEnabled;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
@@ -31,10 +34,81 @@ Route::get('/finance/sandbox/redirect', [FinancePaymentController::class, 'sandb
     ->name('finance.sandbox.redirect');
 
 Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance')->name('finance.')->group(static function (): void {
-    // Unified Finance Hub (Inertia 'finance/index')
-    Route::get('/', [FinanceHubController::class, 'index'])
+    // 1. Executive Accounting Dashboard (Real-Time, Never Cached)
+    Route::get('/', [FinanceAccountingDashboardController::class, 'index'])
         ->middleware('permission:finance.view')
         ->name('index');
+
+    // Legacy unified hub route (kept for backwards compatibility)
+    Route::get('/hub', [FinanceHubController::class, 'index'])
+        ->middleware('permission:finance.view')
+        ->name('hub');
+
+    // 2. Student Finance & Collections + Dedicated Student Finance-Only Profile + 3-Pillar Actions
+    Route::get('/students', [StudentFinanceController::class, 'index'])
+        ->middleware('permission:finance.view')
+        ->name('students.index');
+    Route::get('/students/search', [FinanceHubController::class, 'searchStudents'])
+        ->middleware('permission:finance.view')
+        ->name('students.search');
+    Route::get('/students/{student}', [StudentFinanceController::class, 'show'])
+        ->middleware('permission:finance.view')
+        ->name('students.show');
+    Route::post('/students/{student}/quick-discount', [StudentFinanceController::class, 'quickDiscount'])
+        ->middleware('permission:finance.charges.manage|finance.discounts.approve')
+        ->name('students.quick-discount');
+    Route::post('/tuition/assign', [StudentFinanceController::class, 'assignTuition'])
+        ->middleware('permission:finance.charges.manage|finance.invoices.manage')
+        ->name('tuition.assign');
+    Route::post('/installments/custom', [StudentFinanceController::class, 'createInstallments'])
+        ->middleware('permission:finance.installments.manage|finance.invoices.manage')
+        ->name('installments.custom');
+    Route::post('/other-fees', [StudentFinanceController::class, 'storeOtherFee'])
+        ->middleware('permission:finance.charges.manage|finance.invoices.manage')
+        ->name('other-fees.store');
+    Route::patch('/other-fees/{otherFee}', [StudentFinanceController::class, 'updateOtherFee'])
+        ->middleware('permission:finance.charges.manage|finance.invoices.manage')
+        ->name('other-fees.update');
+    Route::delete('/other-fees/{otherFee}', [StudentFinanceController::class, 'destroyOtherFee'])
+        ->middleware('permission:finance.charges.manage|finance.invoices.manage')
+        ->name('other-fees.destroy');
+
+    // 3. School Operating Expenses (One-Time, Monthly Recurring, Annual Recurring)
+    Route::get('/expenses', [SchoolExpenseController::class, 'index'])
+        ->middleware('permission:finance.expenses.view|finance.view')
+        ->name('expenses.index');
+    Route::post('/expenses/one-time', [SchoolExpenseController::class, 'storeOneTime'])
+        ->middleware('permission:finance.expenses.pay|finance.expenses.manage|finance.view')
+        ->name('expenses.one-time.store');
+    Route::post('/expenses/recurring', [SchoolExpenseController::class, 'storeRecurring'])
+        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->name('expenses.recurring.store');
+    Route::patch('/expenses/{expense}', [SchoolExpenseController::class, 'update'])
+        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->name('expenses.update');
+    Route::delete('/expenses/{expense}', [SchoolExpenseController::class, 'destroy'])
+        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->name('expenses.destroy');
+    Route::post('/expenses/{expense}/mark-paid', [SchoolExpenseController::class, 'markPaid'])
+        ->middleware('permission:finance.expenses.pay|finance.expenses.manage|finance.view')
+        ->name('expenses.mark-paid');
+    Route::delete('/expense-payments/{payment}', [SchoolExpenseController::class, 'destroyPayment'])
+        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->name('expense-payments.destroy');
+    Route::get('/expense-payments/{payment}/receipt', [SchoolExpenseController::class, 'showReceipt'])
+        ->middleware('permission:finance.expenses.view|finance.view')
+        ->name('expense-payments.receipt');
+
+    // 4, 5, 6. Dedicated Payroll, Gateways & Reports Pages
+    Route::get('/payroll', [FinanceHubController::class, 'payrollPage'])
+        ->middleware('permission:finance.payroll.view|finance.view')
+        ->name('payroll.index');
+    Route::get('/gateways', [FinanceHubController::class, 'gatewaysPage'])
+        ->middleware('permission:finance.view')
+        ->name('gateways.index');
+    Route::get('/reports', [FinanceHubController::class, 'reportsPage'])
+        ->middleware('permission:finance.reports.view|finance.view')
+        ->name('reports.index');
 
     // Multi-Gateway Configuration, Category Routing & Attempt Monitor (Phase 5)
     Route::patch('/gateways/{gateway}', [PaymentGatewayAdminController::class, 'updateGateway'])
@@ -46,11 +120,6 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::post('/attempts/{attempt}/reverify', [PaymentGatewayAdminController::class, 'reverifyAttempt'])
         ->middleware('permission:finance.payments.verify|finance.reconciliation.manage')
         ->name('attempts.reverify');
-
-    // Branch-scoped paginated student search
-    Route::get('/students/search', [FinanceHubController::class, 'searchStudents'])
-        ->middleware('permission:finance.view')
-        ->name('students.search');
 
     // Catalog & Pricing
     Route::post('/categories', [FinanceCatalogController::class, 'storeCategory'])
@@ -74,26 +143,6 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::post('/grade-fee-matrix', [FinanceCatalogController::class, 'saveGradeFeeMatrix'])
         ->middleware('permission:finance.catalog.manage|finance.pricing.manage')
         ->name('grade-fee-matrix.save');
-
-    // 3-Pillar Finance Endpoints (Tuition, Flexible Installments, Dynamic Other Fees, Quick Discount)
-    Route::post('/pillars/tuition', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'setTuitionFees'])
-        ->middleware('permission:finance.catalog.manage|finance.charges.manage|finance.invoices.manage')
-        ->name('pillars.tuition.store');
-    Route::post('/pillars/installments', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'createInstallments'])
-        ->middleware('permission:finance.installments.manage|finance.invoices.manage')
-        ->name('pillars.installments.store');
-    Route::post('/pillars/other-fees', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'storeOtherFee'])
-        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
-        ->name('pillars.other-fees.store');
-    Route::put('/pillars/other-fees/{otherFee}', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'updateOtherFee'])
-        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
-        ->name('pillars.other-fees.update');
-    Route::delete('/pillars/other-fees/{otherFee}', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'destroyOtherFee'])
-        ->middleware('permission:finance.catalog.manage|finance.charges.manage')
-        ->name('pillars.other-fees.destroy');
-    Route::post('/students/{student}/quick-discount', [\App\Modules\Finance\Http\Controllers\ThreePillarFinanceController::class, 'applyQuickDiscount'])
-        ->middleware('permission:finance.charges.manage|finance.discounts.approve')
-        ->name('students.quick-discount');
 
     // Billing: Unified Assignment, Charges, Invoices, Installments, Discounts
     Route::post('/assign-fees', [FinanceBillingController::class, 'assignFees'])

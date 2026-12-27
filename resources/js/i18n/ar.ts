@@ -3498,4 +3498,10 @@ export const ar: Record<TranslationKey, string> = {
     'navigation.groups.school_settings': 'إعدادات المدرسة والنظام',
     'navigation.role_access_review': 'مراجعة الصلاحيات',
     'navigation.exam_timetable': 'جدول الامتحانات',
+    'navigation.finance_dashboard': 'لوحة التحكم المالية',
+    'navigation.finance_students': 'مالية الطلاب والتحصيل',
+    'navigation.finance_expenses': 'المصروفات التشغيلية',
+    'navigation.finance_payroll': 'المرتبات والرواتب',
+    'navigation.finance_gateways': 'بوابات الدفع والمحاولات',
+    'navigation.finance_reports': 'التقارير وقفلة اليومية',
 };

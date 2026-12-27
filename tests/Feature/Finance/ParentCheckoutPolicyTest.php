@@ -15,12 +15,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-function activateDemoOnlineGateway(string $code = 'paymob'): PaymentGateway
+function activateDemoOnlineGateway(string $code = 'gateway_1'): PaymentGateway
 {
     $gw = PaymentGateway::query()->where('code', $code)->firstOrFail();
     $gw->update([
         'is_active' => true,
-        'is_default' => $code === 'paymob',
+        'is_default' => $code === 'gateway_1',
         'allowed_methods' => PaymentGateway::METHOD_CARD_AND_WALLET,
         'credentials' => [
             'api_key' => 'live_api_test_1234',
@@ -34,7 +34,7 @@ function activateDemoOnlineGateway(string $code = 'paymob'): PaymentGateway
 
 it('rejects arbitrary/tampered custom payment amounts with 422 and locks checkout to exact installment or invoice amount', function (): void {
     $this->seed(CompleteDemoVerificationSeeder::class);
-    activateDemoOnlineGateway('paymob');
+    activateDemoOnlineGateway('gateway_1');
 
     $parent = User::query()->where('email', 'parent@school.local')->firstOrFail();
     $child2 = Student::query()->where('student_number', 'STU-2026-002')->firstOrFail();
@@ -81,7 +81,7 @@ it('rejects arbitrary/tampered custom payment amounts with 422 and locks checkou
 
 it('enforces Admin-controlled card_only, wallet_only, both, and per-invoice override policies on checkout', function (): void {
     $this->seed(CompleteDemoVerificationSeeder::class);
-    $paymob = activateDemoOnlineGateway('paymob');
+    $paymob = activateDemoOnlineGateway('gateway_1');
 
     $parent = User::query()->where('email', 'parent@school.local')->firstOrFail();
     $child2 = Student::query()->where('student_number', 'STU-2026-002')->firstOrFail();

@@ -214,9 +214,8 @@ final class ParentFinanceDataService
                         'paid_amount' => (float) $inv->paid_amount,
                         'outstanding_amount' => (float) $inv->outstanding_amount,
                         'currency_code' => $inv->currency_code,
-                        'status' => $inv->status->value,
                         'fee_pillar' => $inv->fee_pillar ?? 'tuition',
-                        'school_other_fee_id' => $inv->school_other_fee_id,
+                        'status' => $inv->status->value,
                         'has_installment_plan' => $planInvoiceIds->has($inv->id),
                         'allowed_online_methods' => $policy['allowed_online_methods'],
                         'gateway_name_en' => $policy['gateway']?->name_en,
@@ -340,54 +339,61 @@ final class ParentFinanceDataService
                 ->all()
             : [];
 
-        $activeGradeId = $student->enrollments()->latest('id')->value('grade_level_id');
-        $otherFees = \Illuminate\Support\Facades\Schema::hasTable('school_other_fees')
-            ? \App\Modules\Finance\Models\SchoolOtherFee::query()
-                ->with('paymentGateway:id,code,name_en,name_ar')
-                ->where('status', 'active')
+        $multiChildSummary = $this->buildMultiChildPayerSummary($guardian, $unblockedLinks, $currencyCode);
+
+        $activeOptionalFees = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('school_other_fees')) {
+            $enrGradeId = $student->enrollments()->latest('id')->value('grade_level_id');
+            $paidOptionalFeeIds = Invoice::query()
+                ->where('student_id', $student->id)
+                ->whereNotNull('school_other_fee_id')
+                ->where('outstanding_amount', '<=', 0)
+                ->pluck('school_other_fee_id')
+                ->flip();
+
+            $activeOptionalFees = \App\Modules\Finance\Models\SchoolOtherFee::query()
+                ->with('gateway:id,name_en,name_ar')
+                ->where('obligation_type', 'optional')
+                ->where(static fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
+                ->orderBy('expires_at')
                 ->orderByDesc('id')
                 ->get()
-                ->filter(static function (\App\Modules\Finance\Models\SchoolOtherFee $fee) use ($student, $activeGradeId): bool {
-                    if ($fee->isExpired()) {
-                        return false;
+                ->filter(static function ($fee) use ($student, $enrGradeId): bool {
+                    $ids = is_array($fee->target_ids) ? array_map('intval', $fee->target_ids) : [];
+                    if ($fee->target_scope === 'specific_students') {
+                        return in_array((int) $student->id, $ids, true);
+                    }
+                    if ($fee->target_scope === 'specific_grades') {
+                        return $enrGradeId !== null && in_array((int) $enrGradeId, $ids, true);
                     }
 
-                    return $fee->appliesToStudent($student->id, $activeGradeId !== null ? (int) $activeGradeId : null);
+                    return true;
                 })
-                ->map(static function (\App\Modules\Finance\Models\SchoolOtherFee $fee) use ($invoices): array {
-                    $matchedInv = collect($invoices)->firstWhere('school_other_fee_id', $fee->id);
-
-                    return [
-                        'id' => $fee->id,
-                        'name_en' => $fee->name_en,
-                        'name_ar' => $fee->name_ar,
-                        'amount' => (float) $fee->amount,
-                        'currency_code' => $fee->currency_code,
-                        'obligation_type' => $fee->obligation_type,
-                        'expires_at' => $fee->expires_at?->toIso8601String(),
-                        'allowed_online_methods' => $fee->allowed_online_methods ?: 'both',
-                        'gateway_name_en' => $fee->paymentGateway?->name_en,
-                        'gateway_name_ar' => $fee->paymentGateway?->name_ar,
-                        'invoice_id' => $matchedInv['id'] ?? null,
-                        'is_paid' => $matchedInv !== null && ($matchedInv['outstanding_amount'] ?? 1) <= 0,
-                        'download_url' => $matchedInv['download_url'] ?? null,
-                    ];
-                })
+                ->map(static fn ($fee): array => [
+                    'id' => $fee->id,
+                    'name_en' => $fee->name_en,
+                    'name_ar' => $fee->name_ar,
+                    'amount' => (float) $fee->amount,
+                    'currency_code' => $fee->currency_code,
+                    'expires_at' => $fee->expires_at?->toDateString(),
+                    'is_paid' => $paidOptionalFeeIds->has($fee->id),
+                    'allowed_online_methods' => $fee->allowed_online_methods ?? 'both',
+                    'gateway_name_en' => $fee->gateway?->name_en,
+                    'gateway_name_ar' => $fee->gateway?->name_ar,
+                ])
                 ->values()
-                ->all()
-            : [];
-
-        $multiChildSummary = $this->buildMultiChildPayerSummary($guardian, $unblockedLinks, $currencyCode);
+                ->all();
+        }
 
         return [
             'access_state' => 'available',
             'currency_code' => $currencyCode,
-            'other_fees' => $otherFees,
             'account_summary' => $accountSummary,
             'invoices' => $invoices,
             'installments' => $installments,
             'charges' => $charges,
             'discounts' => $discounts,
+            'active_optional_fees' => $activeOptionalFees,
             'multi_child_summary' => $multiChildSummary,
         ];
     }

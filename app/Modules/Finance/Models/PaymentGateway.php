@@ -82,15 +82,12 @@ class PaymentGateway extends Model
             'secret_key',
             'public_key',
             'hmac_secret',
-            'webhook_secret',
             'merchant_code',
-            'merchant_id',
             'security_key',
             'card_integration_id',
             'wallet_integration_id',
             'iframe_id',
             'base_url',
-            'driver',
             'mode',
         ];
 
@@ -101,15 +98,9 @@ class PaymentGateway extends Model
             $resolved[$field] = $dbVal !== '' ? $dbVal : $envVal;
         }
 
-        // Normalize provider-specific aliases
+        // Normalize provider-specific aliases (e.g., Fawry security_key -> secret_key)
         if ($resolved['secret_key'] === '' && $resolved['security_key'] !== '') {
             $resolved['secret_key'] = $resolved['security_key'];
-        }
-        if ($resolved['hmac_secret'] === '' && $resolved['webhook_secret'] !== '') {
-            $resolved['hmac_secret'] = $resolved['webhook_secret'];
-        }
-        if ($resolved['merchant_code'] === '' && $resolved['merchant_id'] !== '') {
-            $resolved['merchant_code'] = $resolved['merchant_id'];
         }
         if ($resolved['api_key'] === '' && $resolved['merchant_code'] !== '') {
             $resolved['api_key'] = $resolved['merchant_code'];
@@ -172,10 +163,10 @@ class PaymentGateway extends Model
     }
 
     /**
-     * Sync all .env-defined dynamic online gateways + offline school desk channels.
+     * Dynamically sync `.env`-defined online gateways + offline school desk channels.
      */
     public static function ensureDefaultsExist(): void
     {
-        app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->syncFromConfig();
+        app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->sync(true);
     }
 }

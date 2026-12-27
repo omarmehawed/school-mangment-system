@@ -21,6 +21,8 @@ use App\Modules\Finance\Models\Refund;
 use App\Modules\Finance\Models\StudentFinancialAccount;
 use App\Modules\Finance\Services\FinanceReportService;
 use App\Modules\Finance\Support\FinanceBranchScope;
+use App\Modules\Finance\Support\FinanceCurrency;
+use App\Modules\Finance\Support\MoneyMath;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Students\Models\Student;
@@ -445,38 +447,8 @@ final class FinanceHubController extends Controller
             $monthlyPayrollExpense,
         );
 
-        $otherFees = \Illuminate\Support\Facades\Schema::hasTable('school_other_fees')
-            ? \App\Modules\Finance\Models\SchoolOtherFee::query()
-                ->with(['paymentGateway:id,code,name_en,name_ar', 'creator:id,name,avatar_path', 'updater:id,name,avatar_path'])
-                ->orderByDesc('id')
-                ->limit(100)
-                ->get()
-                ->map(static fn (\App\Modules\Finance\Models\SchoolOtherFee $f): array => [
-                    'id' => $f->id,
-                    'academic_year_id' => $f->academic_year_id,
-                    'name_en' => $f->name_en,
-                    'name_ar' => $f->name_ar,
-                    'amount' => (string) $f->amount,
-                    'currency_code' => $f->currency_code,
-                    'obligation_type' => $f->obligation_type,
-                    'expires_at' => $f->expires_at?->toDateString(),
-                    'is_expired' => $f->isExpired(),
-                    'target_scope' => $f->target_scope,
-                    'target_ids' => $f->target_ids ?? [],
-                    'payment_gateway_id' => $f->payment_gateway_id,
-                    'gateway_name' => $f->paymentGateway?->name_en,
-                    'allowed_online_methods' => $f->allowed_online_methods ?: 'both',
-                    'created_by' => $f->creator ? ['id' => $f->creator->id, 'name' => $f->creator->name, 'avatar_url' => $f->creator->avatar_thumb_url] : null,
-                    'updated_by' => $f->updater ? ['id' => $f->updater->id, 'name' => $f->updater->name, 'avatar_url' => $f->updater->avatar_thumb_url] : null,
-                    'updated_at' => $f->updated_at?->toIso8601String(),
-                ])
-                ->values()
-                ->all()
-            : [];
-
         return Inertia::render('finance/index', [
             'activeTab' => $tab,
-            'other_fees' => $otherFees,
             'filters' => [
                 'search' => $search,
                 'branch_id' => $requestedBranchId,
@@ -614,6 +586,219 @@ final class FinanceHubController extends Controller
             'grade_label_ar' => trim(implode(' / ', array_filter([$gradeAr, $classAr]))),
             'outstanding_balance' => $outstandingBalance,
         ];
+    }
+
+    public function payrollPage(Request $request): Response
+    {
+        $user = $request->user();
+        $branchIds = $user !== null ? FinanceBranchScope::resolveFilterBranchIds($user, $request->filled('branch_id') ? $request->integer('branch_id') : null) : null;
+        $refCache = app(\App\Modules\Core\Services\ReferenceDataCacheService::class);
+        $currency = FinanceCurrency::defaultCode();
+
+        $payrollProfiles = [];
+        $payrollRuns = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('staff_salary_profiles')) {
+            $staffMembers = \App\Modules\Staff\Models\StaffProfile::query()
+                ->where('status', 'active')
+                ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
+                ->orderBy('id')
+                ->limit(200)
+                ->get(['id', 'employee_number', 'first_name', 'last_name', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'job_title_en', 'job_title_ar', 'staff_type', 'branch_id']);
+            $profilesByStaff = \App\Modules\Finance\Models\StaffSalaryProfile::query()
+                ->with('updater:id,name,avatar_path')
+                ->whereIn('staff_profile_id', $staffMembers->pluck('id'))
+                ->get()
+                ->keyBy('staff_profile_id');
+
+            $payrollProfiles = $staffMembers->map(static function ($st) use ($profilesByStaff): array {
+                $prof = $profilesByStaff->get($st->id);
+
+                return [
+                    'staff_profile_id' => $st->id,
+                    'employee_number' => $st->employee_number,
+                    'name_en' => \App\Modules\Finance\Services\PayrollService::staffDisplayName($st, false),
+                    'name_ar' => \App\Modules\Finance\Services\PayrollService::staffDisplayName($st, true),
+                    'job_title_en' => $st->job_title_en,
+                    'job_title_ar' => $st->job_title_ar,
+                    'staff_type' => is_object($st->staff_type) ? $st->staff_type->value : (string) $st->staff_type,
+                    'has_profile' => $prof !== null,
+                    'base_salary' => (string) ($prof?->base_salary ?? '0.00'),
+                    'housing_allowance' => (string) ($prof?->housing_allowance ?? '0.00'),
+                    'transport_allowance' => (string) ($prof?->transport_allowance ?? '0.00'),
+                    'other_allowances' => (string) ($prof?->other_allowances ?? '0.00'),
+                    'social_insurance_deduction' => (string) ($prof?->social_insurance_deduction ?? '0.00'),
+                    'tax_deduction' => (string) ($prof?->tax_deduction ?? '0.00'),
+                    'net_monthly' => $prof !== null ? \App\Modules\Finance\Services\PayrollService::netMonthlyFromProfile($prof) : '0.00',
+                    'default_payment_method' => (string) ($prof?->default_payment_method ?? 'cash'),
+                    'bank_name' => $prof?->bank_name,
+                    'bank_account_number' => $prof?->bank_account_number,
+                    'updated_by' => $prof?->updater !== null ? ['id' => $prof->updater->id, 'name' => $prof->updater->name, 'avatar_url' => $prof->updater->avatar_thumb_url ?? $prof->updater->avatar_url] : null,
+                    'updated_at' => $prof?->updated_at?->toIso8601String(),
+                ];
+            })->values()->all();
+
+            $payrollRuns = \App\Modules\Finance\Models\PayrollRun::query()
+                ->with(['items.staffProfile'])
+                ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
+                ->orderByDesc('year')
+                ->orderByDesc('month')
+                ->limit(24)
+                ->get()
+                ->map(static fn ($run): array => [
+                    'id' => $run->id,
+                    'branch_id' => $run->branch_id,
+                    'year' => $run->year,
+                    'month' => $run->month,
+                    'title' => $run->title,
+                    'status' => $run->status,
+                    'total_gross' => (string) $run->total_gross,
+                    'total_allowances' => (string) $run->total_allowances,
+                    'total_deductions' => (string) $run->total_deductions,
+                    'total_net' => (string) $run->total_net,
+                    'currency_code' => $run->currency_code,
+                    'items' => $run->items->map(static fn ($it): array => [
+                        'id' => $it->id,
+                        'staff_profile_id' => $it->staff_profile_id,
+                        'staff_name_en' => \App\Modules\Finance\Services\PayrollService::staffDisplayName($it->staffProfile, false),
+                        'staff_name_ar' => \App\Modules\Finance\Services\PayrollService::staffDisplayName($it->staffProfile, true),
+                        'role_type' => $it->role_type,
+                        'base_salary' => (string) $it->base_salary,
+                        'allowances_total' => (string) $it->allowances_total,
+                        'bonuses' => (string) $it->bonuses,
+                        'deductions_total' => (string) $it->deductions_total,
+                        'absence_deduction' => (string) $it->absence_deduction,
+                        'net_salary' => (string) $it->net_salary,
+                        'payment_status' => $it->payment_status,
+                        'payment_method' => $it->payment_method,
+                        'payment_reference' => $it->payment_reference,
+                        'paid_at' => $it->paid_at?->toIso8601String(),
+                    ])->values()->all(),
+                ])->values()->all();
+        }
+
+        return Inertia::render('finance/payroll', [
+            'currencyCode' => $currency,
+            'profiles' => $payrollProfiles,
+            'runs' => $payrollRuns,
+            'branches' => $refCache->activeBranches(),
+        ]);
+    }
+
+    public function gatewaysPage(Request $request): Response
+    {
+        $synced = app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->sync(true);
+
+        $gateways = $synced->map(static fn (\App\Modules\Finance\Models\PaymentGateway $g): array => [
+            'id' => $g->id,
+            'code' => $g->code,
+            'name_en' => $g->name_en,
+            'name_ar' => $g->name_ar,
+            'provider_type' => $g->provider_type,
+            'driver' => (string) ($g->config['driver'] ?? ($g->provider_type === 'offline' ? 'offline' : 'generic_http')),
+            'is_active' => $g->is_active,
+            'is_default' => $g->is_default,
+            'allowed_methods' => $g->allowed_methods,
+            'has_live_credentials' => $g->hasLiveCredentials(),
+            'masked_credentials' => $g->maskedCredentials(),
+        ])->values()->all();
+
+        $categories = BillableCategory::query()->orderBy('sort_order')->get(['id', 'code', 'name_en', 'name_ar']);
+        $routeRows = \App\Modules\Finance\Models\PaymentGatewayCategoryRoute::query()
+            ->get(['billable_category_id', 'payment_gateway_id', 'allowed_online_methods']);
+
+        $attempts = \App\Modules\Finance\Models\PaymentAttempt::query()
+            ->with(['transaction.financialAccount.student:id,first_name,father_full_name,first_name_en,last_name_en,first_name_ar,last_name_ar,student_number', 'initiator:id,name,email', 'gateway:id,code,name_en,name_ar'])
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(static function (\App\Modules\Finance\Models\PaymentAttempt $a): array {
+                $stu = $a->transaction?->financialAccount?->student;
+
+                return [
+                    'id' => $a->id,
+                    'attempt_reference' => $a->attempt_reference,
+                    'status' => $a->status->value,
+                    'gateway_code' => $a->gateway_code,
+                    'gateway_name_en' => $a->gateway?->name_en ?? $a->gateway_code,
+                    'gateway_name_ar' => $a->gateway?->name_ar ?? $a->gateway_code,
+                    'payment_channel' => $a->payment_channel,
+                    'amount' => (string) ($a->transaction?->amount ?? '0.00'),
+                    'currency_code' => $a->transaction?->currency_code ?? FinanceCurrency::defaultCode(),
+                    'student_name_en' => $stu?->fullName('en') ?? '—',
+                    'student_name_ar' => $stu?->fullName('ar') ?? '—',
+                    'student_number' => $stu?->student_number,
+                    'initiated_by' => $a->initiator?->name,
+                    'failure_reason' => $a->failure_reason,
+                    'created_at' => $a->created_at?->toIso8601String(),
+                    'events' => [],
+                ];
+            })->values()->all();
+
+        return Inertia::render('finance/gateways', [
+            'gateways' => $gateways,
+            'categories' => $categories,
+            'categoryRoutes' => $routeRows->keyBy('billable_category_id')->map(static fn ($r): int => (int) $r->payment_gateway_id)->all(),
+            'categoryRoutePolicies' => $routeRows->keyBy('billable_category_id')->map(static fn ($r): string => (string) ($r->allowed_online_methods ?: 'both'))->all(),
+            'attempts' => $attempts,
+        ]);
+    }
+
+    public function reportsPage(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $branchIds = FinanceBranchScope::resolveFilterBranchIds($user, $request->filled('branch_id') ? $request->integer('branch_id') : null);
+        $currency = FinanceCurrency::defaultCode();
+        $date = is_string($request->query('date')) && $request->query('date') !== '' ? $request->query('date') : now()->toDateString();
+
+        $txs = PaymentTransaction::query()
+            ->whereIn('status', ['confirmed', 'succeeded'])
+            ->whereDate('created_at', $date)
+            ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
+            ->get(['amount', 'payment_channel']);
+
+        $cash = ['total' => '0.00', 'count' => 0];
+        $pos = ['total' => '0.00', 'count' => 0];
+        $online = ['total' => '0.00', 'count' => 0];
+        foreach ($txs as $tx) {
+            $amt = MoneyMath::normalize((string) $tx->amount);
+            $ch = (string) ($tx->payment_channel ?? 'cash_at_school');
+            if ($ch === 'pos_visa_at_school') {
+                $pos['total'] = MoneyMath::add($pos['total'], $amt);
+                $pos['count']++;
+            } elseif ($ch === 'online_gateway') {
+                $online['total'] = MoneyMath::add($online['total'], $amt);
+                $online['count']++;
+            } else {
+                $cash['total'] = MoneyMath::add($cash['total'], $amt);
+                $cash['count']++;
+            }
+        }
+        $grand = MoneyMath::add(MoneyMath::add($cash['total'], $pos['total']), $online['total']);
+
+        $expensesToday = \Illuminate\Support\Facades\Schema::hasTable('school_expense_payments')
+            ? MoneyMath::normalize((string) \App\Modules\Finance\Models\SchoolExpensePayment::query()
+                ->whereDate('paid_at', $date)
+                ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
+                ->sum('amount_paid'))
+            : '0.00';
+
+        return Inertia::render('finance/reports', [
+            'currencyCode' => $currency,
+            'date' => $date,
+            'dailyClosing' => [
+                'date' => $date,
+                'currency_code' => $currency,
+                'cash' => $cash,
+                'pos_visa' => $pos,
+                'online' => $online,
+                'grand_total' => $grand,
+                'total_count' => $txs->count(),
+                'expenses_today' => $expensesToday,
+                'net_day' => MoneyMath::sub($grand, $expensesToday),
+                'pdf_url' => "/finance/reports/daily-closing.pdf?date={$date}",
+            ],
+        ]);
     }
 
     /**

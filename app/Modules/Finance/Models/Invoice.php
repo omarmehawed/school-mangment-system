@@ -52,6 +52,8 @@ class Invoice extends Model
         'guardian_id',
         'academic_year_id',
         'billing_scope',
+        'fee_pillar',
+        'school_other_fee_id',
         'issue_date',
         'due_date',
         'subtotal',
@@ -98,6 +100,12 @@ class Invoice extends Model
     public function paymentGateway(): BelongsTo
     {
         return $this->belongsTo(PaymentGateway::class, 'payment_gateway_id');
+    }
+
+    /** @return BelongsTo<SchoolOtherFee, $this> */
+    public function schoolOtherFee(): BelongsTo
+    {
+        return $this->belongsTo(SchoolOtherFee::class, 'school_other_fee_id');
     }
 
     /** @return BelongsTo<StudentFinancialAccount, $this> */

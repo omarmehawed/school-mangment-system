@@ -41,7 +41,7 @@ final class ParentCheckoutController extends Controller
             'student_id' => ['required', 'integer'],
             'invoice_id' => ['nullable', 'integer'],
             'installment_id' => ['nullable', 'integer'],
-            'other_fee_id' => ['nullable', 'integer'],
+            'optional_fee_id' => ['nullable', 'integer'],
             'charge_id' => ['nullable', 'integer'],
             'amount' => ['nullable', 'numeric', 'min:0.01'],
             'method' => ['required', 'string', 'in:card,wallet'],
@@ -60,18 +60,29 @@ final class ParentCheckoutController extends Controller
         $payableAmount = 0.0;
 
         // Deliverable 1: Compute exact fixed payable amount SERVER-SIDE (never trust arbitrary client amounts)
-        if (! empty($validated['other_fee_id'])) {
-            $otherFee = \App\Modules\Finance\Models\SchoolOtherFee::query()->find((int) $validated['other_fee_id']);
+        if (! empty($validated['optional_fee_id'])) {
+            $otherFee = \App\Modules\Finance\Models\SchoolOtherFee::query()
+                ->where('id', (int) $validated['optional_fee_id'])
+                ->where('obligation_type', 'optional')
+                ->first();
+
             if ($otherFee === null || $otherFee->isExpired()) {
                 return response()->json([
                     'configured' => true,
-                    'message' => __('This optional fee is no longer available or has expired.'),
+                    'message' => __('This optional fee has expired or is no longer available.'),
                 ], 422);
             }
+
             $invoice = app(\App\Modules\Finance\Services\ThreePillarFinanceService::class)
-                ->materializeOptionalFeeInvoiceForStudent($student, $otherFee, $user->id);
+                ->materializeOptionalFeeInvoice($otherFee, $student, $user->id);
             $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
             $payableAmount = round((float) $invoice->outstanding_amount, 2);
+            if ($payableAmount <= 0.00) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __('This optional fee has already been paid.'),
+                ], 422);
+            }
         } elseif (! empty($validated['installment_id'])) {
             $installment = Installment::query()
                 ->with(['plan.invoice.items.charge.billableItem'])

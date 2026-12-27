@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
-use App\Models\User;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Shared\Traits\TracksActorAttribution;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
- * Dynamic "Other Fee" (Pillar 3) — supports both Mandatory and Optional (with expiry date)
- * fees with zero hardcoded fee names.
+ * Pillar 3: Dynamic Other Fee (Mandatory or Optional with Expiry Date).
  *
  * @property int $id
  * @property int|null $branch_id
@@ -30,14 +30,12 @@ use Illuminate\Support\Carbon;
  * @property array<int, int>|null $target_ids
  * @property int|null $payment_gateway_id
  * @property string $allowed_online_methods
- * @property string $status
- * @property int|null $created_by
- * @property int|null $updated_by
- * @property int|null $deleted_by
+ * @property string|null $notes
  */
 class SchoolOtherFee extends Model
 {
     use SoftDeletes;
+    use TracksActorAttribution;
 
     public const OBLIGATION_MANDATORY = 'mandatory';
 
@@ -58,7 +56,7 @@ class SchoolOtherFee extends Model
         'target_ids',
         'payment_gateway_id',
         'allowed_online_methods',
-        'status',
+        'notes',
         'created_by',
         'updated_by',
         'deleted_by',
@@ -81,22 +79,6 @@ class SchoolOtherFee extends Model
             && $this->expires_at->isPast();
     }
 
-    public function appliesToStudent(int $studentId, ?int $gradeLevelId): bool
-    {
-        if ($this->target_scope === 'all_grades') {
-            return true;
-        }
-        $ids = array_map(static fn ($v): int => (int) $v, is_array($this->target_ids) ? $this->target_ids : []);
-        if ($this->target_scope === 'specific_grades') {
-            return $gradeLevelId !== null && in_array($gradeLevelId, $ids, true);
-        }
-        if ($this->target_scope === 'specific_students') {
-            return in_array($studentId, $ids, true);
-        }
-
-        return false;
-    }
-
     /** @return BelongsTo<Branch, $this> */
     public function branch(): BelongsTo
     {
@@ -109,33 +91,15 @@ class SchoolOtherFee extends Model
         return $this->belongsTo(AcademicYear::class);
     }
 
-    /** @return BelongsTo<BillableItem, $this> */
-    public function billableItem(): BelongsTo
-    {
-        return $this->belongsTo(BillableItem::class);
-    }
-
     /** @return BelongsTo<PaymentGateway, $this> */
-    public function paymentGateway(): BelongsTo
+    public function gateway(): BelongsTo
     {
         return $this->belongsTo(PaymentGateway::class, 'payment_gateway_id');
     }
 
-    /** @return BelongsTo<User, $this> */
-    public function creator(): BelongsTo
+    /** @return HasMany<Invoice, $this> */
+    public function invoices(): HasMany
     {
-        return $this->belongsTo(User::class, 'created_by');
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function updater(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'updated_by');
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function deleter(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'deleted_by');
+        return $this->hasMany(Invoice::class, 'school_other_fee_id');
     }
 }

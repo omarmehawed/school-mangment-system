@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 21;
+    public const int CURRENT_VERSION = 22;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = '4af294473a6f7892487f86a4c9493c5196dea196211cb2bbd6b53e0803db2034';
+    public const string CURRENT_VERSION_HASH = 'f5505f2ee324a00d94fb44a4e08739608507e5b3a79ae94af896be4178c2e520';
 
     public static function catalogHash(): string
     {
@@ -462,6 +462,9 @@ final class PermissionCatalog
             self::item('finance.payroll.manage', 'finance', 'Manage Salary Profiles & Payroll Runs', 'إدارة هياكل الرواتب وكشوف المرتبات'),
             self::item('finance.payroll.approve', 'finance', 'Approve Monthly Payroll Runs', 'اعتماد كشوف المرتبات الشهرية'),
             self::item('finance.payroll.pay', 'finance', 'Disburse & Pay Staff Salaries', 'صرف مرتبات الموظفين والمعلمين'),
+            self::item('finance.expenses.view', 'finance', 'View School Operating Expenses', 'عرض المصروفات التشغيلية للمدرسة'),
+            self::item('finance.expenses.manage', 'finance', 'Create & Manage School Operating Expenses', 'إدارة المصروفات التشغيلية للمدرسة'),
+            self::item('finance.expenses.pay', 'finance', 'Record & Pay School Operating Expenses', 'تسجيل وصرف المصروفات التشغيلية'),
             self::item('finance.settings.manage', 'finance', 'Manage Finance Settings', 'إدارة إعدادات الإدارة المالية'),
             self::item('installments.view', 'installments', 'View Installments', 'عرض الأقساط'),
             self::item('installments.create', 'installments', 'Create Installments', 'إنشاء خطط الأقساط'),

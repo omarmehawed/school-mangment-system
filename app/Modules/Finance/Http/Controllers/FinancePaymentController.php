@@ -186,17 +186,12 @@ final class FinancePaymentController extends Controller
         $locale = app()->getLocale();
         $title = $locale === 'ar' ? 'تقرير الإغلاق اليومي للخزنة والتحصيل' : 'Daily Cashier Closing Report';
 
-        $pdfBytes = $pdfService->renderView('pdf.finance.daily-closing', [
+        return $pdfService->downloadView('pdf.finance.daily-closing', [
             'locale' => $locale,
             'dir' => $locale === 'ar' ? 'rtl' : 'ltr',
             'title' => $title,
             'summary' => $summary,
-        ]);
-
-        return response($pdfBytes, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="daily-closing-'.$date.'.pdf"',
-        ]);
+        ], 'daily-closing-'.$date.'.pdf', true);
     }
 
     /**

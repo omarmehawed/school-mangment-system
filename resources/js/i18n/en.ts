@@ -3496,6 +3496,12 @@ export const en = {
     'navigation.groups.school_settings': 'School & System Settings',
     'navigation.role_access_review': 'Access Review',
     'navigation.exam_timetable': 'Exam Timetable',
+    'navigation.finance_dashboard': 'Finance Dashboard',
+    'navigation.finance_students': 'Student Finance & Collections',
+    'navigation.finance_expenses': 'Operating Expenses',
+    'navigation.finance_payroll': 'Payroll & Salaries',
+    'navigation.finance_gateways': 'Gateways & Monitor',
+    'navigation.finance_reports': 'Reports & Daily Closing',
 } as const;
 
 export type TranslationKey = keyof typeof en;

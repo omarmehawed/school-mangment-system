@@ -734,7 +734,7 @@ it('enforces strict RBAC and branch isolation on Finance Hub', function (): void
 
     // Authorized finance user filtering by branchA sees only branchA charges
     $this->actingAs($fx['financeApprover'])
-        ->get(route('finance.index', ['branch_id' => $fx['branchA']->id]))
+        ->get(route('finance.hub', ['branch_id' => $fx['branchA']->id]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('finance/index')
@@ -776,7 +776,7 @@ it('enforces server-side branch scoping for branch-assigned finance users', func
 
     // Removing branch_id filter still restricts to Branch A only (zero Branch B data)
     $this->actingAs($branchCashier)
-        ->get(route('finance.index'))
+        ->get(route('finance.hub'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('finance/index')

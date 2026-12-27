@@ -127,7 +127,7 @@ test('FinanceHubController returns clean student display names (no null null) an
         'start_date' => '2026-09-01',
     ]);
 
-    $response = $this->actingAs($ctx['admin'])->get('/finance?tab=invoices');
+    $response = $this->actingAs($ctx['admin'])->get('/finance/hub?tab=invoices');
     $response->assertOk();
 
     $page = $response->viewData('page');
@@ -176,7 +176,7 @@ test('Grade Fee Matrix saves and updates published PriceLists per grade and pre-
         ])
         ->assertRedirect();
 
-    $page = $this->actingAs($ctx['admin'])->get('/finance?tab=catalog')->viewData('page');
+    $page = $this->actingAs($ctx['admin'])->get('/finance/hub?tab=catalog')->viewData('page');
     $matrix = $page['props']['lookups']['grade_fee_matrix'];
     $key = "{$ctx['year']->id}:{$item->id}";
     expect($matrix[$key][(string) $ctx['grade1']->id])->toBe('13000.00');

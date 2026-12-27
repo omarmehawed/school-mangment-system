@@ -20,7 +20,6 @@ import { PaymentsTab } from './components/payments-tab';
 import { PayrollTab, type PayrollRunRow, type SalaryProfileRow } from './components/payroll-tab';
 import { ReportsTab } from './components/reports-tab';
 import { StudentBalancesTab, type StudentBalancesPayload } from './components/student-balances-tab';
-import { ThreePillarFinanceSection, type OtherFeeRow } from './components/three-pillar-bar';
 import type {
     BillableCategoryRow,
     BillableItemRow,
@@ -66,7 +65,6 @@ type Props = {
     category_routes?: Record<number, number>;
     category_route_policies?: Record<number, 'card_only' | 'wallet_only' | 'both'>;
     payment_attempts?: PaymentAttemptMonitorRow[];
-    other_fees?: OtherFeeRow[];
     student_balances?: StudentBalancesPayload;
     payroll?: {
         profiles: SalaryProfileRow[];
@@ -109,7 +107,6 @@ export default function FinanceHubPage({
     category_routes = {},
     category_route_policies = {},
     payment_attempts = [],
-    other_fees = [],
     student_balances = {
         summary: { total_billed: '0.00', total_collected: '0.00', total_unpaid: '0.00', total_credit: '0.00' },
         rows: [],
@@ -235,20 +232,12 @@ export default function FinanceHubPage({
             {activeTab === 'dashboard' && <DashboardTab metrics={metrics} />}
 
             {activeTab === 'catalog' && (
-                <div className="space-y-6">
-                    <ThreePillarFinanceSection
-                        lookups={lookups}
-                        gateways={gateways}
-                        otherFees={other_fees}
-                        currencyCode={lookups.default_currency || 'EGP'}
-                    />
-                    <CatalogTab
-                        categories={catalog.categories}
-                        items={catalog.items}
-                        priceLists={catalog.price_lists}
-                        lookups={lookups}
-                    />
-                </div>
+                <CatalogTab
+                    categories={catalog.categories}
+                    items={catalog.items}
+                    priceLists={catalog.price_lists}
+                    lookups={lookups}
+                />
             )}
 
             {activeTab === 'student_balances' && (

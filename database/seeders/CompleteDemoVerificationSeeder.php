@@ -492,20 +492,24 @@ final class CompleteDemoVerificationSeeder extends Seeder
             );
         }
 
-        PaymentGateway::ensureDefaultsExist();
-        $firstOnlineGw = PaymentGateway::query()->where('provider_type', 'online')->orderBy('id')->first();
-        if ($firstOnlineGw !== null) {
+        $syncedGateways = app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->sync(true);
+        $primaryOnlineGateway = $syncedGateways->firstWhere('provider_type', 'online');
+        if ($primaryOnlineGateway !== null) {
             PaymentGatewayCategoryRoute::query()->updateOrCreate(
                 ['billable_category_id' => $catTuition->id],
-                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'both'],
+                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'both'],
             );
             PaymentGatewayCategoryRoute::query()->updateOrCreate(
                 ['billable_category_id' => $catPlatform->id],
-                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'card_only'],
+                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'card_only'],
+            );
+            PaymentGatewayCategoryRoute::query()->updateOrCreate(
+                ['billable_category_id' => $catUniform->id],
+                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'card_only'],
             );
             PaymentGatewayCategoryRoute::query()->updateOrCreate(
                 ['billable_category_id' => $catTrips->id],
-                ['payment_gateway_id' => $firstOnlineGw->id, 'allowed_online_methods' => 'wallet_only'],
+                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'wallet_only'],
             );
         }
 
@@ -646,21 +650,93 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'platform_suspended_by' => $admin->id,
             ]);
 
-            // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending)
-            if ($firstOnlineGw !== null) {
+            // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending) using dynamic .env gateway
+            if ($primaryOnlineGateway !== null) {
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-OK'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 1, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 1, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
                 );
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-FAIL'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 2, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 2, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
                 );
                 PaymentAttempt::query()->firstOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-PEND'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $firstOnlineGw->id, 'attempt_number' => 3, 'gateway_code' => $firstOnlineGw->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
+                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 3, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
                 );
             }
+        }
+
+        // 5a. Pillar 3 Dynamic Other Fees (1 Active Optional + 1 Expired Optional for auto-hide test)
+        if (Schema::hasTable('school_other_fees')) {
+            $threePillar = app(\App\Modules\Finance\Services\ThreePillarFinanceService::class);
+            if (! \App\Modules\Finance\Models\SchoolOtherFee::query()->where('name_en', 'Optional Activity Package')->exists()) {
+                $threePillar->createOtherFee([
+                    'branch_id' => $branch->id,
+                    'academic_year_id' => $year->id,
+                    'name_en' => 'Optional Activity Package',
+                    'name_ar' => 'باقة الأنشطة الاختيارية',
+                    'amount' => '750.00',
+                    'obligation_type' => 'optional',
+                    'expires_at' => now()->addDays(20)->toDateString(),
+                    'target_scope' => 'all_grades',
+                    'payment_gateway_id' => $primaryOnlineGateway?->id,
+                    'allowed_online_methods' => 'both',
+                ], $admin->id);
+            }
+            if (! \App\Modules\Finance\Models\SchoolOtherFee::query()->where('name_en', 'Expired Optional Offering')->exists()) {
+                $threePillar->createOtherFee([
+                    'branch_id' => $branch->id,
+                    'academic_year_id' => $year->id,
+                    'name_en' => 'Expired Optional Offering',
+                    'name_ar' => 'عرض اختياري منتهي',
+                    'amount' => '300.00',
+                    'obligation_type' => 'optional',
+                    'expires_at' => now()->subDays(5)->toDateString(),
+                    'target_scope' => 'all_grades',
+                    'payment_gateway_id' => $primaryOnlineGateway?->id,
+                    'allowed_online_methods' => 'card_only',
+                ], $admin->id);
+            }
+        }
+
+        // 5c. School Operating Expenses (3 Monthly [1 paid, 2 unpaid], 1 Annual, 2 One-Time [1 today])
+        if (Schema::hasTable('school_expenses') && ! \App\Modules\Finance\Models\SchoolExpense::query()->where('branch_id', $branch->id)->exists()) {
+            $expService = app(\App\Modules\Finance\Services\SchoolExpenseService::class);
+
+            $m1 = $expService->createRecurringExpense([
+                'branch_id' => $branch->id, 'title' => 'Electricity Bill', 'category' => 'Utilities',
+                'frequency' => 'monthly', 'default_amount' => '4500.00', 'due_day_of_month' => 5,
+            ], $admin->id);
+            $expService->markRecurringPaid($m1, [
+                'period_year' => (int) now()->year, 'period_month' => (int) now()->month,
+                'amount_paid' => '4650.00', 'payment_method' => 'bank_transfer', 'paid_at' => now()->subDays(2),
+            ], $admin->id);
+
+            $expService->createRecurringExpense([
+                'branch_id' => $branch->id, 'title' => 'Water & Gas Utilities', 'category' => 'Utilities',
+                'frequency' => 'monthly', 'default_amount' => '1800.00', 'due_day_of_month' => 10,
+            ], $admin->id);
+
+            $expService->createRecurringExpense([
+                'branch_id' => $branch->id, 'title' => 'Fiber Internet & Telecom', 'category' => 'Telecom',
+                'frequency' => 'monthly', 'default_amount' => '1200.00', 'due_day_of_month' => 15,
+            ], $admin->id);
+
+            $expService->createRecurringExpense([
+                'branch_id' => $branch->id, 'title' => 'Annual Campus Insurance', 'category' => 'Insurance',
+                'frequency' => 'annual', 'default_amount' => '24000.00', 'due_month' => 9,
+            ], $admin->id);
+
+            $expService->recordOneTimeExpense([
+                'branch_id' => $branch->id, 'title' => 'Classroom Supplies Purchase', 'category' => 'Supplies',
+                'amount_paid' => '850.00', 'payment_method' => 'cash', 'paid_at' => now(),
+            ], $admin->id);
+
+            $expService->recordOneTimeExpense([
+                'branch_id' => $branch->id, 'title' => 'AC Maintenance Visit', 'category' => 'Maintenance',
+                'amount_paid' => '1400.00', 'payment_method' => 'cash', 'paid_at' => now()->subDays(4),
+            ], $admin->id);
         }
 
         // 5b. Staff & Teacher Payroll Seeding (Salary Profiles + 1 Paid Run + 1 Draft Run)
