@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Finance\Enums\PaymentAttemptStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -76,5 +77,11 @@ class PaymentAttempt extends Model
     public function initiator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'initiated_by_user_id');
+    }
+
+    /** @return HasMany<PaymentEvent, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(PaymentEvent::class, 'payment_transaction_id', 'payment_transaction_id');
     }
 }

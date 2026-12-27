@@ -95,6 +95,13 @@ Route::prefix('portal/parent')
                 ->middleware('throttle:10,1')
                 ->name('summons.reschedule');
             Route::get('/lost-and-found', [ParentPortalController::class, 'lostAndFound'])->name('lost-and-found');
+            Route::get('/consents', [\App\Modules\Portals\Http\Controllers\ParentConsentController::class, 'index'])->name('consents.index');
+            Route::post('/consents/{response}/sign', [\App\Modules\Portals\Http\Controllers\ParentConsentController::class, 'sign'])
+                ->middleware('throttle:20,1')
+                ->name('consents.sign');
+            Route::get('/consents/{response}/pdf', [\App\Modules\Portals\Http\Controllers\ParentConsentController::class, 'downloadPdf'])
+                ->middleware('throttle:30,1')
+                ->name('consents.pdf');
             Route::get('/notifications', [ParentPortalController::class, 'notifications'])->name('notifications');
             Route::post('/notifications/{notificationId}/read', [ParentPortalController::class, 'markNotificationRead'])
                 ->middleware('throttle:30,1')

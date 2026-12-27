@@ -63,6 +63,12 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::post('/installments/custom', [StudentFinanceController::class, 'createInstallments'])
         ->middleware('permission:finance.installments.manage|finance.invoices.manage')
         ->name('installments.custom');
+    Route::get('/other-fees', [StudentFinanceController::class, 'otherFeesIndex'])
+        ->middleware('permission:finance.view')
+        ->name('other-fees.index');
+    Route::get('/other-fees/{otherFee}', [StudentFinanceController::class, 'otherFeeShow'])
+        ->middleware('permission:finance.view')
+        ->name('other-fees.show');
     Route::post('/other-fees', [StudentFinanceController::class, 'storeOtherFee'])
         ->middleware('permission:finance.charges.manage|finance.invoices.manage')
         ->name('other-fees.store');
@@ -106,6 +112,12 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::get('/gateways', [FinanceHubController::class, 'gatewaysPage'])
         ->middleware('permission:finance.view')
         ->name('gateways.index');
+    Route::get('/gateways/attempts', [PaymentGatewayAdminController::class, 'attempts'])
+        ->middleware('permission:finance.view')
+        ->name('gateways.attempts');
+    Route::post('/gateways/default-routing', [PaymentGatewayAdminController::class, 'saveDefaultRouting'])
+        ->middleware('permission:finance.settings.manage')
+        ->name('gateways.default-routing.save');
     Route::get('/reports', [FinanceHubController::class, 'reportsPage'])
         ->middleware('permission:finance.reports.view|finance.view')
         ->name('reports.index');

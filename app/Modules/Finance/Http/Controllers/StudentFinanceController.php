@@ -20,17 +20,21 @@ use App\Modules\Finance\Support\FinanceBranchScope;
 use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
 use App\Modules\SchoolSetup\Models\AcademicYear;
+use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\Student;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Dedicated Student Finance & Collections Hub (`/finance/students`)
- * and Finance-Only Student Profile (`/finance/students/{student}`),
- * plus the 3-Pillar mutations (Tuition, Custom Installments, Other Fees) & Quick Discount.
+ * Dedicated Student Finance & Collections Hub (`/finance/students`),
+ * Finance-Only Student Profile (`/finance/students/{student}`),
+ * Dedicated Other Fees (`/finance/other-fees` & `/finance/other-fees/{otherFee}`),
+ * plus the 3-Pillar mutations & Quick Discount.
  */
 final class StudentFinanceController extends Controller
 {
@@ -67,8 +71,9 @@ final class StudentFinanceController extends Controller
         }
 
         $studentModels = $studentsQuery->get();
+        $studentIds = $studentModels->pluck('id');
         $accounts = StudentFinancialAccount::query()
-            ->whereIn('student_id', $studentModels->pluck('id'))
+            ->whereIn('student_id', $studentIds)
             ->get()
             ->keyBy('student_id');
 
@@ -82,26 +87,41 @@ final class StudentFinanceController extends Controller
             ->flip();
 
         $tuitionByStudent = Invoice::query()
-            ->whereIn('student_id', $studentModels->pluck('id'))
+            ->whereIn('student_id', $studentIds)
             ->where('fee_pillar', 'tuition')
             ->selectRaw('student_id, SUM(total_amount) as total_amt')
             ->groupBy('student_id')
             ->pluck('total_amt', 'student_id');
 
         $otherByStudent = Invoice::query()
-            ->whereIn('student_id', $studentModels->pluck('id'))
+            ->whereIn('student_id', $studentIds)
             ->where('fee_pillar', 'other_mandatory')
             ->selectRaw('student_id, SUM(total_amount) as total_amt')
             ->groupBy('student_id')
             ->pluck('total_amt', 'student_id');
 
-        $rows = $studentModels->map(static function (Student $s) use ($accounts, $overdueAccountIds, $tuitionByStudent, $otherByStudent): array {
+        // Single aggregate query for Previous Academic Year Arrears (zero N+1)
+        $activeYearId = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('id')->value('id');
+        $prevArrearsByStudent = $activeYearId !== null
+            ? Invoice::query()
+                ->whereIn('student_id', $studentIds)
+                ->whereNotNull('academic_year_id')
+                ->where('academic_year_id', '!=', $activeYearId)
+                ->where('outstanding_amount', '>', 0)
+                ->whereNotIn('status', ['void', 'cancelled', 'paid'])
+                ->selectRaw('student_id, SUM(outstanding_amount) as arrears_total')
+                ->groupBy('student_id')
+                ->pluck('arrears_total', 'student_id')
+            : collect();
+
+        $rows = $studentModels->map(static function (Student $s) use ($accounts, $overdueAccountIds, $tuitionByStudent, $otherByStudent, $prevArrearsByStudent): array {
             $acc = $accounts->get($s->id);
             $enr = $s->enrollments->first();
             $guardian = $s->guardians->first();
             $balance = (string) ($acc?->balance ?? '0.00');
             $remainingDue = MoneyMath::max('0.00', $balance);
             $credit = (string) ($acc?->unallocated_credit ?? '0.00');
+            $prevArrears = MoneyMath::normalize((string) ($prevArrearsByStudent[$s->id] ?? '0'));
 
             return [
                 'id' => $s->id,
@@ -124,38 +144,12 @@ final class StudentFinanceController extends Controller
                 'remaining_due' => $remainingDue,
                 'credit_balance' => MoneyMath::normalize($credit),
                 'has_overdue' => $acc !== null && $overdueAccountIds->has($acc->id),
+                'has_previous_arrears' => (float) $prevArrears > 0.0,
+                'previous_arrears_total' => $prevArrears,
                 'is_platform_suspended' => (bool) $s->is_platform_suspended,
                 'platform_suspension_type' => $s->platform_suspension_type,
             ];
         })->values()->all();
-
-        $otherFees = Schema::hasTable('school_other_fees')
-            ? SchoolOtherFee::query()
-                ->with(['gateway:id,code,name_en,name_ar', 'creator:id,name,avatar_path', 'updater:id,name,avatar_path'])
-                ->orderByDesc('id')
-                ->limit(100)
-                ->get()
-                ->map(static fn (SchoolOtherFee $f): array => [
-                    'id' => $f->id,
-                    'academic_year_id' => $f->academic_year_id,
-                    'name_en' => $f->name_en,
-                    'name_ar' => $f->name_ar,
-                    'amount' => (string) $f->amount,
-                    'currency_code' => $f->currency_code,
-                    'obligation_type' => $f->obligation_type,
-                    'expires_at' => $f->expires_at?->toDateString(),
-                    'is_expired' => $f->isExpired(),
-                    'target_scope' => $f->target_scope,
-                    'target_ids' => $f->target_ids ?? [],
-                    'payment_gateway_id' => $f->payment_gateway_id,
-                    'gateway_name' => $f->gateway?->name_en,
-                    'allowed_online_methods' => $f->allowed_online_methods,
-                    'actor' => $f->primaryAuditActor(),
-                    'updated_at' => $f->updated_at?->toIso8601String(),
-                ])
-                ->values()
-                ->all()
-            : [];
 
         $openDrawer = CashDrawerSession::query()
             ->where('status', CashDrawerStatus::Open->value)
@@ -168,7 +162,6 @@ final class StudentFinanceController extends Controller
         return Inertia::render('finance/students', [
             'currencyCode' => $currency,
             'students' => $rows,
-            'otherFees' => $otherFees,
             'onlineGateways' => $onlineGateways,
             'hasOpenCashDrawer' => $openDrawer !== null,
             'openCashDrawerNumber' => $openDrawer?->session_number,
@@ -184,8 +177,343 @@ final class StudentFinanceController extends Controller
     }
 
     /**
+     * Dedicated Other Fees Page (`GET /finance/other-fees`).
+     */
+    public function otherFeesIndex(Request $request): Response
+    {
+        $perPage = max(1, min((int) $request->integer('per_page', 20), 100));
+        $academicYearId = $request->filled('academic_year_id') ? $request->integer('academic_year_id') : null;
+        $obligationType = trim((string) $request->query('obligation_type', 'all'));
+        $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
+        $search = trim((string) $request->query('search', ''));
+        $currency = FinanceCurrency::defaultCode();
+
+        $refCache = app(ReferenceDataCacheService::class);
+        $gradeLevels = collect($refCache->gradeLevels());
+        $gradeMap = $gradeLevels->keyBy('id');
+
+        $query = SchoolOtherFee::query()
+            ->with([
+                'academicYear:id,name_en,name_ar,is_current',
+                'gateway:id,code,name_en,name_ar',
+                'creator:id,name,avatar_path',
+                'updater:id,name,avatar_path',
+            ]);
+
+        if ($academicYearId !== null) {
+            $query->where('academic_year_id', $academicYearId);
+        }
+        if (in_array($obligationType, ['mandatory', 'optional'], true)) {
+            $query->where('obligation_type', $obligationType);
+        }
+        if ($search !== '') {
+            $query->where(static function (Builder $q) use ($search): void {
+                $like = "%{$search}%";
+                $q->where('name_en', 'like', $like)->orWhere('name_ar', 'like', $like);
+            });
+        }
+        if ($gradeLevelId !== null) {
+            $query->where(static function (Builder $q) use ($gradeLevelId): void {
+                $q->where('target_scope', 'all_grades')
+                    ->orWhere(static function (Builder $sub) use ($gradeLevelId): void {
+                        $sub->where('target_scope', 'specific_grades')
+                            ->whereJsonContains('target_ids', $gradeLevelId);
+                    });
+            });
+        }
+
+        $paginator = $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $paginator->through(static function (SchoolOtherFee $f) use ($gradeMap): array {
+            $ids = is_array($f->target_ids) ? array_map('intval', $f->target_ids) : [];
+            $targetGradeNamesEn = [];
+            $targetGradeNamesAr = [];
+            if ($f->target_scope === 'specific_grades') {
+                foreach ($ids as $gid) {
+                    $g = $gradeMap->get($gid);
+                    if ($g !== null) {
+                        $targetGradeNamesEn[] = is_array($g) ? ($g['name_en'] ?? "#{$gid}") : ($g->name_en ?? "#{$gid}");
+                        $targetGradeNamesAr[] = is_array($g) ? ($g['name_ar'] ?? $g['name_en'] ?? "#{$gid}") : ($g->name_ar ?? $g->name_en ?? "#{$gid}");
+                    }
+                }
+            }
+
+            return [
+                'id' => $f->id,
+                'academic_year_id' => $f->academic_year_id,
+                'academic_year_en' => $f->academicYear?->name_en ?? '—',
+                'academic_year_ar' => $f->academicYear?->name_ar ?? '—',
+                'name_en' => $f->name_en,
+                'name_ar' => $f->name_ar,
+                'amount' => MoneyMath::normalize((string) $f->amount),
+                'currency_code' => $f->currency_code,
+                'obligation_type' => $f->obligation_type,
+                'expires_at' => $f->expires_at?->toDateString(),
+                'is_expired' => $f->isExpired(),
+                'target_scope' => $f->target_scope,
+                'target_ids' => $ids,
+                'target_grade_names_en' => $targetGradeNamesEn,
+                'target_grade_names_ar' => $targetGradeNamesAr,
+                'payment_gateway_id' => $f->payment_gateway_id,
+                'gateway_name_en' => $f->gateway?->name_en,
+                'gateway_name_ar' => $f->gateway?->name_ar,
+                'allowed_online_methods' => $f->allowed_online_methods,
+                'notes' => $f->notes,
+                'actor' => $f->primaryAuditActor(),
+                'updated_at' => $f->updated_at?->toIso8601String(),
+            ];
+        });
+
+        $onlineGateways = $this->gatewaySync->onlineGateways()->map(static fn ($g): array => [
+            'id' => $g->id,
+            'code' => $g->code,
+            'name' => $g->name_en,
+            'driver' => (string) ($g->config['driver'] ?? 'generic_http'),
+            'is_active' => $g->is_active,
+        ])->values()->all();
+
+        $studentsLookup = Student::query()
+            ->orderBy('id')
+            ->limit(300)
+            ->get(['id', 'student_number', 'first_name', 'father_full_name', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar'])
+            ->map(static fn (Student $s): array => [
+                'id' => $s->id,
+                'student_number' => $s->student_number,
+                'name_en' => $s->fullName('en'),
+                'name_ar' => $s->fullName('ar'),
+            ])->values()->all();
+
+        return Inertia::render('finance/other-fees', [
+            'currencyCode' => $currency,
+            'otherFees' => $paginator,
+            'onlineGateways' => $onlineGateways,
+            'filters' => [
+                'academic_year_id' => $academicYearId ? (string) $academicYearId : '',
+                'obligation_type' => $obligationType,
+                'grade_level_id' => $gradeLevelId ? (string) $gradeLevelId : '',
+                'search' => $search,
+            ],
+            'lookups' => [
+                'grade_levels' => $gradeLevels->values()->all(),
+                'academic_years' => AcademicYear::query()
+                    ->orderByDesc('is_current')
+                    ->orderByDesc('id')
+                    ->get(['id', 'name_en', 'name_ar', 'is_current']),
+                'students' => $studentsLookup,
+            ],
+        ]);
+    }
+
+    /**
+     * Dedicated Other Fee Details & Tracking Mini-Dashboard (`GET /finance/other-fees/{otherFee}`).
+     */
+    public function otherFeeShow(Request $request, SchoolOtherFee $otherFee): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $branchIds = FinanceBranchScope::resolveFilterBranchIds($user, $request->filled('branch_id') ? $request->integer('branch_id') : null);
+        $perPage = max(1, min((int) $request->integer('per_page', 25), 100));
+        $search = trim((string) $request->query('search', ''));
+        $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
+        $statusFilter = trim((string) $request->query('status', 'all'));
+
+        $otherFee->load(['academicYear:id,name_en,name_ar', 'gateway:id,code,name_en,name_ar', 'creator:id,name,avatar_path', 'updater:id,name,avatar_path']);
+
+        $refCache = app(ReferenceDataCacheService::class);
+        $gradeLevels = collect($refCache->gradeLevels());
+        $gradeMap = $gradeLevels->keyBy('id');
+
+        $targetIds = is_array($otherFee->target_ids) ? array_map('intval', $otherFee->target_ids) : [];
+        $targetGradeNamesEn = [];
+        $targetGradeNamesAr = [];
+        if ($otherFee->target_scope === 'specific_grades') {
+            foreach ($targetIds as $gid) {
+                $g = $gradeMap->get($gid);
+                if ($g !== null) {
+                    $targetGradeNamesEn[] = is_array($g) ? ($g['name_en'] ?? "#{$gid}") : ($g->name_en ?? "#{$gid}");
+                    $targetGradeNamesAr[] = is_array($g) ? ($g['name_ar'] ?? $g['name_en'] ?? "#{$gid}") : ($g->name_ar ?? $g->name_en ?? "#{$gid}");
+                }
+            }
+        }
+
+        // Resolve all targeted active students cleanly (zero N+1)
+        $studentsQuery = Student::query()
+            ->with([
+                'enrollments' => static fn ($q) => $q->with('gradeLevel:id,name_en,name_ar')->latest('id'),
+            ])
+            ->where('status', 'active');
+
+        if ($branchIds !== null) {
+            $studentsQuery->whereHas('enrollments', static fn ($q) => $q->whereIn('branch_id', $branchIds));
+        }
+
+        if ($otherFee->target_scope === 'specific_students') {
+            $studentsQuery->whereIn('id', $targetIds !== [] ? $targetIds : [0]);
+        } elseif ($otherFee->target_scope === 'specific_grades') {
+            $studentsQuery->whereHas('enrollments', static function (Builder $eq) use ($targetIds, $otherFee): void {
+                $eq->whereIn('grade_level_id', $targetIds !== [] ? $targetIds : [0])
+                    ->where('enrollment_status', EnrollmentStatus::Active->value)
+                    ->when($otherFee->academic_year_id !== null, static fn ($q) => $q->where('academic_year_id', $otherFee->academic_year_id));
+            });
+        } else {
+            $studentsQuery->whereHas('enrollments', static function (Builder $eq) use ($otherFee): void {
+                $eq->where('enrollment_status', EnrollmentStatus::Active->value)
+                    ->when($otherFee->academic_year_id !== null, static fn ($q) => $q->where('academic_year_id', $otherFee->academic_year_id));
+            });
+        }
+
+        $targetedStudents = $studentsQuery->orderBy('id')->get([
+            'id', 'student_number', 'first_name', 'father_full_name', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'photo_path', 'user_id',
+        ]);
+
+        // Load all invoices & allocations linked to this Other Fee in 1 eager query
+        $invoicesByStudent = Invoice::query()
+            ->with(['allocations.transaction' => static fn ($q) => $q->select(['id', 'reference', 'amount', 'payment_channel', 'gateway_code', 'confirmed_at', 'created_at'])])
+            ->where('school_other_fee_id', $otherFee->id)
+            ->whereNotIn('status', ['void', 'cancelled'])
+            ->get()
+            ->keyBy('student_id');
+
+        $feeAmount = MoneyMath::normalize((string) $otherFee->amount);
+        $paidCount = 0;
+        $unpaidCount = 0;
+        $collectedTotal = '0.00';
+        $remainingTotal = '0.00';
+
+        $allRows = $targetedStudents->map(static function (Student $s) use ($invoicesByStudent, $feeAmount, &$paidCount, &$unpaidCount, &$collectedTotal, &$remainingTotal): array {
+            $enr = $s->enrollments->first();
+            $inv = $invoicesByStudent->get($s->id);
+            $paidAmt = MoneyMath::normalize((string) ($inv?->paid_amount ?? '0'));
+            $isPaid = $inv !== null && ((float) $inv->outstanding_amount <= 0.009 && (float) $paidAmt > 0.0);
+            $latestTx = $inv?->allocations?->sortByDesc('id')->first()?->transaction;
+
+            if ($isPaid) {
+                $paidCount++;
+                $collectedTotal = MoneyMath::add($collectedTotal, $paidAmt);
+            } else {
+                $unpaidCount++;
+                $rem = $inv !== null ? MoneyMath::max('0.00', (string) $inv->outstanding_amount) : $feeAmount;
+                $remainingTotal = MoneyMath::add($remainingTotal, $rem);
+            }
+
+            return [
+                'student_id' => $s->id,
+                'student_number' => $s->student_number ?? '—',
+                'name_en' => $s->fullName('en'),
+                'name_ar' => $s->fullName('ar'),
+                'avatar_url' => $s->avatar_thumb_url ?? $s->avatar_url,
+                'grade_level_id' => $enr?->grade_level_id,
+                'grade_en' => $enr?->gradeLevel?->name_en ?? '—',
+                'grade_ar' => $enr?->gradeLevel?->name_ar ?? '—',
+                'payment_status' => $isPaid ? 'paid' : 'unpaid',
+                'amount_paid' => $paidAmt,
+                'paid_at' => ($latestTx?->confirmed_at ?? $latestTx?->created_at)?->toIso8601String(),
+                'payment_channel' => $latestTx?->payment_channel,
+                'gateway_code' => $latestTx?->gateway_code,
+                'receipt_url' => $latestTx !== null ? "/finance/payments/{$latestTx->id}/receipt.pdf" : null,
+                'profile_url' => "/finance/students/{$s->id}",
+            ];
+        });
+
+        $totalTargeted = $targetedStudents->count();
+        $collectionRate = $totalTargeted > 0 ? round(($paidCount / $totalTargeted) * 100, 1) : 0.0;
+
+        // Filter & server-side paginate
+        $filtered = $allRows->filter(static function (array $row) use ($search, $gradeLevelId, $statusFilter): bool {
+            if ($gradeLevelId !== null && (int) ($row['grade_level_id'] ?? 0) !== $gradeLevelId) {
+                return false;
+            }
+            if ($statusFilter === 'paid' && $row['payment_status'] !== 'paid') {
+                return false;
+            }
+            if ($statusFilter === 'unpaid' && $row['payment_status'] !== 'unpaid') {
+                return false;
+            }
+            if ($search !== '') {
+                $q = mb_strtolower($search);
+                $hay = mb_strtolower("{$row['name_en']} {$row['name_ar']} {$row['student_number']}");
+                if (! str_contains($hay, $q)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
+        $page = max(1, (int) $request->integer('page', 1));
+        $paginator = new LengthAwarePaginator(
+            $filtered->forPage($page, $perPage)->values(),
+            $filtered->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        $onlineGateways = $this->gatewaySync->onlineGateways()->map(static fn ($g): array => [
+            'id' => $g->id,
+            'code' => $g->code,
+            'name' => $g->name_en,
+            'driver' => (string) ($g->config['driver'] ?? 'generic_http'),
+            'is_active' => $g->is_active,
+        ])->values()->all();
+
+        return Inertia::render('finance/other-fee-show', [
+            'currencyCode' => $otherFee->currency_code ?: FinanceCurrency::defaultCode(),
+            'otherFee' => [
+                'id' => $otherFee->id,
+                'academic_year_id' => $otherFee->academic_year_id,
+                'academic_year_en' => $otherFee->academicYear?->name_en ?? '—',
+                'academic_year_ar' => $otherFee->academicYear?->name_ar ?? '—',
+                'name_en' => $otherFee->name_en,
+                'name_ar' => $otherFee->name_ar,
+                'amount' => $feeAmount,
+                'currency_code' => $otherFee->currency_code,
+                'obligation_type' => $otherFee->obligation_type,
+                'expires_at' => $otherFee->expires_at?->toDateString(),
+                'is_expired' => $otherFee->isExpired(),
+                'target_scope' => $otherFee->target_scope,
+                'target_ids' => $targetIds,
+                'target_grade_names_en' => $targetGradeNamesEn,
+                'target_grade_names_ar' => $targetGradeNamesAr,
+                'payment_gateway_id' => $otherFee->payment_gateway_id,
+                'gateway_name_en' => $otherFee->gateway?->name_en,
+                'gateway_name_ar' => $otherFee->gateway?->name_ar,
+                'allowed_online_methods' => $otherFee->allowed_online_methods,
+                'notes' => $otherFee->notes,
+                'actor' => $otherFee->primaryAuditActor(),
+                'updated_at' => $otherFee->updated_at?->toIso8601String(),
+            ],
+            'kpis' => [
+                'total_targeted' => $totalTargeted,
+                'paid_count' => $paidCount,
+                'collected_amount' => $collectedTotal,
+                'unpaid_count' => $unpaidCount,
+                'remaining_amount' => $remainingTotal,
+                'collection_rate' => $collectionRate,
+            ],
+            'students' => $paginator,
+            'onlineGateways' => $onlineGateways,
+            'filters' => [
+                'search' => $search,
+                'grade_level_id' => $gradeLevelId ? (string) $gradeLevelId : '',
+                'status' => $statusFilter,
+            ],
+            'lookups' => [
+                'grade_levels' => $gradeLevels->values()->all(),
+                'academic_years' => AcademicYear::query()
+                    ->orderByDesc('is_current')
+                    ->orderByDesc('id')
+                    ->get(['id', 'name_en', 'name_ar', 'is_current']),
+            ],
+        ]);
+    }
+
+    /**
      * Dedicated Finance-Only Student Profile (`GET /finance/students/{student}`).
-     * Strictly accounting/finance ONLY (zero academic/attendance clutter).
      */
     public function show(Request $request, Student $student): Response
     {
@@ -196,31 +524,63 @@ final class StudentFinanceController extends Controller
 
         $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
         $currency = $account?->currency_code ?? FinanceCurrency::defaultCode();
+        $activeYearId = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('id')->value('id');
 
-        $invoices = Invoice::query()
-            ->with(['items', 'paymentGateway:id,name_en,name_ar', 'schoolOtherFee:id,obligation_type,expires_at'])
+        $invoiceModels = Invoice::query()
+            ->with(['items', 'academicYear:id,name_en,name_ar,is_current', 'paymentGateway:id,name_en,name_ar', 'schoolOtherFee:id,obligation_type,expires_at'])
             ->where('student_id', $student->id)
             ->orderByDesc('id')
-            ->get()
-            ->map(static fn (Invoice $inv): array => [
-                'id' => $inv->id,
-                'invoice_number' => $inv->invoice_number,
-                'fee_pillar' => $inv->fee_pillar ?? 'tuition',
-                'total_amount' => (string) $inv->total_amount,
-                'discount_total' => (string) $inv->discount_total,
-                'paid_amount' => (string) $inv->paid_amount,
-                'outstanding_amount' => (string) $inv->outstanding_amount,
-                'status' => $inv->status->value,
-                'due_date' => $inv->due_date?->toDateString(),
-                'gateway_name' => $inv->paymentGateway?->name_en,
-                'allowed_online_methods' => $inv->allowed_online_methods,
-                'items' => $inv->items->map(static fn ($it): array => [
-                    'id' => $it->id,
-                    'description_en' => $it->description,
-                    'description_ar' => $it->description_ar ?? $it->description,
-                    'line_total' => (string) $it->line_total,
-                ])->values()->all(),
-            ])
+            ->get();
+
+        $invoices = $invoiceModels->map(static fn (Invoice $inv): array => [
+            'id' => $inv->id,
+            'invoice_number' => $inv->invoice_number,
+            'academic_year_id' => $inv->academic_year_id,
+            'academic_year_en' => $inv->academicYear?->name_en,
+            'academic_year_ar' => $inv->academicYear?->name_ar,
+            'fee_pillar' => $inv->fee_pillar ?? 'tuition',
+            'total_amount' => (string) $inv->total_amount,
+            'discount_total' => (string) $inv->discount_total,
+            'paid_amount' => (string) $inv->paid_amount,
+            'outstanding_amount' => (string) $inv->outstanding_amount,
+            'status' => $inv->status->value,
+            'due_date' => $inv->due_date?->toDateString(),
+            'gateway_name' => $inv->paymentGateway?->name_en,
+            'allowed_online_methods' => $inv->allowed_online_methods,
+            'items' => $inv->items->map(static fn ($it): array => [
+                'id' => $it->id,
+                'description_en' => $it->description,
+                'description_ar' => $it->description_ar ?? $it->description,
+                'line_total' => (string) $it->line_total,
+            ])->values()->all(),
+        ])->values()->all();
+
+        // Previous Academic Years Arrears (`academic_year_id !== activeYearId` with `outstanding_amount > 0`)
+        $previousArrearsTotal = '0.00';
+        $previousYearArrears = $invoiceModels
+            ->filter(static fn (Invoice $inv): bool => $activeYearId !== null
+                && $inv->academic_year_id !== null
+                && $inv->academic_year_id !== (int) $activeYearId
+                && (float) $inv->outstanding_amount > 0.0
+                && ! in_array($inv->status->value, ['void', 'cancelled', 'paid'], true))
+            ->map(static function (Invoice $inv) use (&$previousArrearsTotal): array {
+                $rem = MoneyMath::normalize((string) $inv->outstanding_amount);
+                $previousArrearsTotal = MoneyMath::add($previousArrearsTotal, $rem);
+
+                return [
+                    'invoice_id' => $inv->id,
+                    'invoice_number' => $inv->invoice_number,
+                    'academic_year_id' => $inv->academic_year_id,
+                    'academic_year_en' => $inv->academicYear?->name_en ?? 'Prior Year',
+                    'academic_year_ar' => $inv->academicYear?->name_ar ?? 'سنة سابقة',
+                    'description_en' => $inv->items->pluck('description')->filter()->implode(', ') ?: $inv->invoice_number,
+                    'description_ar' => $inv->items->map(static fn ($it) => $it->description_ar ?? $it->description)->filter()->implode('، ') ?: $inv->invoice_number,
+                    'total_amount' => MoneyMath::normalize((string) $inv->total_amount),
+                    'paid_amount' => MoneyMath::normalize((string) $inv->paid_amount),
+                    'remaining_amount' => $rem,
+                    'due_date' => $inv->due_date?->toDateString(),
+                ];
+            })
             ->values()
             ->all();
 
@@ -287,6 +647,7 @@ final class StudentFinanceController extends Controller
                 'avatar_url' => $student->avatar_url,
                 'grade_en' => $enr?->gradeLevel?->name_en ?? '—',
                 'grade_ar' => $enr?->gradeLevel?->name_ar ?? '—',
+                'branch_id' => $enr?->branch_id,
                 'branch_en' => $enr?->branch?->name_en ?? '—',
                 'branch_ar' => $enr?->branch?->name_ar ?? '—',
                 'guardian_name_en' => $guardian?->fullName('en'),
@@ -302,7 +663,9 @@ final class StudentFinanceController extends Controller
                 'total_discounted' => MoneyMath::normalize((string) ($account?->total_discounted ?? '0')),
                 'total_paid' => MoneyMath::normalize((string) ($account?->total_paid ?? '0')),
                 'remaining_due' => MoneyMath::max('0.00', (string) ($account?->balance ?? '0')),
+                'previous_arrears_total' => $previousArrearsTotal,
             ],
+            'previousYearArrears' => $previousYearArrears,
             'invoices' => $invoices,
             'installments' => $installments,
             'payments' => $payments,
@@ -386,14 +749,36 @@ final class StudentFinanceController extends Controller
         $actor = $request->user();
 
         $validated = $request->validate([
-            'name_en' => ['sometimes', 'string', 'max:180'],
-            'name_ar' => ['sometimes', 'string', 'max:180'],
+            'academic_year_id' => ['sometimes', 'integer', 'exists:academic_years,id'],
+            'name_en' => ['nullable', 'string', 'max:180'],
+            'name_ar' => ['nullable', 'string', 'max:180'],
             'amount' => ['sometimes', 'numeric', 'gt:0'],
+            'obligation_type' => ['sometimes', 'string', 'in:mandatory,optional'],
             'expires_at' => ['nullable', 'date'],
+            'target_scope' => ['sometimes', 'string', 'in:all_grades,specific_grades,specific_students'],
+            'target_ids' => ['nullable', 'array'],
             'payment_gateway_id' => ['nullable', 'integer', 'exists:payment_gateways,id'],
             'allowed_online_methods' => ['nullable', 'string', 'in:card_only,wallet_only,both'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $nameEn = trim((string) ($validated['name_en'] ?? ''));
+        $nameAr = trim((string) ($validated['name_ar'] ?? ''));
+        if ($nameEn === '' && $nameAr !== '') {
+            $validated['name_en'] = $nameAr;
+        } elseif ($nameAr === '' && $nameEn !== '') {
+            $validated['name_ar'] = $nameEn;
+        } elseif ($nameEn === '' && $nameAr === '') {
+            unset($validated['name_en'], $validated['name_ar']);
+        }
+
+        if (($validated['obligation_type'] ?? $otherFee->obligation_type) === 'mandatory') {
+            $validated['expires_at'] = null;
+        }
+
+        if (isset($validated['target_scope']) && $validated['target_scope'] === 'all_grades') {
+            $validated['target_ids'] = [];
+        }
 
         $otherFee->update(array_merge($validated, ['updated_by' => $actor->id]));
 

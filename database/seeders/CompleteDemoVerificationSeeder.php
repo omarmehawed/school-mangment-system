@@ -461,16 +461,11 @@ final class CompleteDemoVerificationSeeder extends Seeder
             }
         }
 
-        // 5. Finance: Categories, Items, Grade Fee Matrix (EGP), Gateways & Category Routing
+        // 5. Finance: Clean 2-Pillar Default Categories (Tuition & Other Fees) + Grade Fee Matrix (EGP)
         $catTuition = BillableCategory::query()->updateOrCreate(['code' => 'TUITION'], ['name_en' => 'Tuition Fees', 'name_ar' => 'المصروفات الدراسية', 'category_type' => 'tuition', 'sort_order' => 1]);
-        $catPlatform = BillableCategory::query()->updateOrCreate(['code' => 'PLATFORM'], ['name_en' => 'Platform Fees', 'name_ar' => 'رسوم المنصة', 'category_type' => 'platform', 'sort_order' => 2]);
-        $catTrips = BillableCategory::query()->updateOrCreate(['code' => 'TRIPS'], ['name_en' => 'School Trips', 'name_ar' => 'الرحلات المدرسية', 'category_type' => 'trips', 'sort_order' => 3]);
-        $catUniform = BillableCategory::query()->updateOrCreate(['code' => 'UNIFORM'], ['name_en' => 'School Uniform', 'name_ar' => 'الزي المدرسي', 'category_type' => 'uniform', 'sort_order' => 4]);
+        $catOther = BillableCategory::query()->updateOrCreate(['code' => 'OTHER_FEES'], ['name_en' => 'Other Fees', 'name_ar' => 'المصروفات الأخرى', 'category_type' => 'other', 'sort_order' => 2]);
 
         $itemTuition = BillableItem::query()->updateOrCreate(['code' => 'TUI-ANNUAL'], ['billable_category_id' => $catTuition->id, 'name_en' => 'Annual Tuition Fees', 'name_ar' => 'المصروفات الدراسية السنوية', 'billing_frequency' => 'annual']);
-        BillableItem::query()->updateOrCreate(['code' => 'PLT-ANNUAL'], ['billable_category_id' => $catPlatform->id, 'name_en' => 'LMS Platform Subscription', 'name_ar' => 'اشتراك المنصة التعليمية', 'billing_frequency' => 'annual']);
-        BillableItem::query()->updateOrCreate(['code' => 'TRP-CAIRO'], ['billable_category_id' => $catTrips->id, 'name_en' => 'Science Museum Trip', 'name_ar' => 'رحلة المتحف العلمي', 'billing_frequency' => 'one_time']);
-        BillableItem::query()->updateOrCreate(['code' => 'UNI-SET'], ['billable_category_id' => $catUniform->id, 'name_en' => 'Full School Uniform Set', 'name_ar' => 'طقم الزي المدرسي الكامل', 'billing_frequency' => 'one_time']);
 
         foreach ($gradeDefs as $gd) {
             $pl = PriceList::query()->updateOrCreate(
@@ -500,16 +495,8 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'both'],
             );
             PaymentGatewayCategoryRoute::query()->updateOrCreate(
-                ['billable_category_id' => $catPlatform->id],
-                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'card_only'],
-            );
-            PaymentGatewayCategoryRoute::query()->updateOrCreate(
-                ['billable_category_id' => $catUniform->id],
-                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'card_only'],
-            );
-            PaymentGatewayCategoryRoute::query()->updateOrCreate(
-                ['billable_category_id' => $catTrips->id],
-                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'wallet_only'],
+                ['billable_category_id' => $catOther->id],
+                ['payment_gateway_id' => $primaryOnlineGateway->id, 'allowed_online_methods' => 'both'],
             );
         }
 
@@ -650,21 +637,166 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 'platform_suspended_by' => $admin->id,
             ]);
 
-            // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending) using dynamic .env gateway
+            // Sample Gateway Monitor attempts (1 succeeded, 1 failed, 1 pending) with complete student/amount/provider ref & PaymentEvent rows
             if ($primaryOnlineGateway !== null) {
-                PaymentAttempt::query()->firstOrCreate(
+                $attOk = PaymentAttempt::query()->updateOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-OK'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 1, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_ok', 'status' => PaymentAttemptStatus::Completed, 'initiated_at' => now()->subHours(5), 'completed_at' => now()->subHours(5)],
+                    [
+                        'payment_transaction_id' => $txPos->id,
+                        'payment_gateway_id' => $primaryOnlineGateway->id,
+                        'attempt_number' => 1,
+                        'gateway_code' => $primaryOnlineGateway->code,
+                        'provider_reference' => 'GW-TX-2026-0001',
+                        'payment_channel' => 'parent_portal_card',
+                        'initiated_by_user_id' => $parentUser->id,
+                        'idempotency_key' => 'att_demo_ok',
+                        'status' => PaymentAttemptStatus::Completed,
+                        'safe_metadata' => ['invoice_id' => $c2Invoice->id, 'amount' => '4000.00', 'method' => 'card'],
+                        'initiated_at' => now()->subHours(5),
+                        'completed_at' => now()->subHours(5),
+                    ],
                 );
-                PaymentAttempt::query()->firstOrCreate(
+                PaymentEvent::query()->firstOrCreate(
+                    ['external_event_id' => 'evt_demo_ok_001'],
+                    [
+                        'payment_transaction_id' => $txPos->id,
+                        'event_type' => 'payment.succeeded',
+                        'source' => $primaryOnlineGateway->code,
+                        'payload_snapshot' => ['provider_reference' => 'GW-TX-2026-0001', 'amount' => '4000.00', 'status' => 'succeeded'],
+                        'occurred_at' => now()->subHours(5),
+                    ],
+                );
+
+                $attFail = PaymentAttempt::query()->updateOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-FAIL'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 2, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_wallet', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_fail', 'status' => PaymentAttemptStatus::Failed, 'failure_reason' => 'Insufficient wallet balance', 'initiated_at' => now()->subHours(3), 'completed_at' => now()->subHours(3)],
+                    [
+                        'payment_transaction_id' => $txPos->id,
+                        'payment_gateway_id' => $primaryOnlineGateway->id,
+                        'attempt_number' => 2,
+                        'gateway_code' => $primaryOnlineGateway->code,
+                        'provider_reference' => 'GW-TX-2026-0002',
+                        'payment_channel' => 'parent_portal_wallet',
+                        'initiated_by_user_id' => $parentUser->id,
+                        'idempotency_key' => 'att_demo_fail',
+                        'status' => PaymentAttemptStatus::Failed,
+                        'failure_reason' => 'Insufficient wallet balance (ERR_WALLET_INSUFFICIENT)',
+                        'safe_metadata' => ['invoice_id' => $c2Invoice->id, 'amount' => '4000.00', 'method' => 'wallet'],
+                        'initiated_at' => now()->subHours(3),
+                        'completed_at' => now()->subHours(3),
+                    ],
                 );
-                PaymentAttempt::query()->firstOrCreate(
+                PaymentEvent::query()->firstOrCreate(
+                    ['external_event_id' => 'evt_demo_fail_002'],
+                    [
+                        'payment_transaction_id' => $txPos->id,
+                        'event_type' => 'payment.failed',
+                        'source' => $primaryOnlineGateway->code,
+                        'reason' => 'Insufficient wallet balance',
+                        'payload_snapshot' => ['provider_reference' => 'GW-TX-2026-0002', 'error_code' => 'ERR_WALLET_INSUFFICIENT'],
+                        'occurred_at' => now()->subHours(3),
+                    ],
+                );
+
+                PaymentAttempt::query()->updateOrCreate(
                     ['attempt_reference' => 'ATT-DEMO-PEND'],
-                    ['payment_transaction_id' => $txPos->id, 'payment_gateway_id' => $primaryOnlineGateway->id, 'attempt_number' => 3, 'gateway_code' => $primaryOnlineGateway->code, 'payment_channel' => 'parent_portal_card', 'initiated_by_user_id' => $parentUser->id, 'idempotency_key' => 'att_demo_pend', 'status' => PaymentAttemptStatus::Initiated, 'initiated_at' => now()->subMinutes(20)],
+                    [
+                        'payment_transaction_id' => $txPos->id,
+                        'payment_gateway_id' => $primaryOnlineGateway->id,
+                        'attempt_number' => 3,
+                        'gateway_code' => $primaryOnlineGateway->code,
+                        'provider_reference' => 'GW-TX-2026-0003',
+                        'payment_channel' => 'parent_portal_card',
+                        'initiated_by_user_id' => $parentUser->id,
+                        'idempotency_key' => 'att_demo_pend',
+                        'status' => PaymentAttemptStatus::Initiated,
+                        'safe_metadata' => ['invoice_id' => $c2Invoice->id, 'amount' => '4000.00', 'method' => 'card'],
+                        'initiated_at' => now()->subMinutes(20),
+                    ],
                 );
             }
+        }
+
+        // Previous Academic Year (2025-2026) Arrears on Child 3 (Hana) for Previous-Year Arrears verification
+        $prevYear = AcademicYear::query()->firstOrCreate(
+            ['school_profile_id' => $year->school_profile_id, 'code' => '2025-2026'],
+            [
+                'name_en' => '2025-2026',
+                'name_ar' => '2025-2026',
+                'start_date' => '2025-09-01',
+                'end_date' => '2026-06-30',
+                'is_current' => false,
+                'status' => 'archived',
+            ],
+        );
+        $c3PriorCharge = $billing->createCharge('demo_seed', 'demo_child3_prior_year_arrears_2500', $child3->id, $guardian->id, $itemTuition->id, [
+            'academic_year_id' => $prevYear->id,
+            'branch_id' => $branch->id,
+            'unit_amount' => '2500.00',
+            'currency_code' => 'EGP',
+            'due_date' => '2026-03-01',
+            'created_by' => $admin->id,
+            'bypass_module_check' => true,
+        ]);
+        if ($c3PriorCharge !== null && ! Invoice::query()->where('student_id', $child3->id)->where('academic_year_id', $prevYear->id)->exists()) {
+            $billing->createInvoice([
+                'branch_id' => $branch->id,
+                'academic_year_id' => $prevYear->id,
+                'student_id' => $child3->id,
+                'guardian_id' => $guardian->id,
+                'charge_ids' => [$c3PriorCharge->id],
+                'due_date' => '2026-03-01',
+            ], $admin->id);
+        }
+
+        // Ensure realistic 14-digit National IDs & DOBs for Ministry Readiness Check (Child 1 & Child 2 complete, Child 3 intentionally missing NID)
+        $child1->update(['identification_type' => 'national_id', 'identification_number' => '31605120101234', 'date_of_birth' => '2016-05-12', 'gender' => 'male']);
+        $child2->update(['identification_type' => 'national_id', 'identification_number' => '31508200105678', 'date_of_birth' => '2015-08-20', 'gender' => 'female']);
+        $child3->update(['identification_type' => 'national_id', 'identification_number' => null, 'date_of_birth' => '2014-11-03', 'gender' => 'female']);
+
+        // Digital Consent Forms Seeding (1 approve_or_decline with Child 1 signed + Child 2 pending, 1 acknowledge_only)
+        if (Schema::hasTable('consent_forms') && ! \App\Modules\StudentAffairs\Models\ConsentForm::query()->where('title_en', 'Annual Science Museum Field Trip Consent')->exists()) {
+            $consentSvc = app(\App\Modules\StudentAffairs\Services\ConsentFormService::class);
+
+            $cf1 = \App\Modules\StudentAffairs\Models\ConsentForm::query()->create([
+                'branch_id' => $branch->id,
+                'academic_year_id' => $year->id,
+                'title_en' => 'Annual Science Museum Field Trip Consent',
+                'title_ar' => 'إقرار وموافقة الرحلة العلمية السنوية',
+                'body_en' => 'I hereby authorize my child to participate in the supervised school educational visit.',
+                'body_ar' => 'أقر أنا ولي أمر الطالب بالموافقة على مشاركة نجلي في الزيارة التعليمية المدرسية تحت إشراف المدرسة.',
+                'response_mode' => 'approve_or_decline',
+                'target_scope' => 'all_school',
+                'deadline_at' => now()->addDays(10),
+                'status' => 'draft',
+                'created_by' => $admin->id,
+                'updated_by' => $admin->id,
+            ]);
+            $consentSvc->publish($cf1, $admin->id);
+
+            $child1Resp = \App\Modules\StudentAffairs\Models\ConsentFormResponse::query()
+                ->where('consent_form_id', $cf1->id)
+                ->where('student_id', $child1->id)
+                ->first();
+            if ($child1Resp !== null && ! $child1Resp->isSigned()) {
+                $sampleSig = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC';
+                $consentSvc->signResponse($child1Resp, $parentUser, $guardian, 'approved', $sampleSig, 'Approved with pleasure', '127.0.0.1', 'DemoSeeder');
+            }
+
+            $cf2 = \App\Modules\StudentAffairs\Models\ConsentForm::query()->create([
+                'branch_id' => $branch->id,
+                'academic_year_id' => $year->id,
+                'title_en' => 'Student Code of Conduct Acknowledgement',
+                'title_ar' => 'إقرار العلم بلائحة الانضباط المدرسي',
+                'body_en' => 'I acknowledge reading and agreeing to the school code of conduct for the 2026-2027 academic year.',
+                'body_ar' => 'أقر بالعلم والالتزام بلائحة الانضباط المدرسي للعام الدراسي 2026-2027.',
+                'response_mode' => 'acknowledge_only',
+                'target_scope' => 'all_school',
+                'deadline_at' => now()->addDays(14),
+                'status' => 'draft',
+                'created_by' => $admin->id,
+                'updated_by' => $admin->id,
+            ]);
+            $consentSvc->publish($cf2, $admin->id);
         }
 
         // 5a. Pillar 3 Dynamic Other Fees (1 Active Optional + 1 Expired Optional for auto-hide test)

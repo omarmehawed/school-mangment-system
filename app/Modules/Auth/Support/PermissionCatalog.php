@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 22;
+    public const int CURRENT_VERSION = 23;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = 'f5505f2ee324a00d94fb44a4e08739608507e5b3a79ae94af896be4178c2e520';
+    public const string CURRENT_VERSION_HASH = '1dd533c00d78324f5318d6b3a1765b3e0bf41c5cda8793fd618e3f9f15ca1040';
 
     public static function catalogHash(): string
     {
@@ -543,6 +543,13 @@ final class PermissionCatalog
             // Reports
             self::item('reports.view', 'reports', 'View Reports', 'عرض التقارير'),
             self::item('reports.export', 'reports', 'Export Reports', 'تصدير التقارير'),
+            self::item('reports.ministry.view', 'reports', 'View Ministry & Statistical Reports', 'عرض تقارير الوزارة والإحصاء'),
+            self::item('reports.ministry.export', 'reports', 'Export Ministry & Statistical Reports', 'تصدير تقارير الوزارة والإحصاء'),
+
+            // Digital Consent Forms
+            self::item('consents.view', 'student_affairs', 'View Digital Consent Forms', 'عرض الإقرارات والتفويضات الرقمية'),
+            self::item('consents.manage', 'student_affairs', 'Create, Edit & Publish Consent Forms', 'إنشاء وتعديل ونشر الإقرارات الرقمية'),
+            self::item('consents.remind', 'student_affairs', 'Send Consent Reminders to Parents', 'إرسال تذكيرات الإقرارات لأولياء الأمور'),
         ];
     }
 

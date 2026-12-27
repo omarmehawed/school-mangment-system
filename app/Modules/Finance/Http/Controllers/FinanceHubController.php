@@ -688,58 +688,64 @@ final class FinanceHubController extends Controller
     {
         $synced = app(\App\Modules\Finance\Services\EnvPaymentGatewaySyncService::class)->sync(true);
 
-        $gateways = $synced->map(static fn (\App\Modules\Finance\Models\PaymentGateway $g): array => [
-            'id' => $g->id,
-            'code' => $g->code,
-            'name_en' => $g->name_en,
-            'name_ar' => $g->name_ar,
-            'provider_type' => $g->provider_type,
-            'driver' => (string) ($g->config['driver'] ?? ($g->provider_type === 'offline' ? 'offline' : 'generic_http')),
-            'is_active' => $g->is_active,
-            'is_default' => $g->is_default,
-            'allowed_methods' => $g->allowed_methods,
-            'has_live_credentials' => $g->hasLiveCredentials(),
-            'masked_credentials' => $g->maskedCredentials(),
-        ])->values()->all();
+        $localMethods = $synced
+            ->filter(static fn (\App\Modules\Finance\Models\PaymentGateway $g): bool => $g->provider_type === 'offline')
+            ->map(static fn (\App\Modules\Finance\Models\PaymentGateway $g): array => [
+                'id' => $g->id,
+                'code' => $g->code,
+                'name_en' => $g->name_en,
+                'name_ar' => $g->name_ar,
+                'is_active' => $g->is_active,
+            ])->values()->all();
 
-        $categories = BillableCategory::query()->orderBy('sort_order')->get(['id', 'code', 'name_en', 'name_ar']);
-        $routeRows = \App\Modules\Finance\Models\PaymentGatewayCategoryRoute::query()
-            ->get(['billable_category_id', 'payment_gateway_id', 'allowed_online_methods']);
+        $onlineGateways = $synced
+            ->filter(static fn (\App\Modules\Finance\Models\PaymentGateway $g): bool => $g->provider_type === 'online')
+            ->map(static fn (\App\Modules\Finance\Models\PaymentGateway $g): array => [
+                'id' => $g->id,
+                'code' => $g->code,
+                'name_en' => $g->name_en,
+                'name_ar' => $g->name_ar,
+                'provider_type' => $g->provider_type,
+                'driver' => (string) ($g->config['driver'] ?? 'generic_http'),
+                'is_active' => $g->is_active,
+                'is_default' => $g->is_default,
+                'allowed_methods' => $g->allowed_methods,
+                'has_live_credentials' => $g->hasLiveCredentials(),
+                'masked_credentials' => $g->maskedCredentials(),
+            ])->values()->all();
 
-        $attempts = \App\Modules\Finance\Models\PaymentAttempt::query()
-            ->with(['transaction.financialAccount.student:id,first_name,father_full_name,first_name_en,last_name_en,first_name_ar,last_name_ar,student_number', 'initiator:id,name,email', 'gateway:id,code,name_en,name_ar'])
-            ->orderByDesc('id')
-            ->limit(50)
+        $tuitionCat = BillableCategory::query()->firstOrCreate(
+            ['code' => 'TUITION'],
+            ['name_en' => 'Tuition Fees', 'name_ar' => 'المصاريف الدراسية', 'category_type' => 'tuition', 'is_active' => true, 'sort_order' => 1],
+        );
+        $otherCat = BillableCategory::query()->firstOrCreate(
+            ['code' => 'OTHER_FEES'],
+            ['name_en' => 'Other Fees', 'name_ar' => 'المصروفات الأخرى', 'category_type' => 'other', 'is_active' => true, 'sort_order' => 2],
+        );
+
+        $routes = \App\Modules\Finance\Models\PaymentGatewayCategoryRoute::query()
+            ->whereIn('billable_category_id', [$tuitionCat->id, $otherCat->id])
             ->get()
-            ->map(static function (\App\Modules\Finance\Models\PaymentAttempt $a): array {
-                $stu = $a->transaction?->financialAccount?->student;
+            ->keyBy('billable_category_id');
 
-                return [
-                    'id' => $a->id,
-                    'attempt_reference' => $a->attempt_reference,
-                    'status' => $a->status->value,
-                    'gateway_code' => $a->gateway_code,
-                    'gateway_name_en' => $a->gateway?->name_en ?? $a->gateway_code,
-                    'gateway_name_ar' => $a->gateway?->name_ar ?? $a->gateway_code,
-                    'payment_channel' => $a->payment_channel,
-                    'amount' => (string) ($a->transaction?->amount ?? '0.00'),
-                    'currency_code' => $a->transaction?->currency_code ?? FinanceCurrency::defaultCode(),
-                    'student_name_en' => $stu?->fullName('en') ?? '—',
-                    'student_name_ar' => $stu?->fullName('ar') ?? '—',
-                    'student_number' => $stu?->student_number,
-                    'initiated_by' => $a->initiator?->name,
-                    'failure_reason' => $a->failure_reason,
-                    'created_at' => $a->created_at?->toIso8601String(),
-                    'events' => [],
-                ];
-            })->values()->all();
+        $tuitionRoute = $routes->get($tuitionCat->id);
+        $otherRoute = $routes->get($otherCat->id);
 
         return Inertia::render('finance/gateways', [
-            'gateways' => $gateways,
-            'categories' => $categories,
-            'categoryRoutes' => $routeRows->keyBy('billable_category_id')->map(static fn ($r): int => (int) $r->payment_gateway_id)->all(),
-            'categoryRoutePolicies' => $routeRows->keyBy('billable_category_id')->map(static fn ($r): string => (string) ($r->allowed_online_methods ?: 'both'))->all(),
-            'attempts' => $attempts,
+            'localMethods' => $localMethods,
+            'onlineGateways' => $onlineGateways,
+            'defaultRouting' => [
+                'tuition' => [
+                    'billable_category_id' => $tuitionCat->id,
+                    'payment_gateway_id' => $tuitionRoute?->payment_gateway_id,
+                    'allowed_online_methods' => (string) ($tuitionRoute?->allowed_online_methods ?: 'both'),
+                ],
+                'other_fees' => [
+                    'billable_category_id' => $otherCat->id,
+                    'payment_gateway_id' => $otherRoute?->payment_gateway_id,
+                    'allowed_online_methods' => (string) ($otherRoute?->allowed_online_methods ?: 'both'),
+                ],
+            ],
         ]);
     }
 

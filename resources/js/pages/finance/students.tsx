@@ -1,17 +1,15 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import {
     CalendarClock,
-    CreditCard,
     ExternalLink,
+    FolderOpen,
     Percent,
     Plus,
     Search,
-    Trash2,
     Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
-import { AuditAttribution, type AuditActor } from '@/components/shared/audit-attribution';
 import { PageHeader } from '@/components/shared/page-header';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -44,23 +42,9 @@ type StudentRow = {
     remaining_due: string;
     credit_balance: string;
     has_overdue: boolean;
+    has_previous_arrears?: boolean;
+    previous_arrears_total?: string;
     is_platform_suspended: boolean;
-};
-
-type OtherFeeRow = {
-    id: number;
-    name_en: string;
-    name_ar: string;
-    amount: string;
-    currency_code: string;
-    obligation_type: 'mandatory' | 'optional';
-    expires_at: string | null;
-    is_expired: boolean;
-    target_scope: string;
-    gateway_name: string | null;
-    allowed_online_methods: string;
-    actor: AuditActor;
-    updated_at: string | null;
 };
 
 type GatewayOption = { id: number; code: string; name: string; driver: string; is_active: boolean };
@@ -68,7 +52,6 @@ type GatewayOption = { id: number; code: string; name: string; driver: string; i
 type Props = {
     currencyCode: string;
     students: StudentRow[];
-    otherFees: OtherFeeRow[];
     onlineGateways: GatewayOption[];
     hasOpenCashDrawer: boolean;
     openCashDrawerNumber: string | null;
@@ -85,7 +68,6 @@ const SELECT_CLASS =
 export default function FinanceStudentsPage({
     currencyCode,
     students,
-    otherFees,
     onlineGateways,
     hasOpenCashDrawer,
     lookups,
@@ -107,7 +89,6 @@ export default function FinanceStudentsPage({
 
     const [tuitionOpen, setTuitionOpen] = useState(false);
     const [installmentsOpen, setInstallmentsOpen] = useState(false);
-    const [otherFeeOpen, setOtherFeeOpen] = useState(false);
     const [discountStudent, setDiscountStudent] = useState<StudentRow | null>(null);
 
     const tuitionForm = useForm({
@@ -131,20 +112,6 @@ export default function FinanceStudentsPage({
         ],
         payment_gateway_id: defaultGatewayId,
         allowed_online_methods: 'both' as 'card_only' | 'wallet_only' | 'both',
-    });
-
-    const otherFeeForm = useForm({
-        academic_year_id: defaultYearId,
-        name_en: '',
-        name_ar: '',
-        amount: '',
-        obligation_type: 'mandatory' as 'mandatory' | 'optional',
-        expires_at: '',
-        target_scope: 'all_grades' as 'all_grades' | 'specific_grades' | 'specific_students',
-        target_ids: [] as number[],
-        payment_gateway_id: defaultGatewayId,
-        allowed_online_methods: 'both' as 'card_only' | 'wallet_only' | 'both',
-        notes: '',
     });
 
     const discountForm = useForm({
@@ -199,9 +166,11 @@ export default function FinanceStudentsPage({
                             <CalendarClock className="me-1.5 size-4" />
                             {isAr ? 'إنشاء وتحديد الأقساط' : 'Create / Manage Installments'}
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => setOtherFeeOpen(true)} data-test="pillar-other-fees-btn">
-                            <Plus className="me-1.5 size-4" />
-                            {isAr ? 'إضافة مصروفات أخرى' : 'Add Other Fee'}
+                        <Button asChild size="sm" variant="outline" data-test="nav-other-fees-btn">
+                            <Link href="/finance/other-fees">
+                                <FolderOpen className="me-1.5 size-4" />
+                                {isAr ? 'المصروفات الأخرى' : 'Other Fees'}
+                            </Link>
                         </Button>
                     </div>
                 }
@@ -294,7 +263,7 @@ export default function FinanceStudentsPage({
             {/* Student Balances Table */}
             <Card className="bg-white">
                 <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                    <CardTitle className="text-base">{isAr ? 'حسابات وأرصدة الطلاب' : 'Student Balances'}</CardTitle>
+                    <CardTitle className="text-base">{isAr ? 'مصاريف الطلاب' : 'Student Fees'}</CardTitle>
                     <div className="flex flex-wrap gap-1.5">
                         {([
                             ['all', isAr ? 'الكل' : 'All'],
@@ -352,6 +321,11 @@ export default function FinanceStudentsPage({
                                             {s.remaining_due}
                                         </span>
                                         {s.has_overdue && <Badge variant="destructive" className="ms-1.5 text-[10px]">{isAr ? 'متأخر' : 'Overdue'}</Badge>}
+                                        {s.has_previous_arrears && (
+                                            <Badge variant="outline" className="ms-1.5 border-amber-400 bg-amber-50 text-[10px] text-amber-800">
+                                                {isAr ? 'عليه متأخرات سابقة' : 'Prior-Year Arrears'}
+                                            </Badge>
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-end" onClick={(e) => e.stopPropagation()}>
                                         <div className="flex justify-end gap-1.5">
@@ -373,72 +347,6 @@ export default function FinanceStudentsPage({
                                     </TableCell>
                                 </TableRow>
                             ))}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
-
-            {/* Pillar 3: Other Fees Registry */}
-            <Card className="bg-white">
-                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                    <CardTitle className="text-base">{isAr ? 'المصروفات والمدفوعات الأخرى' : 'Other Fees & Payments'}</CardTitle>
-                    <Button size="sm" variant="outline" onClick={() => setOtherFeeOpen(true)}>
-                        <Plus className="me-1.5 size-4" />
-                        {isAr ? 'إضافة مصروف آخر' : 'Add Other Fee'}
-                    </Button>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{isAr ? 'اسم المصروف' : 'Fee Name'}</TableHead>
-                                <TableHead>{isAr ? 'النوع' : 'Obligation'}</TableHead>
-                                <TableHead>{isAr ? 'المبلغ' : 'Amount'}</TableHead>
-                                <TableHead>{isAr ? 'تاريخ الانتهاء' : 'Expires'}</TableHead>
-                                <TableHead>{isAr ? 'البوابة / الطريقة' : 'Gateway / Method'}</TableHead>
-                                <TableHead>{isAr ? 'بواسطة' : 'Audit'}</TableHead>
-                                <TableHead className="text-end">{isAr ? 'حذف' : 'Delete'}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {otherFees.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={7} className="py-6 text-center text-xs text-muted-foreground">
-                                        {isAr ? 'لا توجد مصروفات أخرى مضافة بعد.' : 'No other fees configured yet.'}
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                otherFees.map((f) => (
-                                    <TableRow key={f.id}>
-                                        <TableCell className="font-medium">{isAr ? f.name_ar : f.name_en}</TableCell>
-                                        <TableCell>
-                                            <Badge variant={f.obligation_type === 'mandatory' ? 'default' : 'secondary'}>
-                                                {f.obligation_type === 'mandatory' ? (isAr ? 'أساسي' : 'Mandatory') : (isAr ? 'اختياري' : 'Optional')}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell dir="ltr">{f.amount} {f.currency_code}</TableCell>
-                                        <TableCell className="text-xs" dir="ltr">
-                                            {f.expires_at ? (
-                                                <span className={f.is_expired ? 'text-rose-600 line-through' : ''}>{f.expires_at}</span>
-                                            ) : '—'}
-                                        </TableCell>
-                                        <TableCell className="text-xs">{f.gateway_name ?? '—'} · {f.allowed_online_methods}</TableCell>
-                                        <TableCell>
-                                            <AuditAttribution actor={f.actor} timestamp={f.updated_at} />
-                                        </TableCell>
-                                        <TableCell className="text-end">
-                                            <Button
-                                                size="icon"
-                                                variant="ghost"
-                                                className="size-7 text-rose-600"
-                                                onClick={() => router.delete(`/finance/other-fees/${f.id}`, { preserveScroll: true })}
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
                         </TableBody>
                     </Table>
                 </CardContent>
@@ -591,73 +499,6 @@ export default function FinanceStudentsPage({
                                 <Input className="h-8 text-xs" type="date" dir="ltr" value={st.due_date} onChange={(e) => { const c = [...instForm.data.stages]; c[idx] = { ...c[idx], due_date: e.target.value }; instForm.setData('stages', c); }} />
                             </div>
                         ))}
-                    </div>
-                </div>
-            </FormDialog>
-
-            {/* PILLAR 3 MODAL: Dynamic Other Fee (Mandatory vs Optional) */}
-            <FormDialog
-                open={otherFeeOpen}
-                onOpenChange={setOtherFeeOpen}
-                title={isAr ? 'إضافة مصروفات أخرى' : 'Add Other Fee'}
-                processing={otherFeeForm.processing}
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    otherFeeForm.post('/finance/other-fees', {
-                        onSuccess: () => {
-                            otherFeeForm.reset();
-                            setOtherFeeOpen(false);
-                        },
-                    });
-                }}
-            >
-                <div className="space-y-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label className="text-xs">{isAr ? 'اسم المصروف (عربي)' : 'Fee Name (Arabic)'}</Label>
-                            <Input value={otherFeeForm.data.name_ar} onChange={(e) => otherFeeForm.setData('name_ar', e.target.value)} />
-                        </div>
-                        <div>
-                            <Label className="text-xs">{isAr ? 'اسم المصروف (إنجليزي)' : 'Fee Name (English)'}</Label>
-                            <Input value={otherFeeForm.data.name_en} onChange={(e) => otherFeeForm.setData('name_en', e.target.value)} />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label className="text-xs">{isAr ? `المبلغ (${currencyCode})` : `Amount (${currencyCode})`}</Label>
-                            <Input type="number" min="1" step="0.01" dir="ltr" value={otherFeeForm.data.amount} onChange={(e) => otherFeeForm.setData('amount', e.target.value)} required />
-                        </div>
-                        <div>
-                            <Label className="text-xs">{isAr ? 'النوع (أساسي / اختياري)' : 'Obligation Type'}</Label>
-                            <select className={SELECT_CLASS} value={otherFeeForm.data.obligation_type} onChange={(e) => otherFeeForm.setData('obligation_type', e.target.value as 'mandatory' | 'optional')}>
-                                <option value="mandatory">{isAr ? 'أساسي / إجباري' : 'Mandatory'}</option>
-                                <option value="optional">{isAr ? 'اختياري (بتاريخ انتهاء)' : 'Optional (with Expiry Date)'}</option>
-                            </select>
-                        </div>
-                    </div>
-                    {otherFeeForm.data.obligation_type === 'optional' && (
-                        <div>
-                            <Label className="text-xs">{isAr ? 'تاريخ انتهاء العرض / السداد الاختياري' : 'Expiry Date (Auto-hides after this date)'}</Label>
-                            <Input type="date" dir="ltr" value={otherFeeForm.data.expires_at} onChange={(e) => otherFeeForm.setData('expires_at', e.target.value)} required />
-                        </div>
-                    )}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <Label className="text-xs">{isAr ? 'بوابة الدفع (.env)' : 'Payment Gateway (.env)'}</Label>
-                            <select className={SELECT_CLASS} value={otherFeeForm.data.payment_gateway_id} onChange={(e) => otherFeeForm.setData('payment_gateway_id', e.target.value)}>
-                                {onlineGateways.map((g) => (
-                                    <option key={g.id} value={g.id}>{g.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <Label className="text-xs">{isAr ? 'طريقة الدفع الأونلاين' : 'Allowed Online Method'}</Label>
-                            <select className={SELECT_CLASS} value={otherFeeForm.data.allowed_online_methods} onChange={(e) => otherFeeForm.setData('allowed_online_methods', e.target.value as 'card_only' | 'wallet_only' | 'both')}>
-                                <option value="both">{isAr ? 'كلاهما' : 'Both'}</option>
-                                <option value="card_only">{isAr ? 'بطاقة بنكية فقط' : 'Bank Card Only'}</option>
-                                <option value="wallet_only">{isAr ? 'محفظة إلكترونية فقط' : 'Mobile Wallet Only'}</option>
-                            </select>
-                        </div>
                     </div>
                 </div>
             </FormDialog>

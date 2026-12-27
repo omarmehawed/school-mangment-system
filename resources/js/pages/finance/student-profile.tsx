@@ -1,7 +1,9 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
+    AlertTriangle,
     ArrowLeft,
     ArrowRight,
+    Banknote,
     FileText,
     Image as ImageIcon,
     Percent,
@@ -44,7 +46,21 @@ type Props = {
         total_discounted: string;
         total_paid: string;
         remaining_due: string;
+        previous_arrears_total?: string;
     };
+    previousYearArrears?: Array<{
+        invoice_id: number;
+        invoice_number: string;
+        academic_year_id: number;
+        academic_year_en: string;
+        academic_year_ar: string;
+        description_en: string;
+        description_ar: string;
+        total_amount: string;
+        paid_amount: string;
+        remaining_amount: string;
+        due_date: string | null;
+    }>;
     invoices: Array<{
         id: number;
         invoice_number: string;
@@ -91,6 +107,7 @@ export default function FinanceStudentProfilePage({
     currencyCode,
     student,
     summary,
+    previousYearArrears = [],
     invoices,
     installments,
     payments,
@@ -176,6 +193,48 @@ export default function FinanceStudentProfilePage({
                 <Card className="bg-white"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{isAr ? 'إجمالي المدفوع' : 'Total Paid'}</p><p className="mt-1 text-xl font-bold text-emerald-700" dir="ltr">{summary.total_paid} {currencyCode}</p></CardContent></Card>
                 <Card className="bg-white"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{isAr ? 'المتبقي للسداد' : 'Remaining Due'}</p><p className="mt-1 text-xl font-bold text-amber-700" dir="ltr">{summary.remaining_due} {currencyCode}</p></CardContent></Card>
             </div>
+
+            {/* Previous Academic Years Arrears Highlighted Card */}
+            {previousYearArrears.length > 0 && (
+                <Card className="border-amber-300 bg-amber-50/70" data-test="previous-year-arrears-card">
+                    <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-2">
+                            <AlertTriangle className="size-5 text-amber-700" />
+                            <CardTitle className="text-base text-amber-950">
+                                {isAr ? 'متأخرات من سنوات سابقة' : 'Previous Academic Years Arrears'}
+                            </CardTitle>
+                            <Badge variant="outline" className="border-amber-400 bg-white font-bold text-amber-900" dir="ltr">
+                                {summary.previous_arrears_total ?? '0.00'} {currencyCode}
+                            </Badge>
+                        </div>
+                        <Button asChild size="sm" className="bg-amber-700 text-white hover:bg-amber-800">
+                            <Link href={`/finance/hub?tab=payments&student_id=${student.id}`}>
+                                <Banknote className="me-1.5 size-4" />
+                                {isAr ? 'تحصيل المتأخرات' : 'Collect Arrears'}
+                            </Link>
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                        {previousYearArrears.map((item) => (
+                            <div key={item.invoice_id} className="flex flex-col justify-between gap-2 rounded-lg border border-amber-200 bg-white p-3 text-xs sm:flex-row sm:items-center">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <Badge variant="secondary">{isAr ? item.academic_year_ar : item.academic_year_en}</Badge>
+                                        <span className="font-mono font-semibold">{item.invoice_number}</span>
+                                    </div>
+                                    <p className="mt-1 text-muted-foreground">{isAr ? item.description_ar : item.description_en}</p>
+                                </div>
+                                <div className="text-end" dir="ltr">
+                                    <p className="text-sm font-bold text-amber-800">{item.remaining_amount} {currencyCode}</p>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        {isAr ? 'الإجمالي:' : 'Total:'} {item.total_amount} · {isAr ? 'مدفوع:' : 'Paid:'} {item.paid_amount}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+            )}
 
             {/* 2. Tuition & Installments + 3. Other Fees */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

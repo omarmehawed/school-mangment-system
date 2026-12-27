@@ -83,6 +83,54 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/', [\App\Http\Controllers\NotificationCenterController::class, 'announcementsIndex'])->name('index');
             Route::post('/', [\App\Http\Controllers\NotificationCenterController::class, 'publishAnnouncement'])->name('store');
         });
+
+    // Digital Consent Forms (Admin / Student Affairs)
+    Route::prefix('consent-forms')->name('consent-forms.')->group(static function (): void {
+        Route::get('/', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'index'])
+            ->middleware('permission:consents.view|student_affairs.view')
+            ->name('index');
+        Route::post('/', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'store'])
+            ->middleware('permission:consents.manage|student_affairs.view')
+            ->name('store');
+        Route::get('/{consentForm}', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'show'])
+            ->middleware('permission:consents.view|student_affairs.view')
+            ->name('show');
+        Route::patch('/{consentForm}', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'update'])
+            ->middleware('permission:consents.manage|student_affairs.view')
+            ->name('update');
+        Route::post('/{consentForm}/publish', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'publish'])
+            ->middleware('permission:consents.manage|student_affairs.view')
+            ->name('publish');
+        Route::post('/{consentForm}/close', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'close'])
+            ->middleware('permission:consents.manage|student_affairs.view')
+            ->name('close');
+        Route::post('/{consentForm}/remind', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'remind'])
+            ->middleware('permission:consents.remind|consents.manage|student_affairs.view')
+            ->name('remind');
+        Route::delete('/{consentForm}', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'destroy'])
+            ->middleware('permission:consents.manage|student_affairs.view')
+            ->name('destroy');
+        Route::get('/{consentForm}/export.xlsx', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'exportExcel'])
+            ->middleware('permission:consents.view|student_affairs.view')
+            ->name('export');
+        Route::get('/responses/{response}/pdf', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'downloadPdf'])
+            ->middleware('permission:consents.view|student_affairs.view')
+            ->name('responses.pdf');
+    });
+
+    // Ministry of Education Compliance & Statistical Reports
+    Route::prefix('reports/ministry')->name('reports.ministry.')->group(static function (): void {
+        Route::get('/', [\App\Modules\Students\Http\Controllers\MinistryReportController::class, 'index'])
+            ->middleware('permission:reports.ministry.view|reports.view')
+            ->name('index');
+        Route::get('/export/{reportKey}/{format}', [\App\Modules\Students\Http\Controllers\MinistryReportController::class, 'export'])
+            ->middleware('permission:reports.ministry.export|reports.export')
+            ->name('export');
+    });
 });
+
+// Public Non-Sensitive Digital Consent QR Verification Endpoint
+Route::get('/consents/verify/{code}', [\App\Modules\StudentAffairs\Http\Controllers\ConsentFormController::class, 'verifyPublic'])
+    ->name('consents.verify');
 
 require __DIR__.'/settings.php';
