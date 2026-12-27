@@ -32,6 +32,8 @@ class StoreUserRequest extends FormRequest
             'must_change_password' => ['boolean'],
             'roles' => ['array'],
             'roles.*' => ['string', 'exists:roles,name'],
+            'direct_permissions' => ['sometimes', 'array'],
+            'direct_permissions.*' => ['string', 'exists:permissions,name'],
         ];
     }
 }

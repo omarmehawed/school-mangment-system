@@ -1,13 +1,15 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Camera, CheckCircle2, Plus, RefreshCw, Unlink, Upload, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { FormField } from '@/components/forms/form-field';
+import { DirectPermissionsPicker, type PermissionOptionItem } from '@/components/shared/direct-permissions-picker';
 import { LtrText } from '@/components/shared/ltr-text';
 import { OfficialPhotoUploadModal } from '@/components/shared/official-photo-upload-modal';
 import { PageHeader } from '@/components/shared/page-header';
+import { RolePermissionsInfoButton, type RoleWithPermissionsInfo } from '@/components/shared/role-permissions-info-modal';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -142,7 +144,8 @@ type Props = {
     };
     allowedTransitions: string[];
     unlinkedUsers: { id: number; name: string; username: string }[];
-    availableRoles: { id: number; name: string; display_name_en: string | null; display_name_ar: string | null }[];
+    availableRoles: RoleWithPermissionsInfo[];
+    availablePermissions?: PermissionOptionItem[];
     subjects: { id: number; name_en: string; name_ar: string; code: string }[];
     branches: { id: number; name_en: string; name_ar: string; code: string }[];
     departments: { id: number; name_en: string; name_ar: string }[];
@@ -164,6 +167,7 @@ export default function StaffShow({
     allowedTransitions,
     unlinkedUsers,
     availableRoles,
+    availablePermissions = [],
     subjects,
     branches,
     departments,
@@ -180,6 +184,8 @@ export default function StaffShow({
     const { locale, t, localized, enumLabel, formatDate, formatDateTime } = useLocale();
     const [activeTab, setActiveTab] = useState<TabId>('overview');
     const [photoModalOpen, setPhotoModalOpen] = useState(false);
+    const [statusModalOpen, setStatusModalOpen] = useState(false);
+    const [statusBusy, setStatusBusy] = useState(false);
     const [statusTarget, setStatusTarget] = useState(allowedTransitions[0] ?? '');
     const [statusReason, setStatusReason] = useState('');
     const [linkUserId, setLinkUserId] = useState(String(unlinkedUsers[0]?.id ?? ''));
@@ -264,7 +270,18 @@ export default function StaffShow({
         password: '',
         must_change_password: true,
         roles: [] as string[],
+        direct_permissions: [] as string[],
     });
+
+    const inheritedAccountPermissions = useMemo(() => {
+        const set = new Set<string>();
+        for (const r of availableRoles) {
+            if (accountForm.data.roles.includes(r.name)) {
+                for (const p of r.permissions ?? []) set.add(p);
+            }
+        }
+        return Array.from(set);
+    }, [availableRoles, accountForm.data.roles]);
 
     const contractForm = useForm({
         contract_number: `CTR-${staff.employee_number}-${staff.contracts.length + 1}`,
@@ -317,7 +334,18 @@ export default function StaffShow({
 
     const submitStatus = (e: FormEvent) => {
         e.preventDefault();
-        router.patch(`/staff/${staff.id}/status`, { status: statusTarget, reason: statusReason }, { onSuccess: () => setStatusReason('') });
+        setStatusBusy(true);
+        router.patch(
+            `/staff/${staff.id}/status`,
+            { status: statusTarget, reason: statusReason },
+            {
+                onSuccess: () => {
+                    setStatusReason('');
+                    setStatusModalOpen(false);
+                },
+                onFinish: () => setStatusBusy(false),
+            },
+        );
     };
 
     const submitLinkAccount = (e: FormEvent) => {
@@ -358,11 +386,21 @@ export default function StaffShow({
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" size="sm" variant="outline" onClick={() => setPhotoModalOpen(true)}>
                         <Camera className="me-1.5 size-4" />
                         {locale === 'ar' ? 'تحديث الصورة' : 'Update Photo'}
                     </Button>
+                    {allowedTransitions.length > 0 && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setStatusModalOpen(true)}>
+                            {locale === 'ar' ? 'تغيير الحالة' : 'Change Status'}
+                        </Button>
+                    )}
+                    {!staff.user && (
+                        <Button type="button" size="sm" onClick={() => createAccountDialog.openCreate()}>
+                            {locale === 'ar' ? 'تفعيل حساب على السيستم' : 'Activate System Account'}
+                        </Button>
+                    )}
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/staff/${staff.id}/edit`}>{t('actions.edit')}</Link>
                     </Button>
@@ -379,7 +417,7 @@ export default function StaffShow({
                 canOverrideOffWhite
             />
 
-            <div className="flex flex-wrap gap-2 border-b pb-3">
+            <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b pb-3">
                 {tabs.map((tab) => (
                     <Button key={tab.id} size="sm" variant={activeTab === tab.id ? 'default' : 'ghost'} onClick={() => setActiveTab(tab.id)}>
                         {tab.label}
@@ -425,38 +463,73 @@ export default function StaffShow({
                         </CardContent>
                     </Card>
 
-                    {allowedTransitions.length > 0 && (
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>{t('common.status')}</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <form onSubmit={submitStatus} className="space-y-3">
-                                    <FormField label={t('common.status')} required>
-                                        <select
-                                            value={statusTarget}
-                                            onChange={(e) => setStatusTarget(e.target.value)}
-                                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                                        >
-                                            {allowedTransitions.map((s) => (
-                                                <option key={s} value={s}>
-                                                    {enumLabel('staff_status', s)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </FormField>
-                                    <FormField label={t('staff.fields.status_reason')} required>
-                                        <Input value={statusReason} onChange={(e) => setStatusReason(e.target.value)} required />
-                                    </FormField>
-                                    <Button type="submit" className="w-full">
-                                        {t('actions.update')}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{locale === 'ar' ? 'حساب السيستم والصلاحيات' : 'System Account'}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3 text-sm">
+                            {staff.user ? (
+                                <>
+                                    <Badge className="bg-emerald-600 text-white">
+                                        {locale === 'ar' ? 'لديه حساب مفعل' : 'Active System Account'}
+                                    </Badge>
+                                    <div>
+                                        <span className="text-muted-foreground">{locale === 'ar' ? 'اسم المستخدم:' : 'Username:'}</span>{' '}
+                                        <LtrText className="font-mono font-medium">@{staff.user.username}</LtrText>
+                                    </div>
+                                    <Button asChild size="sm" variant="outline" className="w-full">
+                                        <Link href={`/admin/users/${staff.user.id}`}>
+                                            {locale === 'ar' ? 'فتح حساب المستخدم والصلاحيات' : 'Open User Account & Permissions'}
+                                        </Link>
                                     </Button>
-                                </form>
-                            </CardContent>
-                        </Card>
-                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <Badge variant="secondary">
+                                        {locale === 'ar' ? 'بدون حساب على السيستم' : 'No System Account'}
+                                    </Badge>
+                                    <p className="text-xs text-muted-foreground">
+                                        {locale === 'ar'
+                                            ? 'هذا الموظف مسجل في شؤون العاملين فقط ولم يُفعّل له حساب دخول بعد.'
+                                            : 'This employee is recorded in HR only and does not have a platform login yet.'}
+                                    </p>
+                                    <Button size="sm" className="w-full" onClick={() => createAccountDialog.openCreate()}>
+                                        {locale === 'ar' ? 'تفعيل حساب على السيستم' : 'Activate System Account'}
+                                    </Button>
+                                </>
+                            )}
+                        </CardContent>
+                    </Card>
                 </div>
             )}
+
+            <FormDialog
+                open={statusModalOpen}
+                onOpenChange={setStatusModalOpen}
+                title={locale === 'ar' ? 'تغيير حالة الموظف' : 'Change Staff Status'}
+                submitLabel={t('actions.update')}
+                processing={statusBusy}
+                onSubmit={submitStatus}
+            >
+                <div className="space-y-3">
+                    <FormField label={t('common.status')} required>
+                        <select
+                            value={statusTarget}
+                            onChange={(e) => setStatusTarget(e.target.value)}
+                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                        >
+                            {allowedTransitions.map((s) => (
+                                <option key={s} value={s}>
+                                    {enumLabel('staff_status', s)}
+                                </option>
+                            ))}
+                        </select>
+                    </FormField>
+                    <FormField label={t('staff.fields.status_reason')} required>
+                        <Input value={statusReason} onChange={(e) => setStatusReason(e.target.value)} required />
+                    </FormField>
+                </div>
+            </FormDialog>
 
             {activeTab === 'employment' && (
                 <Card>
@@ -1315,25 +1388,44 @@ export default function StaffShow({
                 <FormField label={t('users.initial_password')} required error={accountForm.errors.password}>
                     <Input type="password" value={accountForm.data.password} onChange={(e) => accountForm.setData('password', e.target.value)} required />
                 </FormField>
-                <div className="grid grid-cols-2 gap-1 text-xs">
-                    {availableRoles.slice(0, 8).map((r) => (
-                        <label key={r.id} className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={accountForm.data.roles.includes(r.name)}
-                                onChange={() =>
-                                    accountForm.setData(
-                                        'roles',
-                                        accountForm.data.roles.includes(r.name)
-                                            ? accountForm.data.roles.filter((x) => x !== r.name)
-                                            : [...accountForm.data.roles, r.name],
-                                    )
-                                }
-                            />
-                            <span>{localized(r, 'display_name') || r.name}</span>
-                        </label>
-                    ))}
+                <div className="space-y-2">
+                    <p className="text-xs font-medium text-foreground">{locale === 'ar' ? 'الأدوار' : 'Roles'}</p>
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-xs">
+                        {availableRoles.map((r) => (
+                            <div key={r.id} className="flex items-center justify-between gap-1.5 rounded-md border px-2.5 py-1.5">
+                                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={accountForm.data.roles.includes(r.name)}
+                                        onChange={() =>
+                                            accountForm.setData(
+                                                'roles',
+                                                accountForm.data.roles.includes(r.name)
+                                                    ? accountForm.data.roles.filter((x) => x !== r.name)
+                                                    : [...accountForm.data.roles, r.name],
+                                            )
+                                        }
+                                    />
+                                    <span className="truncate">{localized(r, 'display_name') || r.name}</span>
+                                </label>
+                                <RolePermissionsInfoButton role={r} availablePermissions={availablePermissions} />
+                            </div>
+                        ))}
+                    </div>
                 </div>
+                {availablePermissions.length > 0 && (
+                    <div className="space-y-2 border-t pt-3">
+                        <p className="text-xs font-medium text-foreground">
+                            {locale === 'ar' ? 'صلاحيات إضافية خارج الدور (اختياري)' : 'External / Direct Extra Permissions (Optional)'}
+                        </p>
+                        <DirectPermissionsPicker
+                            permissions={availablePermissions}
+                            inheritedPermissions={inheritedAccountPermissions}
+                            directPermissions={accountForm.data.direct_permissions}
+                            onChange={(next) => accountForm.setData('direct_permissions', next)}
+                        />
+                    </div>
+                )}
             </FormDialog>
 
             <ConfirmDialog

@@ -27,6 +27,8 @@ class Role extends SpatieRole
 {
     public const string SCHOOL_ADMINISTRATOR = 'School Administrator';
 
+    public const string CUSTOM_OTHER = 'custom_other';
+
     /**
      * @var list<string>
      */

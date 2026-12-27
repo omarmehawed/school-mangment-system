@@ -1,11 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { CheckSquare, Clock, ShieldAlert, ShieldCheck, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { CheckSquare, Clock, ShieldAlert, ShieldCheck, Trash2, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { LtrText } from '@/components/shared/ltr-text';
+import { MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UserAvatar } from '@/components/shared/user-avatar';
 import { type PaginationLink } from '@/components/tables/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,6 +48,8 @@ type Props = {
     };
     roles: RoleSummary[];
     statuses: string[];
+    trashedCount?: number;
+    can?: { view_trash?: boolean; delete?: boolean };
     filters: {
         search: string;
         role: string;
@@ -55,9 +60,11 @@ type Props = {
     };
 };
 
-export default function UsersIndex({ users, stats, roles, statuses, filters }: Props) {
+export default function UsersIndex({ users, stats, roles, statuses, trashedCount = 0, can, filters }: Props) {
     const { locale, t, localized, enumLabel, formatNumber } = useLocale();
     const isAr = locale === 'ar';
+    const pageProps = usePage().props as { auth?: { user?: { id?: number } } };
+    const currentUserId = pageProps.auth?.user?.id;
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [role, setRole] = useState(filters.role ?? '');
@@ -66,6 +73,20 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
     const [createdTo, setCreatedTo] = useState(filters.created_to ?? '');
     const [lastLogin, setLastLogin] = useState(filters.last_login ?? '');
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [deletingUser, setDeletingUser] = useState<UserRow | null>(null);
+    const [deletingBusy, setDeletingBusy] = useState(false);
+
+    const confirmDeleteUser = () => {
+        if (!deletingUser) return;
+        setDeletingBusy(true);
+        router.delete(`/users/${deletingUser.id}`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setDeletingBusy(false);
+                setDeletingUser(null);
+            },
+        });
+    };
 
     useBreadcrumbs([{ title: t('users.title'), href: '/admin/users' }]);
 
@@ -124,6 +145,17 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                 description={t('users.description')}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {can?.view_trash && (
+                            <Button variant="outline" asChild data-test="users-trash-btn">
+                                <Link href="/admin/users/trash">
+                                    <Trash2 className="me-1.5 h-4 w-4 text-rose-600" />
+                                    {isAr ? 'سلة محذوفات المستخدمين' : 'Deleted Users Trash'}
+                                    {trashedCount > 0 && (
+                                        <Badge variant="destructive" className="ms-1.5 px-1.5 py-0 text-[10px]">{trashedCount}</Badge>
+                                    )}
+                                </Link>
+                            </Button>
+                        )}
                         <Button variant="outline" asChild>
                             <Link href="/admin/roles/access-review">
                                 <ShieldCheck className="me-1.5 h-4 w-4" />
@@ -236,8 +268,80 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                 </div>
             )}
 
-            {/* Users Table */}
-            <Card className="bg-white">
+            {/* Mobile Card View (< md) */}
+            <div className="space-y-3 md:hidden">
+                {users.data.length === 0 ? (
+                    <Card className="bg-white">
+                        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                            {isAr ? 'لا توجد حسابات مطابقة.' : 'No accounts match the selected filters.'}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    users.data.map((u) => {
+                        const isSelf = currentUserId === u.id;
+                        return (
+                            <MobileRecordCard
+                                key={u.id}
+                                selected={selectedIds.includes(u.id)}
+                                checkbox={
+                                    <Checkbox
+                                        checked={selectedIds.includes(u.id)}
+                                        onCheckedChange={(c) => toggleOne(u.id, Boolean(c))}
+                                    />
+                                }
+                                avatar={<UserAvatar name={u.name} size="sm" />}
+                                title={u.name}
+                                subtitle={<LtrText>{u.email || u.username}</LtrText>}
+                                status={<StatusBadge status={u.status} />}
+                                fields={[
+                                    {
+                                        label: t('users.username'),
+                                        value: <span className="font-mono"><LtrText>{u.username}</LtrText></span>,
+                                    },
+                                    {
+                                        label: t('users.roles'),
+                                        value:
+                                            u.roles.length > 0 ? (
+                                                <div className="flex flex-wrap gap-1">
+                                                    {u.roles.map((r) => (
+                                                        <Badge key={r.id} variant="secondary" className="text-[10px]">
+                                                            {localized(r, 'display_name') || r.name}
+                                                        </Badge>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                '—'
+                                            ),
+                                    },
+                                ]}
+                                actions={
+                                    <>
+                                        <Button variant="outline" size="sm" asChild>
+                                            <Link href={`/admin/users/${u.id}`}>{t('actions.view')}</Link>
+                                        </Button>
+                                        <Button variant="outline" size="sm" asChild>
+                                            <Link href={`/admin/users/${u.id}/edit`}>{t('actions.edit')}</Link>
+                                        </Button>
+                                        {can?.delete && !isSelf && (
+                                            <Button
+                                                variant="destructive"
+                                                size="sm"
+                                                onClick={() => setDeletingUser(u)}
+                                            >
+                                                <Trash2 className="me-1 size-3.5" />
+                                                {t('actions.delete')}
+                                            </Button>
+                                        )}
+                                    </>
+                                }
+                            />
+                        );
+                    })
+                )}
+            </div>
+
+            {/* Desktop Users Table (>= md) */}
+            <Card className="hidden bg-white md:block">
                 <CardHeader>
                     <CardTitle className="text-base">
                         {isAr ? `الحسابات (${formatNumber(users.total)})` : `Accounts (${formatNumber(users.total)})`}
@@ -267,51 +371,80 @@ export default function UsersIndex({ users, stats, roles, statuses, filters }: P
                                         </td>
                                     </tr>
                                 ) : (
-                                    users.data.map((u) => (
-                                        <tr key={u.id} className="border-b last:border-0 hover:bg-muted/20">
-                                            <td className="px-4 py-2.5">
-                                                <Checkbox
-                                                    checked={selectedIds.includes(u.id)}
-                                                    onCheckedChange={(c) => toggleOne(u.id, Boolean(c))}
-                                                />
-                                            </td>
-                                            <td className="px-4 py-2.5 font-medium">{u.name}</td>
-                                            <td className="px-4 py-2.5 font-mono text-xs">
-                                                <LtrText>{u.username}</LtrText>
-                                            </td>
-                                            <td className="px-4 py-2.5 text-xs">
-                                                {u.email ? <LtrText>{u.email}</LtrText> : '—'}
-                                            </td>
-                                            <td className="px-4 py-2.5">
-                                                <div className="flex flex-wrap gap-1">
-                                                    {u.roles.map((r) => (
-                                                        <Badge key={r.id} variant="secondary">
-                                                            {localized(r, 'display_name') || r.name}
-                                                        </Badge>
-                                                    ))}
-                                                </div>
-                                            </td>
-                                            <td className="px-4 py-2.5">
-                                                <StatusBadge status={u.status} />
-                                            </td>
-                                            <td className="px-4 py-2.5 text-end">
-                                                <div className="flex justify-end gap-1.5">
-                                                    <Button variant="outline" size="sm" asChild>
-                                                        <Link href={`/admin/users/${u.id}`}>{t('actions.view')}</Link>
-                                                    </Button>
-                                                    <Button variant="ghost" size="sm" asChild>
-                                                        <Link href={`/admin/users/${u.id}/edit`}>{t('actions.edit')}</Link>
-                                                    </Button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
+                                    users.data.map((u) => {
+                                        const isSelf = currentUserId === u.id;
+                                        return (
+                                            <tr key={u.id} className="border-b last:border-0 hover:bg-muted/20">
+                                                <td className="px-4 py-2.5">
+                                                    <Checkbox
+                                                        checked={selectedIds.includes(u.id)}
+                                                        onCheckedChange={(c) => toggleOne(u.id, Boolean(c))}
+                                                    />
+                                                </td>
+                                                <td className="px-4 py-2.5 font-medium">{u.name}</td>
+                                                <td className="px-4 py-2.5 font-mono text-xs">
+                                                    <LtrText>{u.username}</LtrText>
+                                                </td>
+                                                <td className="px-4 py-2.5 text-xs">
+                                                    {u.email ? <LtrText>{u.email}</LtrText> : '—'}
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {u.roles.map((r) => (
+                                                            <Badge key={r.id} variant="secondary">
+                                                                {localized(r, 'display_name') || r.name}
+                                                            </Badge>
+                                                        ))}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                    <StatusBadge status={u.status} />
+                                                </td>
+                                                <td className="px-4 py-2.5 text-end">
+                                                    <div className="flex justify-end gap-1.5">
+                                                        <Button variant="outline" size="sm" asChild>
+                                                            <Link href={`/admin/users/${u.id}`}>{t('actions.view')}</Link>
+                                                        </Button>
+                                                        <Button variant="ghost" size="sm" asChild>
+                                                            <Link href={`/admin/users/${u.id}/edit`}>{t('actions.edit')}</Link>
+                                                        </Button>
+                                                        {can?.delete && !isSelf && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                                                onClick={() => setDeletingUser(u)}
+                                                            >
+                                                                <Trash2 className="me-1 size-3.5" />
+                                                                {t('actions.delete')}
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 )}
                             </tbody>
                         </table>
                     </div>
                 </CardContent>
             </Card>
+
+            <ConfirmDialog
+                open={deletingUser !== null}
+                onOpenChange={(open) => !open && setDeletingUser(null)}
+                title={isAr ? 'نقل المستخدم إلى سلة المحذوفات' : 'Move User to Trash'}
+                description={
+                    isAr
+                        ? `سيتم نقل حساب «${deletingUser?.name ?? ''}» إلى سلة المحذوفات وإنهاء جميع جلساته النشطة. يمكنك استعادته لاحقاً من سلة المحذوفات.`
+                        : `Move "${deletingUser?.name ?? ''}" to Trash and revoke all active sessions? You can restore this account later from Deleted Users Trash.`
+                }
+                confirmLabel={isAr ? 'نقل للسلة' : 'Move to Trash'}
+                destructive
+                loading={deletingBusy}
+                onConfirm={confirmDeleteUser}
+            />
         </>
     );
 }

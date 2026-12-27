@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\SystemAuditLog;
 use App\Models\User;
 use App\Modules\Auth\Enums\AccountStatus;
 use App\Modules\Auth\Enums\AuthEventType;
@@ -44,8 +45,17 @@ class UserManagementController extends Controller
         $createdFrom = trim((string) $request->string('created_from'));
         $createdTo = trim((string) $request->string('created_to'));
         $lastLogin = trim((string) $request->string('last_login'));
+        $hasDirectPerms = trim((string) $request->string('has_direct_permissions'));
 
-        $query = User::query()->with('roles:id,name,display_name_en,display_name_ar');
+        $query = User::query()
+            ->with('roles:id,name,display_name_en,display_name_ar')
+            ->withCount('permissions as direct_permissions_count');
+
+        if ($hasDirectPerms === 'yes') {
+            $query->has('permissions');
+        } elseif ($hasDirectPerms === 'no') {
+            $query->doesntHave('permissions');
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search): void {
@@ -88,9 +98,19 @@ class UserManagementController extends Controller
             'recent' => User::query()->where('created_at', '>=', now()->subDays(7))->count(),
         ];
 
+        /** @var User $actor */
+        $actor = $request->user();
+        $canViewTrash = $actor->can('users.trash.view') || $actor->isSchoolAdministrator();
+        $trashedCount = $canViewTrash ? User::onlyTrashed()->count() : 0;
+
         return Inertia::render('admin/users/index', [
             'users' => $users,
             'stats' => $stats,
+            'trashedCount' => $trashedCount,
+            'can' => [
+                'view_trash' => $canViewTrash,
+                'delete' => $actor->can('users.delete') || $actor->can('users.archive') || $actor->isSchoolAdministrator(),
+            ],
             'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'display_name_en', 'display_name_ar']),
             'statuses' => AccountStatus::values(),
             'filters' => [
@@ -100,6 +120,7 @@ class UserManagementController extends Controller
                 'created_from' => $createdFrom,
                 'created_to' => $createdTo,
                 'last_login' => $lastLogin,
+                'has_direct_permissions' => $hasDirectPerms,
             ],
         ]);
     }
@@ -109,7 +130,25 @@ class UserManagementController extends Controller
         $this->authorize('create', User::class);
 
         return Inertia::render('admin/users/create', [
-            'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'display_name_en', 'display_name_ar', 'is_protected']),
+            'roles' => Role::query()
+                ->with('permissions:id,name')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'display_name_en', 'display_name_ar', 'description_en', 'description_ar', 'is_protected'])
+                ->map(static fn (Role $r): array => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'display_name_en' => $r->display_name_en,
+                    'display_name_ar' => $r->display_name_ar,
+                    'description_en' => $r->description_en,
+                    'description_ar' => $r->description_ar,
+                    'is_protected' => $r->is_protected,
+                    'permissions' => $r->permissions->pluck('name')->values()->all(),
+                ])->values()->all(),
+            'availablePermissions' => Permission::query()
+                ->orderBy('module')
+                ->orderBy('name')
+                ->get(['id', 'name', 'module', 'display_name_en', 'display_name_ar']),
             'statuses' => AccountStatus::values(),
         ]);
     }
@@ -147,13 +186,37 @@ class UserManagementController extends Controller
                 $user->syncRoles($roleNames);
             }
 
+            /** @var list<string> $directPermissions */
+            $directPermissions = array_values(array_unique(array_map('strval', (array) $request->input('direct_permissions', []))));
+            if ($directPermissions !== []) {
+                $validDirect = Permission::query()->whereIn('name', $directPermissions)->pluck('name')->all();
+                $user->syncPermissions($validDirect);
+            }
+
             $this->authLogs->record(
                 eventType: AuthEventType::AccountCreated,
                 result: 'success',
                 user: $user,
                 request: $request,
-                metadata: ['actor_id' => $actor->id, 'roles' => $roleNames],
+                metadata: ['actor_id' => $actor->id, 'roles' => $roleNames, 'direct_permissions' => $directPermissions],
             );
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('system_audit_logs')) {
+                SystemAuditLog::query()->create([
+                    'actor_id' => $actor->id,
+                    'action' => 'created',
+                    'auditable_type' => User::class,
+                    'auditable_id' => $user->id,
+                    'entity_label' => "{$user->name} ({$user->username})",
+                    'old_values' => null,
+                    'new_values' => [
+                        'roles' => $roleNames,
+                        'direct_permissions' => $directPermissions,
+                    ],
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
+            }
 
             return $user;
         });
@@ -168,14 +231,29 @@ class UserManagementController extends Controller
     {
         $this->authorize('view', $user);
 
-        $user->load(['roles', 'permissions']);
+        $user->load(['roles', 'permissions', 'creator:id,name,avatar_path', 'updater:id,name,avatar_path']);
 
         return Inertia::render('admin/users/show', [
             'targetUser' => $user,
+            'audit' => $user->toAuditAttribution(),
             'assignedRoles' => $user->roles->pluck('name')->values()->all(),
             'directPermissions' => $user->getDirectPermissions()->pluck('name')->values()->all(),
             'effectivePermissions' => $user->getAllPermissions()->pluck('name')->values()->all(),
-            'availableRoles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'display_name_en', 'display_name_ar', 'is_protected']),
+            'availableRoles' => Role::query()
+                ->with('permissions:id,name')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'display_name_en', 'display_name_ar', 'description_en', 'description_ar', 'is_protected'])
+                ->map(static fn (Role $r): array => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'display_name_en' => $r->display_name_en,
+                    'display_name_ar' => $r->display_name_ar,
+                    'description_en' => $r->description_en,
+                    'description_ar' => $r->description_ar,
+                    'is_protected' => $r->is_protected,
+                    'permissions' => $r->permissions->pluck('name')->values()->all(),
+                ])->values()->all(),
             'availablePermissions' => Permission::query()->orderBy('module')->orderBy('name')->get(['id', 'name', 'module', 'display_name_en', 'display_name_ar']),
             'loginHistory' => $user->authenticationLogs()->limit(25)->get(),
             'activeSessions' => $this->sessions->listForUser($user, $request->session()->getId()),
@@ -187,14 +265,39 @@ class UserManagementController extends Controller
     {
         $this->authorize('update', $user);
 
+        $user->load(['roles:id,name', 'permissions:id,name']);
+
         return Inertia::render('admin/users/edit', [
             'targetUser' => $user,
             'statuses' => AccountStatus::values(),
+            'assignedRoles' => $user->roles->pluck('name')->values()->all(),
+            'directPermissions' => $user->getDirectPermissions()->pluck('name')->values()->all(),
+            'availableRoles' => Role::query()
+                ->with('permissions:id,name')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'display_name_en', 'display_name_ar', 'description_en', 'description_ar', 'is_protected'])
+                ->map(static fn (Role $r): array => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'display_name_en' => $r->display_name_en,
+                    'display_name_ar' => $r->display_name_ar,
+                    'description_en' => $r->description_en,
+                    'description_ar' => $r->description_ar,
+                    'is_protected' => $r->is_protected,
+                    'permissions' => $r->permissions->pluck('name')->values()->all(),
+                ])->values()->all(),
+            'availablePermissions' => Permission::query()
+                ->orderBy('module')
+                ->orderBy('name')
+                ->get(['id', 'name', 'module', 'display_name_en', 'display_name_ar']),
         ]);
     }
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
+        /** @var User $actor */
+        $actor = $request->user();
         $validated = $request->validated();
 
         $newStatus = isset($validated['status'])
@@ -216,6 +319,25 @@ class UserManagementController extends Controller
             'status' => $newStatus,
             'must_change_password' => (bool) ($validated['must_change_password'] ?? $user->must_change_password),
         ])->save();
+
+        if ($request->has('roles')) {
+            /** @var list<string> $roleNames */
+            $roleNames = array_values(array_map('strval', $validated['roles'] ?? []));
+            $this->governance->assertNoPrivilegeEscalation($actor, $roleNames);
+            $this->governance->assertNotLastSchoolAdministrator($user, $roleNames, $newStatus);
+            $user->syncRoles($roleNames);
+        }
+
+        if ($request->has('direct_permissions')) {
+            /** @var list<string> $directPermissions */
+            $directPermissions = array_values(array_unique(array_map('strval', (array) $request->input('direct_permissions', []))));
+            $validDirect = $directPermissions !== []
+                ? Permission::query()->whereIn('name', $directPermissions)->pluck('name')->all()
+                : [];
+            $user->syncPermissions($validDirect);
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         if (! $newStatus->canAuthenticate()) {
             $this->sessions->revokeAllSessions($user, null, $request->user());

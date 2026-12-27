@@ -65,7 +65,7 @@ export function ScheduleRenderer({
         <div className="timetable-print-root space-y-4">
             {/* Desktop Horizontal Matrix (Days as rows, Periods as columns, visually merged consecutive spans) */}
             <div className="hidden overflow-x-auto rounded-xl border bg-background md:block">
-                <table className="w-full border-collapse text-sm">
+                <table data-no-mobile-cards="true" className="w-full border-collapse text-sm">
                     <thead>
                         <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
                             <th className="min-w-[120px] border-e px-3 py-2.5 text-start font-semibold">

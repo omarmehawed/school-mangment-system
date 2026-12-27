@@ -32,6 +32,10 @@ class UpdateUserRequest extends FormRequest
             'preferred_locale' => ['required', Rule::in(['en', 'ar'])],
             'status' => ['sometimes', Rule::in(AccountStatus::values())],
             'must_change_password' => ['sometimes', 'boolean'],
+            'roles' => ['sometimes', 'array'],
+            'roles.*' => ['string', 'exists:roles,name'],
+            'direct_permissions' => ['sometimes', 'array'],
+            'direct_permissions.*' => ['string', 'exists:permissions,name'],
         ];
     }
 }

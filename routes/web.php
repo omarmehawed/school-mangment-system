@@ -95,7 +95,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('permission:audit_logs.view')
         ->name('audit-logs.index');
 
-    // Users Trash (Permission-Gated, Separate from users.delete)
+    // Users Trash (Permission-Gated, Separate from users.delete — /admin/users/trash is registered in Auth/Routes/web.php)
     Route::get('/users/trash', [\App\Modules\Auth\Http\Controllers\UserTrashController::class, 'index'])
         ->middleware('permission:users.trash.view')
         ->name('users.trash.index');
@@ -107,6 +107,10 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('user')
         ->middleware('permission:users.trash.restore')
         ->name('users.trash.restore');
+    Route::delete('/users/trash/{user}/force-delete', [\App\Modules\Auth\Http\Controllers\UserTrashController::class, 'forceDelete'])
+        ->whereNumber('user')
+        ->middleware('permission:users.trash.force_delete')
+        ->name('users.trash.force-delete');
 
     // Digital Consent Forms (Admin / Student Affairs)
     Route::prefix('consent-forms')->name('consent-forms.')->group(static function (): void {

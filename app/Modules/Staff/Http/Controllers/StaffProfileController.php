@@ -91,13 +91,13 @@ final class StaffProfileController extends Controller
             ->when($deptId !== null && $deptId !== '', static fn ($q) => $q->where('school_department_id', (int) $deptId))
             ->when($staffType !== null && $staffType !== '', static fn ($q) => $q->where('staff_type', (string) $staffType))
             ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
-            ->when($hasAccount === 'yes', static fn ($q) => $q->whereNotNull('user_id'))
+            ->when(in_array($hasAccount, ['yes', 'with_account'], true), static fn ($q) => $q->whereNotNull('user_id'))
             ->when($isViewingHistorical && $selectedYear?->end_date !== null, static function ($q) use ($selectedYear): void {
                 $q->where(static function ($sub) use ($selectedYear): void {
                     $sub->whereNull('hire_date')->orWhereDate('hire_date', '<=', $selectedYear->end_date->toDateString());
                 });
             })
-            ->when($hasAccount === 'no', static fn ($q) => $q->whereNull('user_id'));
+            ->when(in_array($hasAccount, ['no', 'without_account'], true), static fn ($q) => $q->whereNull('user_id'));
 
         $staff = $query->orderByDesc('id')->paginate(15)->withQueryString();
 
@@ -393,7 +393,24 @@ final class StaffProfileController extends Controller
             'canViewSensitive' => $canViewSensitive,
             'allowedTransitions' => array_map(static fn (StaffStatus $s): string => $s->value, $staff->status->allowedTransitions()),
             'unlinkedUsers' => User::query()->whereNotIn('id', $linkedUserIds)->orderBy('name')->limit(100)->get(['id', 'name', 'username', 'email']),
-            'availableRoles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'display_name_en', 'display_name_ar']),
+            'availableRoles' => Role::query()
+                ->with('permissions:id,name')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'display_name_en', 'display_name_ar', 'description_en', 'description_ar'])
+                ->map(static fn (Role $r): array => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'display_name_en' => $r->display_name_en,
+                    'display_name_ar' => $r->display_name_ar,
+                    'description_en' => $r->description_en,
+                    'description_ar' => $r->description_ar,
+                    'permissions' => $r->permissions->pluck('name')->values()->all(),
+                ])->values()->all(),
+            'availablePermissions' => \App\Modules\Auth\Models\Permission::query()
+                ->orderBy('module')
+                ->orderBy('name')
+                ->get(['id', 'name', 'module', 'display_name_en', 'display_name_ar']),
             'subjects' => Subject::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar', 'code']),
             'academicDepartments' => AcademicDepartment::query()->where('status', 'active')->orderBy('name_en')->get(['id', 'name_en', 'name_ar']),
             'academicYears' => AcademicYear::query()->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar', 'is_current']),
@@ -563,21 +580,29 @@ final class StaffProfileController extends Controller
         $validated = $request->validate([
             'username' => ['required', 'string', 'max:100', 'unique:users,username'],
             'email' => ['nullable', 'email', 'max:191', 'unique:users,email'],
-            'preferred_locale' => ['required', Rule::in(['en', 'ar'])],
+            'preferred_locale' => ['nullable', Rule::in(['en', 'ar'])],
             'password' => ['required', 'string', 'min:8'],
             'must_change_password' => ['boolean'],
             'roles' => ['array'],
             'roles.*' => ['string', 'exists:roles,name'],
+            'direct_permissions' => ['nullable', 'array'],
+            'direct_permissions.*' => ['string', 'exists:permissions,name'],
         ]);
 
-        $this->lifecycle->createAndLinkAccount($staff, [
+        $user = $this->lifecycle->createAndLinkAccount($staff, [
             'username' => $validated['username'],
             'email' => $validated['email'] ?? null,
-            'preferred_locale' => $validated['preferred_locale'],
+            'preferred_locale' => $validated['preferred_locale'] ?? app()->getLocale(),
             'password' => $validated['password'],
             'must_change_password' => (bool) ($validated['must_change_password'] ?? true),
             'roles' => array_values($validated['roles'] ?? []),
         ], $actor);
+
+        $directPerms = array_values(array_unique(array_map('strval', (array) ($validated['direct_permissions'] ?? []))));
+        if ($directPerms !== []) {
+            $user->syncPermissions($directPerms);
+            app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        }
 
         return back()->with('success', __('User account created and linked successfully.'));
     }

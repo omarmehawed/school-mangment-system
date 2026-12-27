@@ -9,13 +9,13 @@ final class PermissionCatalog
     /**
      * Increment whenever new permissions are introduced in a release so upgrades grant ONLY newly added permissions.
      */
-    public const int CURRENT_VERSION = 24;
+    public const int CURRENT_VERSION = 25;
 
     /**
      * SHA-256 hash of sorted permission names for CURRENT_VERSION.
      * VersionedPermissionSeedingTest fails if the catalog changes without bumping CURRENT_VERSION and updating this hash.
      */
-    public const string CURRENT_VERSION_HASH = 'db7bf71d94a8715adcbc57dda20020666c6e2132455f2ab0a68b98bc72f30f8d';
+    public const string CURRENT_VERSION_HASH = '9b27ad58fce24967b0e6a841b6dfc061af28a6a073dec6c68b29ba58965a8e8f';
 
     public static function catalogHash(): string
     {
@@ -555,8 +555,10 @@ final class PermissionCatalog
             self::item('audit_logs.view', 'core', 'View System Audit & Deletions Log', 'عرض سجل التعديلات والمحذوفات'),
             self::item('students.trash.view', 'students', 'View Deleted Students Trash', 'عرض سلة محذوفات الطلاب'),
             self::item('students.trash.restore', 'students', 'Restore Deleted Students', 'استعادة الطلاب المحذوفين'),
+            self::item('students.trash.force_delete', 'students', 'Permanently Delete Students from Trash', 'الحذف النهائي للطلاب من سلة المحذوفات'),
             self::item('users.trash.view', 'users', 'View Deleted Users Trash', 'عرض سلة محذوفات المستخدمين'),
             self::item('users.trash.restore', 'users', 'Restore Deleted Users', 'استعادة المستخدمين المحذوفين'),
+            self::item('users.trash.force_delete', 'users', 'Permanently Delete Users from Trash', 'الحذف النهائي للمستخدمين من سلة المحذوفات'),
         ];
     }
 

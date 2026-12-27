@@ -195,6 +195,75 @@
         }
     }
 
+    /* Universal Mobile Table-to-Card Transformation (< md / < 768px) */
+    @media (max-width: 767px) {
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) {
+            display: block;
+            width: 100%;
+            border-collapse: separate;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > thead {
+            display: none;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            padding: 0.5rem;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr {
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            background-color: #ffffff;
+            padding: 0.75rem 0.875rem;
+            box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr > td {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.75rem;
+            width: 100%;
+            padding: 0.375rem 0 !important;
+            border-bottom: 1px solid oklch(0.95 0 0);
+            text-align: end;
+            white-space: normal !important;
+            word-break: break-word;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr > td:last-child {
+            border-bottom: 0;
+            padding-top: 0.625rem !important;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr > td[data-label]::before {
+            content: attr(data-label);
+            flex-shrink: 0;
+            font-size: 0.72rem;
+            font-weight: 500;
+            color: var(--muted-foreground);
+            text-align: start;
+            max-width: 46%;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr > td[data-mobile-empty='true'] {
+            display: block;
+            border-bottom: 0;
+            text-align: center;
+            padding: 1.5rem 0.5rem !important;
+        }
+
+        table:not([data-no-mobile-cards]):not(.timetable-print-root table) > tbody > tr > td[data-mobile-empty='true']::before {
+            display: none;
+        }
+    }
+
     @media print {
         aside,
         nav,

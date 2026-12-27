@@ -35,6 +35,10 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
         ->whereNumber('student')
         ->middleware('permission:students.trash.restore')
         ->name('trash.restore');
+    Route::delete('/trash/{student}/force-delete', [StudentTrashController::class, 'forceDelete'])
+        ->whereNumber('student')
+        ->middleware('permission:students.trash.force_delete')
+        ->name('trash.force-delete');
 
     // Bulk Student Status Action (Rehabilitation Batch 4)
     Route::post('/bulk-status', [StudentController::class, 'bulkStatus'])

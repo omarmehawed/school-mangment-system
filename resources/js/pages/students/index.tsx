@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { CheckSquare, FileSpreadsheet, RotateCcw, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { LtrText } from '@/components/shared/ltr-text';
+import { MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -405,7 +406,81 @@ export default function StudentsIndex({ students, trashedCount = 0, statuses, fi
                 </div>
             )}
 
-            <Card className="bg-white">
+            {/* Mobile Card View (< md) */}
+            <div className="space-y-3 pb-16 md:hidden">
+                {students.data.length === 0 ? (
+                    <Card className="bg-white">
+                        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                            {isAr ? 'لا يوجد طلاب مطابقون.' : 'No students match the selected filters.'}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    students.data.map((s) => {
+                        const enr = s.enrollments?.[0];
+                        const placement = enr
+                            ? [
+                                  enr.branch ? localized(enr.branch) : null,
+                                  enr.grade_level ? localized(enr.grade_level) : null,
+                                  enr.school_class ? localized(enr.school_class) : null,
+                              ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                            : '—';
+                        return (
+                            <MobileRecordCard
+                                key={s.id}
+                                selected={selectedIds.includes(s.id)}
+                                checkbox={
+                                    can?.bulk_update ? (
+                                        <Checkbox
+                                            checked={selectedIds.includes(s.id)}
+                                            onCheckedChange={(c) => toggleSelectOne(s.id, Boolean(c))}
+                                        />
+                                    ) : undefined
+                                }
+                                avatar={
+                                    <UserAvatar
+                                        src={(s as { avatar_url?: string | null; photo_url?: string | null }).avatar_url ?? (s as { photo_url?: string | null }).photo_url}
+                                        name={studentName(s)}
+                                        size="sm"
+                                    />
+                                }
+                                title={studentName(s)}
+                                subtitle={<span className="font-mono"><LtrText>{s.student_number ?? '—'}</LtrText></span>}
+                                status={<Badge variant="outline" className="text-[11px]">{enumLabel('student_status', s.status)}</Badge>}
+                                fields={[
+                                    { label: isAr ? 'الفرع / الصف / الفصل' : 'Branch / Grade / Class', value: placement, fullWidth: true },
+                                    { label: isAr ? 'تاريخ الميلاد' : 'DOB', value: s.date_of_birth ? formatDate(s.date_of_birth) : '—' },
+                                ]}
+                                actions={
+                                    <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+                                        <Link href={`/students/${s.id}`}>
+                                            {isAr ? 'ملف الطالب' : 'Student Profile'}
+                                        </Link>
+                                    </Button>
+                                }
+                            >
+                                {s.current_year_status && (
+                                    s.current_year_status.type === 'currently_in_grade' ? (
+                                        <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] text-emerald-800">
+                                            {isAr
+                                                ? `حالياً: ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
+                                                : `Currently: ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
+                                        </Badge>
+                                    ) : (
+                                        <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] text-rose-800">
+                                            {isAr ? 'لم يعد بالمدرسة حالياً' : 'No longer at school currently'}
+                                        </Badge>
+                                    )
+                                )}
+                            </MobileRecordCard>
+                        );
+                    })
+                )}
+            </div>
+
+            {/* Desktop Students Table (>= md) */}
+            <Card className="hidden bg-white md:block">
                 <CardHeader>
                     <CardTitle className="text-base">
                         {isAr ? `الطلاب (${formatNumber(students.total)})` : `Students (${formatNumber(students.total)})`}

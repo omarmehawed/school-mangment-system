@@ -3,6 +3,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { loadLocaleMessages, type LocaleCode } from '@/i18n/messages';
+import { initResponsiveMobileTables } from '@/lib/responsive-tables';
 import AdministrationLayout from '@/layouts/administration/layout';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
@@ -37,6 +38,7 @@ function detectInitialLocale(): LocaleCode {
 async function bootstrap() {
     const initialLocale = detectInitialLocale();
     await loadLocaleMessages(initialLocale);
+    initResponsiveMobileTables();
 
     // Ensure any Inertia navigation that changes locale preloads that locale chunk cleanly
     router.on('before', () => {

@@ -9,6 +9,7 @@ use App\Modules\Academic\Models\AcademicDepartment;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
 use App\Modules\Academic\Models\Subject;
+use App\Modules\Auth\Contracts\BranchContext;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Staff\Enums\StaffStatus;
@@ -24,6 +25,7 @@ final class TeacherManagementController extends Controller
 {
     public function __construct(
         private readonly TeacherWorkloadService $workloadService,
+        private readonly BranchContext $branchContext,
     ) {}
 
     public function index(Request $request): Response
@@ -34,10 +36,16 @@ final class TeacherManagementController extends Controller
             ->orderByDesc('start_date')
             ->get(['id', 'name_en', 'name_ar', 'code', 'status', 'is_current']);
 
+        $sessionYearId = $request->session()->get('active_academic_year_id');
         $defaultYearId = $academicYears->firstWhere('is_current', true)?->id ?? $academicYears->first()?->id;
         $selectedYearId = $request->filled('academic_year_id')
             ? $request->integer('academic_year_id')
-            : ($defaultYearId !== null ? (int) $defaultYearId : null);
+            : ($sessionYearId !== null ? (int) $sessionYearId : ($defaultYearId !== null ? (int) $defaultYearId : null));
+
+        $activeBranchId = $this->branchContext->activeBranchId();
+        $effectiveBranchId = $request->filled('branch_id')
+            ? $request->integer('branch_id')
+            : $activeBranchId;
 
         $baseQuery = StaffProfile::query()
             ->visibleTo($user)
@@ -45,7 +53,14 @@ final class TeacherManagementController extends Controller
                 $q->where('staff_type', 'teacher')
                     ->orWhereHas('teacherProfile');
             })
-            ->with(['branch', 'user', 'teacherProfile.academicDepartment']);
+            ->when($effectiveBranchId !== null, static fn (Builder $q) => $q->where('branch_id', $effectiveBranchId))
+            ->with([
+                'branch:id,name_en,name_ar',
+                'user:id,name,email,username,avatar_path',
+                'teacherProfile.academicDepartment:id,name_en,name_ar',
+                'creator:id,name,avatar_path',
+                'updater:id,name,avatar_path',
+            ]);
 
         // KPI counts across visible teachers (before table search/status filter)
         $allVisibleTeachers = (clone $baseQuery)->with('teacherProfile')->get();
@@ -131,9 +146,11 @@ final class TeacherManagementController extends Controller
             }
         }
 
+        $perPage = max(1, min((int) $request->integer('per_page', 15), 100));
         $paginated = $baseQuery
             ->orderBy('first_name_en')
-            ->paginate(15)
+            ->orderBy('id')
+            ->paginate($perPage)
             ->withQueryString();
 
         $teachers = $paginated->through(static function (StaffProfile $staff) use ($allWorkloads): array {
@@ -178,7 +195,10 @@ final class TeacherManagementController extends Controller
                     'name' => $staff->user->name,
                     'email' => $staff->user->email,
                     'username' => $staff->user->username,
+                    'avatar_url' => $staff->user->avatar_thumb_url ?? $staff->user->avatar_url,
                 ] : null,
+                'avatar_url' => $staff->user?->avatar_thumb_url ?? $staff->user?->avatar_url,
+                'audit' => method_exists($staff, 'toAuditAttribution') ? $staff->toAuditAttribution() : null,
                 'workload' => $workload,
             ];
         });

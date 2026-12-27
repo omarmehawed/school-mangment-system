@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
+import { MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -284,6 +285,60 @@ export default function FinanceStudentsPage({
                     </div>
                 </CardHeader>
                 <CardContent className="p-0">
+                    {/* Mobile Card View (< md) */}
+                    <div className="space-y-3 p-3 md:hidden">
+                        {filteredStudents.length === 0 ? (
+                            <p className="py-8 text-center text-sm text-muted-foreground">
+                                {isAr ? 'لا يوجد طلاب مطابقون.' : 'No matching students.'}
+                            </p>
+                        ) : (
+                            filteredStudents.map((s) => (
+                                <MobileRecordCard
+                                    key={s.id}
+                                    avatar={<UserAvatar src={s.avatar_url} name={isAr ? s.name_ar : s.name_en} size="sm" />}
+                                    title={isAr ? s.name_ar : s.name_en}
+                                    subtitle={<span className="font-mono">{s.student_number}</span>}
+                                    status={
+                                        s.has_overdue ? (
+                                            <Badge variant="destructive" className="text-[10px]">{isAr ? 'متأخر' : 'Overdue'}</Badge>
+                                        ) : Number(s.remaining_due) <= 0 ? (
+                                            <Badge variant="secondary" className="bg-emerald-50 text-[10px] text-emerald-700">{isAr ? 'مسدد' : 'Paid'}</Badge>
+                                        ) : (
+                                            <Badge variant="outline" className="text-[10px]">{isAr ? s.grade_ar : s.grade_en}</Badge>
+                                        )
+                                    }
+                                    fields={[
+                                        { label: isAr ? 'الصف' : 'Grade', value: isAr ? s.grade_ar : s.grade_en },
+                                        { label: isAr ? 'الإجمالي' : 'Total', value: <span dir="ltr">{s.total_fees} {currencyCode}</span> },
+                                        { label: isAr ? 'المدفوع' : 'Paid', value: <span className="text-emerald-700" dir="ltr">{s.paid_amount} {currencyCode}</span> },
+                                        { label: isAr ? 'المتبقي' : 'Remaining', value: <span className={Number(s.remaining_due) > 0 ? 'font-bold text-amber-700' : ''} dir="ltr">{s.remaining_due} {currencyCode}</span> },
+                                    ]}
+                                    actions={
+                                        <>
+                                            <Button asChild size="sm" variant="outline">
+                                                <Link href={`/finance/students/${s.id}`}>
+                                                    {isAr ? 'الملف المالي' : 'Finance Profile'}
+                                                </Link>
+                                            </Button>
+                                            <Button size="sm" variant="ghost" onClick={() => setDiscountStudent(s)}>
+                                                <Percent className="me-1 size-3.5" />
+                                                {isAr ? 'خصم' : 'Discount'}
+                                            </Button>
+                                        </>
+                                    }
+                                >
+                                    {s.has_previous_arrears && (
+                                        <Badge variant="outline" className="border-amber-400 bg-amber-50 text-[10px] text-amber-800">
+                                            {isAr ? 'عليه متأخرات سابقة' : 'Prior-Year Arrears'}
+                                        </Badge>
+                                    )}
+                                </MobileRecordCard>
+                            ))
+                        )}
+                    </div>
+
+                    {/* Desktop Table View (>= md) */}
+                    <div className="hidden md:block">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -349,6 +404,7 @@ export default function FinanceStudentsPage({
                             ))}
                         </TableBody>
                     </Table>
+                    </div>
                 </CardContent>
             </Card>
 

@@ -177,6 +177,16 @@ final class RoleCatalog
             self::role('Inventory Officer', 'مسؤول المخازن والعهد', 'Tracks school supplies, assets, and inventory.', 'متابعة المخزون والعهد المدرسية.', AuthorizationScope::BranchScoped, [
                 'core.dashboard.view', 'inventory.view', 'inventory.manage',
             ]),
+            [
+                'name' => 'custom_other',
+                'display_name_en' => 'Other / Custom',
+                'display_name_ar' => 'أخرى — صلاحيات مخصصة',
+                'description_en' => 'Custom staff role with zero default permissions; grant hand-picked direct permissions.',
+                'description_ar' => 'دور مخصص بدون صلاحيات افتراضية؛ تُمنح له الصلاحيات المباشرة يدوياً.',
+                'scope' => AuthorizationScope::BranchScoped,
+                'is_protected' => false,
+                'permissions' => [],
+            ],
 
             // External Users
             self::role('Student', 'طالب', 'Accesses own timetable, lessons, homework, and published results.', 'الاطلاع على الجدول والدروس والواجبات والنتائج المعلنة.', AuthorizationScope::ClassScoped, [

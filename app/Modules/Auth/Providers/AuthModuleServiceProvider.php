@@ -32,6 +32,15 @@ class AuthModuleServiceProvider extends ServiceProvider
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);
 
+        // Guarantee School Administrator / Super Admin ALWAYS passes permission checks cleanly (zero stale-cache 403s)
+        Gate::before(static function (User $user, string $ability): ?bool {
+            if ($user->isSchoolAdministrator()) {
+                return true;
+            }
+
+            return null;
+        });
+
         // Log logout events cleanly without touching Fortify's core controller
         Event::listen(Logout::class, function (Logout $event): void {
             if ($event->user instanceof User) {

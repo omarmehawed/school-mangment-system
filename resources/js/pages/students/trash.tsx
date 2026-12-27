@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
 import { AuditAttribution, type AuditActor } from '@/components/shared/audit-attribution';
+import { MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { PaginationBar, type LaravelPaginatorLike } from '@/components/shared/pagination-bar';
 import { UserAvatar } from '@/components/shared/user-avatar';
@@ -30,7 +31,7 @@ type DeletedStudentRow = {
 type Props = {
     students: LaravelPaginatorLike & { data: DeletedStudentRow[] };
     filters: { search: string };
-    can: { restore: boolean };
+    can: { restore: boolean; force_delete?: boolean };
 };
 
 export default function StudentsTrashPage({ students, filters, can }: Props) {
@@ -44,6 +45,7 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
 
     const [search, setSearch] = useState(filters.search);
     const [restoring, setRestoring] = useState<DeletedStudentRow | null>(null);
+    const [forceDeleting, setForceDeleting] = useState<DeletedStudentRow | null>(null);
     const [busy, setBusy] = useState(false);
 
     const confirmRestore = () => {
@@ -58,16 +60,28 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
         });
     };
 
+    const confirmForceDelete = () => {
+        if (!forceDeleting) return;
+        setBusy(true);
+        router.delete(`/students/trash/${forceDeleting.id}/force-delete`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setBusy(false);
+                setForceDeleting(null);
+            },
+        });
+    };
+
     return (
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 pb-20 md:p-6 md:pb-6">
             <Head title={isAr ? 'سلة محذوفات الطلاب' : 'Deleted Students Trash'} />
 
             <PageHeader
                 title={isAr ? 'سلة محذوفات الطلاب' : 'Deleted Students Trash'}
                 description={
                     isAr
-                        ? 'عرض الطلاب المحذوفين مؤقتاً ومن قام بالحذف مع إمكانية استعادتهم وإعادة تفعيل حساباتهم.'
-                        : 'View soft-deleted students, deletion attribution, and restore student & guardian access cleanly.'
+                        ? 'عرض الطلاب المحذوفين مؤقتاً ومن قام بالحذف مع إمكانية الاستعادة أو الحذف النهائي.'
+                        : 'View soft-deleted students, deletion attribution, and restore or permanently delete student records.'
                 }
                 actions={
                     <Button asChild size="sm" variant="outline">
@@ -81,7 +95,7 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
 
             <Card className="bg-white">
                 <CardContent className="p-4">
-                    <div className="relative max-w-md">
+                    <div className="relative w-full max-w-md">
                         <Search className="pointer-events-none absolute start-3 top-2.5 size-4 text-muted-foreground" />
                         <Input
                             className="ps-9"
@@ -94,7 +108,59 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
                 </CardContent>
             </Card>
 
-            <Card className="bg-white">
+            {/* Mobile Card View (< md) */}
+            <div className="space-y-3 md:hidden">
+                {students.data.length === 0 ? (
+                    <Card className="bg-white">
+                        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                            <Trash2 className="mx-auto mb-2 size-6 opacity-40" />
+                            {isAr ? 'سلة محذوفات الطلاب فارغة.' : 'No deleted students in Trash.'}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    students.data.map((row) => (
+                        <MobileRecordCard
+                            key={row.id}
+                            avatar={<UserAvatar src={row.avatar_url} name={isAr ? row.name_ar : row.name_en} size="sm" />}
+                            title={isAr ? row.name_ar : row.name_en}
+                            subtitle={<span className="font-mono">{row.student_number}</span>}
+                            status={<Badge variant="outline" className="text-[11px]">{isAr ? row.last_grade_ar : row.last_grade_en}</Badge>}
+                            fields={[
+                                {
+                                    label: isAr ? 'سبب الحذف' : 'Reason',
+                                    value: row.deletion_reason || '—',
+                                    fullWidth: true,
+                                },
+                                {
+                                    label: isAr ? 'تم الحذف بواسطة' : 'Deleted By',
+                                    value: <AuditAttribution actor={row.deleted_by} timestamp={row.deleted_at} action="deleted" />,
+                                    fullWidth: true,
+                                },
+                            ]}
+                            actions={
+                                <>
+                                    {can.restore && (
+                                        <Button size="sm" variant="outline" onClick={() => setRestoring(row)}>
+                                            <RotateCcw className="me-1.5 size-3.5 text-emerald-600" />
+                                            {isAr ? 'استعادة' : 'Restore'}
+                                        </Button>
+                                    )}
+                                    {can.force_delete && (
+                                        <Button size="sm" variant="destructive" onClick={() => setForceDeleting(row)}>
+                                            <Trash2 className="me-1.5 size-3.5" />
+                                            {isAr ? 'حذف نهائي' : 'Permanent Delete'}
+                                        </Button>
+                                    )}
+                                </>
+                            }
+                        />
+                    ))
+                )}
+                <PaginationBar paginator={students} />
+            </div>
+
+            {/* Desktop Table View (>= md) */}
+            <Card className="hidden bg-white md:block">
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
                         <Table>
@@ -135,12 +201,20 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
                                                 <AuditAttribution actor={row.deleted_by} timestamp={row.deleted_at} action="deleted" />
                                             </TableCell>
                                             <TableCell className="text-end">
-                                                {can.restore && (
-                                                    <Button size="sm" variant="outline" onClick={() => setRestoring(row)}>
-                                                        <RotateCcw className="me-1.5 size-3.5 text-emerald-600" />
-                                                        {isAr ? 'استعادة الطالب' : 'Restore Student'}
-                                                    </Button>
-                                                )}
+                                                <div className="inline-flex items-center justify-end gap-2">
+                                                    {can.restore && (
+                                                        <Button size="sm" variant="outline" onClick={() => setRestoring(row)}>
+                                                            <RotateCcw className="me-1.5 size-3.5 text-emerald-600" />
+                                                            {isAr ? 'استعادة' : 'Restore'}
+                                                        </Button>
+                                                    )}
+                                                    {can.force_delete && (
+                                                        <Button size="sm" variant="destructive" onClick={() => setForceDeleting(row)}>
+                                                            <Trash2 className="me-1.5 size-3.5" />
+                                                            {isAr ? 'حذف نهائي' : 'Permanent Delete'}
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     ))
@@ -160,13 +234,44 @@ export default function StudentsTrashPage({ students, filters, can }: Props) {
                 title={isAr ? 'تأكيد استعادة الطالب' : 'Confirm Restore Student'}
                 submitLabel={isAr ? 'استعادة الآن' : 'Restore Now'}
                 processing={busy}
-                onSubmit={confirmRestore}
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    confirmRestore();
+                }}
             >
                 <p className="text-sm text-muted-foreground">
                     {isAr
-                        ? `سيتم استعادة الطالب "${restoring?.name_ar}" وإعادة تفعيل حسابه وحساب ولي أمره (إن كان معطلاً).`
-                        : `This will restore "${restoring?.name_en}" and re-enable their linked student and guardian accounts.`}
+                        ? `هل تريد استعادة الطالب «${restoring ? restoring.name_ar : ''}» وإعادة تفعيل حسابه؟`
+                        : `Restore "${restoring ? restoring.name_en : ''}" and reactivate student & guardian access?`}
                 </p>
+            </FormDialog>
+
+            <FormDialog
+                open={forceDeleting !== null}
+                onOpenChange={(o) => !o && setForceDeleting(null)}
+                title={isAr ? 'تحذير: حذف نهائي لا يمكن التراجع عنه' : 'Danger: Permanent Delete'}
+                submitLabel={isAr ? 'تأكيد الحذف النهائي' : 'Permanently Delete'}
+                processing={busy}
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    confirmForceDelete();
+                }}
+            >
+                <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+                    <AlertTriangle className="mt-0.5 size-5 shrink-0 text-rose-600" />
+                    <div className="space-y-1">
+                        <p className="font-semibold">
+                            {isAr
+                                ? `حذف الطالب «${forceDeleting?.name_ar ?? ''}» نهائياً`
+                                : `Permanently delete "${forceDeleting?.name_en ?? ''}"`}
+                        </p>
+                        <p>
+                            {isAr
+                                ? 'لا يمكن التراجع عن هذا الإجراء وسيتم حذف البيانات نهائياً من قاعدة البيانات مع تسجيل العملية في سجل التدقيق.'
+                                : 'This action cannot be undone. The record will be permanently removed from the database and logged in the audit trail.'}
+                        </p>
+                    </div>
+                </div>
             </FormDialog>
         </div>
     );

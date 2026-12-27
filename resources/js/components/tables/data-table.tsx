@@ -123,43 +123,107 @@ export function DataTable<TData extends RowData>({
             {data.length === 0 ? (
                 <EmptyState title={emptyTitle ?? t('common.no_data')} description={emptyDescription} />
             ) : (
-                <div className="rounded-lg border">
-                    <Table>
-                        <TableHeader className="bg-muted/40">
-                            {table.getHeaderGroups().map((headerGroup) => (
-                                <TableRow key={headerGroup.id}>
-                                    {headerGroup.headers.map((header) => (
-                                        <TableHead key={header.id}>
-                                            {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={header.column.getToggleSortingHandler()}
-                                                    className="inline-flex items-center gap-1 hover:text-foreground"
-                                                >
-                                                    {flexRender(header.column.columnDef.header, header.getContext())}
-                                                    <ArrowUpDown className="size-3.5" />
-                                                </button>
-                                            ) : (
-                                                flexRender(header.column.columnDef.header, header.getContext())
+                <>
+                    {/* Mobile Card View (< md) */}
+                    <div className="space-y-3 md:hidden">
+                        {table.getRowModel().rows.map((row) => {
+                            const visibleCells = row.getVisibleCells();
+                            const selectCell = visibleCells.find((c) => c.column.id === 'select');
+                            const actionCell = visibleCells.find((c) => c.column.id === 'actions');
+                            const dataCells = visibleCells.filter(
+                                (c) => c.column.id !== 'select' && c.column.id !== 'actions',
+                            );
+                            const primaryCell = dataCells[0];
+                            const restCells = dataCells.slice(1);
+
+                            return (
+                                <div
+                                    key={row.id}
+                                    className="rounded-xl border bg-white p-3.5 shadow-xs"
+                                    data-state={row.getIsSelected() ? 'selected' : undefined}
+                                >
+                                    <div className="flex items-start justify-between gap-2.5">
+                                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                            {selectCell && (
+                                                <div className="mt-0.5 shrink-0">
+                                                    {flexRender(selectCell.column.columnDef.cell, selectCell.getContext())}
+                                                </div>
                                             )}
-                                        </TableHead>
-                                    ))}
-                                </TableRow>
-                            ))}
-                        </TableHeader>
-                        <TableBody>
-                            {table.getRowModel().rows.map((row) => (
-                                <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
-                                    {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id}>
-                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+                                            {primaryCell && (
+                                                <div className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+                                                    {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {restCells.length > 0 && (
+                                        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border/60 pt-2.5 text-xs">
+                                            {restCells.map((cell) => {
+                                                const headerDef = cell.column.columnDef.header;
+                                                const headerLabel =
+                                                    typeof headerDef === 'string' ? headerDef : cell.column.id;
+                                                return (
+                                                    <div key={cell.id} className="min-w-0">
+                                                        <div className="text-[11px] text-muted-foreground">{headerLabel}</div>
+                                                        <div className="mt-0.5 break-words font-medium text-foreground">
+                                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {actionCell && (
+                                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                                            {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* Desktop Table View (>= md) */}
+                    <div className="hidden rounded-lg border md:block">
+                        <Table>
+                            <TableHeader className="bg-muted/40">
+                                {table.getHeaderGroups().map((headerGroup) => (
+                                    <TableRow key={headerGroup.id}>
+                                        {headerGroup.headers.map((header) => (
+                                            <TableHead key={header.id}>
+                                                {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={header.column.getToggleSortingHandler()}
+                                                        className="inline-flex items-center gap-1 hover:text-foreground"
+                                                    >
+                                                        {flexRender(header.column.columnDef.header, header.getContext())}
+                                                        <ArrowUpDown className="size-3.5" />
+                                                    </button>
+                                                ) : (
+                                                    flexRender(header.column.columnDef.header, header.getContext())
+                                                )}
+                                            </TableHead>
+                                        ))}
+                                    </TableRow>
+                                ))}
+                            </TableHeader>
+                            <TableBody>
+                                {table.getRowModel().rows.map((row) => (
+                                    <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
+                                        {row.getVisibleCells().map((cell) => (
+                                            <TableCell key={cell.id}>
+                                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                            </TableCell>
+                                        ))}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
             )}
 
             {/* Server-side Pagination */}

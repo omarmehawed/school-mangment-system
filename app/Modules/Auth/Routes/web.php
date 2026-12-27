@@ -8,6 +8,7 @@ use App\Modules\Auth\Http\Controllers\LocaleController;
 use App\Modules\Auth\Http\Controllers\RoleAccessReviewController;
 use App\Modules\Auth\Http\Controllers\RoleManagementController;
 use App\Modules\Auth\Http\Controllers\UserManagementController;
+use App\Modules\Auth\Http\Controllers\UserTrashController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web'])->group(function (): void {
@@ -31,8 +32,10 @@ Route::middleware(['web'])->group(function (): void {
         Route::get('/users', [UserManagementController::class, 'index'])->middleware('permission:users.view')->name('users.index');
         Route::post('/users/bulk-action', [UserManagementController::class, 'bulkAction'])->middleware('permission:users.update')->name('users.bulk-action');
         Route::get('/users/create', [UserManagementController::class, 'create'])->middleware('permission:users.create')->name('users.create');
+        Route::get('/users/trash', [UserTrashController::class, 'index'])->middleware('permission:users.trash.view')->name('users.trash.index');
+        Route::delete('/users/trash/{user}/force-delete', [UserTrashController::class, 'forceDelete'])->whereNumber('user')->middleware('permission:users.trash.force_delete')->name('users.trash.force-delete');
         Route::post('/users', [UserManagementController::class, 'store'])->middleware('permission:users.create')->name('users.store');
-        Route::get('/users/{user}', [UserManagementController::class, 'show'])->middleware('permission:users.view')->name('users.show');
+        Route::get('/users/{user}', [UserManagementController::class, 'show'])->whereNumber('user')->middleware('permission:users.view')->name('users.show');
         Route::get('/users/{user}/edit', [UserManagementController::class, 'edit'])->middleware('permission:users.update')->name('users.edit');
         Route::put('/users/{user}', [UserManagementController::class, 'update'])->middleware('permission:users.update')->name('users.update');
         Route::patch('/users/{user}/status', [UserManagementController::class, 'updateStatus'])->name('users.status');

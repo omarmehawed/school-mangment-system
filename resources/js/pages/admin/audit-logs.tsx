@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Eye, History, Search } from 'lucide-react';
 import { useState } from 'react';
+import { MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { PaginationBar, type LaravelPaginatorLike } from '@/components/shared/pagination-bar';
 import { UserAvatar } from '@/components/shared/user-avatar';
@@ -15,7 +16,7 @@ import { useLocale } from '@/lib/i18n';
 
 type AuditLogRow = {
     id: number;
-    action: 'created' | 'updated' | 'deleted' | 'restored';
+    action: 'created' | 'updated' | 'deleted' | 'restored' | 'force_deleted';
     auditable_type: string;
     auditable_id: number;
     entity_label: string;
@@ -117,7 +118,39 @@ export default function SystemAuditLogsPage({ logs, actors, filters }: Props) {
                 </CardContent>
             </Card>
 
-            <Card className="bg-white">
+            {/* Mobile Card View (< md) */}
+            <div className="space-y-3 md:hidden">
+                {logs.data.length === 0 ? (
+                    <Card className="bg-white">
+                        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                            {isAr ? 'لا توجد سجلات مطابقة.' : 'No audit logs found.'}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    logs.data.map((row) => (
+                        <MobileRecordCard
+                            key={row.id}
+                            avatar={<UserAvatar src={row.actor?.avatar_url} name={row.actor?.name ?? 'System'} size="sm" />}
+                            title={row.entity_label}
+                            subtitle={<span className="font-mono">{row.auditable_type} #{row.auditable_id}</span>}
+                            status={actionBadge(row.action)}
+                            fields={[
+                                { label: isAr ? 'الموظف المسؤول' : 'Actor', value: row.actor?.name ?? (isAr ? 'النظام' : 'System') },
+                                { label: isAr ? 'التاريخ والوقت' : 'Date & Time', value: <span dir="ltr">{row.created_at ? formatDateTime(row.created_at) : '—'}</span> },
+                            ]}
+                            actions={
+                                <Button size="sm" variant="outline" onClick={() => setDetailRow(row)}>
+                                    <Eye className="me-1 size-3.5" />
+                                    {isAr ? 'عرض التفاصيل' : 'View Changes'}
+                                </Button>
+                            }
+                        />
+                    ))
+                )}
+                <PaginationBar paginator={logs} />
+            </div>
+
+            <Card className="hidden bg-white md:block">
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
                         <Table>

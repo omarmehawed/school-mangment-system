@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\SystemAuditLog;
 use App\Models\User;
 use App\Modules\Auth\Enums\AccountStatus;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use Spatie\Permission\PermissionRegistrar;
 
 final class UserTrashController extends Controller
 {
@@ -64,6 +67,7 @@ final class UserTrashController extends Controller
             'filters' => ['search' => $search],
             'can' => [
                 'restore' => $actor->can('users.trash.restore') || $actor->isSchoolAdministrator(),
+                'force_delete' => $actor->can('users.trash.force_delete') || $actor->isSchoolAdministrator(),
             ],
         ]);
     }
@@ -76,7 +80,7 @@ final class UserTrashController extends Controller
             return back()->with('error', __('You cannot delete your own account.'));
         }
 
-        DB::transaction(static function () use ($user, $actor): void {
+        DB::transaction(static function () use ($user, $actor, $request): void {
             $user->forceFill([
                 'status' => AccountStatus::Disabled,
                 'deleted_by' => $actor->id,
@@ -85,6 +89,20 @@ final class UserTrashController extends Controller
 
             if (Schema::hasTable('sessions')) {
                 DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+
+            if (Schema::hasTable('system_audit_logs')) {
+                SystemAuditLog::query()->create([
+                    'actor_id' => $actor->id,
+                    'action' => 'deleted',
+                    'auditable_type' => User::class,
+                    'auditable_id' => $user->id,
+                    'entity_label' => "{$user->name} ({$user->username})",
+                    'old_values' => ['email' => $user->email, 'username' => $user->username],
+                    'new_values' => ['status' => AccountStatus::Disabled->value],
+                    'ip_address' => $request->ip(),
+                    'created_at' => now(),
+                ]);
             }
         });
 
@@ -104,5 +122,64 @@ final class UserTrashController extends Controller
         ])->saveQuietly();
 
         return back()->with('success', __('User restored cleanly from Trash.'));
+    }
+
+    public function forceDelete(Request $request, int $user): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $target = User::onlyTrashed()->with('roles:id,name')->findOrFail($user);
+
+        if ($actor->id === $target->id) {
+            return back()->with('error', __('You cannot permanently delete your own account.'));
+        }
+
+        try {
+            DB::transaction(static function () use ($target, $actor, $request): void {
+                if (Schema::hasTable('system_audit_logs')) {
+                    SystemAuditLog::query()->create([
+                        'actor_id' => $actor->id,
+                        'action' => 'force_deleted',
+                        'auditable_type' => User::class,
+                        'auditable_id' => $target->id,
+                        'entity_label' => "{$target->name} ({$target->username})",
+                        'old_values' => [
+                            'name' => $target->name,
+                            'username' => $target->username,
+                            'email' => $target->email,
+                            'roles' => $target->roles->pluck('name')->values()->all(),
+                        ],
+                        'new_values' => null,
+                        'ip_address' => $request->ip(),
+                        'created_at' => now(),
+                    ]);
+                }
+
+                $target->syncRoles([]);
+                $target->syncPermissions([]);
+
+                if (Schema::hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $target->id)->delete();
+                }
+
+                $target->forceDelete();
+            });
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            if ($sqlState === '23000' || str_contains(strtolower($e->getMessage()), 'constraint')) {
+                return back()->with(
+                    'error',
+                    $actor->preferred_locale?->value === 'ar'
+                        ? 'لا يمكن الحذف النهائي لهذا المستخدم لارتباطه بسجلات مالية أو تاريخية محمية في النظام.'
+                        : 'This user cannot be permanently deleted because they are referenced by protected accounting or historical records.'
+                );
+            }
+
+            throw $e;
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return back()->with('success', __('User permanently deleted from the system.'));
     }
 }
