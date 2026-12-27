@@ -1,5 +1,5 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { Calendar, CheckCircle2, Eye, Pencil, Plus } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowUpRight, Calendar, CheckCircle2, Eye, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FormDialog } from '@/components/forms/form-dialog';
@@ -97,10 +97,18 @@ export default function AcademicYearsPage({ academicYears, statuses, filters }: 
                 title={t('navigation.academic_years')}
                 description={isAr ? 'إدارة السنوات الدراسية والتبديل لتصفح أي عام دراسي سابق دون تغيير العام الحالي.' : 'Manage academic years and open any historical year in View Context without changing the current year.'}
                 actions={
-                    <Button size="sm" onClick={openCreate}>
-                        <Plus className="me-1.5 h-4 w-4" />
-                        {isAr ? 'إضافة عام دراسي' : 'Add Academic Year'}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" asChild>
+                            <Link href="/results/promotion-wizard">
+                                <ArrowUpRight className="me-1.5 h-4 w-4 text-primary" />
+                                {isAr ? 'ترحيل الطلاب للعام الجديد' : 'End-of-Year Promotion Wizard'}
+                            </Link>
+                        </Button>
+                        <Button size="sm" onClick={openCreate}>
+                            <Plus className="me-1.5 h-4 w-4" />
+                            {isAr ? 'إضافة عام دراسي' : 'Add Academic Year'}
+                        </Button>
+                    </div>
                 }
             />
 

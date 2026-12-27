@@ -38,7 +38,7 @@ final class AuditLogController extends Controller
                     ->orWhere('auditable_type', 'like', $like);
             });
         }
-        if (in_array($action, ['created', 'updated', 'deleted', 'restored'], true)) {
+        if (in_array($action, ['created', 'updated', 'deleted', 'restored', 'force_deleted'], true)) {
             $query->where('action', $action);
         }
         if ($actorId !== null) {
@@ -55,9 +55,10 @@ final class AuditLogController extends Controller
         }
 
         $paginator = $query
+            ->select(['id', 'branch_id', 'actor_id', 'action', 'auditable_type', 'auditable_id', 'entity_label', 'old_values', 'new_values', 'ip_address', 'created_at'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate($perPage)
+            ->cursorPaginate($perPage)
             ->withQueryString();
 
         $paginator->through(static fn (SystemAuditLog $log): array => [

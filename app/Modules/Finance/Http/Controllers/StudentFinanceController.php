@@ -109,6 +109,7 @@ final class StudentFinanceController extends Controller
                 ->where('academic_year_id', '!=', $activeYearId)
                 ->where('outstanding_amount', '>', 0)
                 ->whereNotIn('status', ['void', 'cancelled', 'paid'])
+                ->whereDoesntHave('schoolOtherFee', static fn ($q) => $q->where('obligation_type', 'optional'))
                 ->selectRaw('student_id, SUM(outstanding_amount) as arrears_total')
                 ->groupBy('student_id')
                 ->pluck('arrears_total', 'student_id')
@@ -555,14 +556,15 @@ final class StudentFinanceController extends Controller
             ])->values()->all(),
         ])->values()->all();
 
-        // Previous Academic Years Arrears (`academic_year_id !== activeYearId` with `outstanding_amount > 0`)
+        // Previous Academic Years Arrears — STRICTLY mandatory obligations only (excludes optional other fees)
         $previousArrearsTotal = '0.00';
         $previousYearArrears = $invoiceModels
             ->filter(static fn (Invoice $inv): bool => $activeYearId !== null
                 && $inv->academic_year_id !== null
                 && $inv->academic_year_id !== (int) $activeYearId
                 && (float) $inv->outstanding_amount > 0.0
-                && ! in_array($inv->status->value, ['void', 'cancelled', 'paid'], true))
+                && ! in_array($inv->status->value, ['void', 'cancelled', 'paid'], true)
+                && $inv->schoolOtherFee?->obligation_type !== 'optional')
             ->map(static function (Invoice $inv) use (&$previousArrearsTotal): array {
                 $rem = MoneyMath::normalize((string) $inv->outstanding_amount);
                 $previousArrearsTotal = MoneyMath::add($previousArrearsTotal, $rem);

@@ -10,6 +10,7 @@ use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\SchoolClass;
 use App\Modules\Academic\Models\Subject;
 use App\Modules\Auth\Contracts\BranchContext;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Staff\Enums\StaffStatus;
@@ -26,6 +27,7 @@ final class TeacherManagementController extends Controller
     public function __construct(
         private readonly TeacherWorkloadService $workloadService,
         private readonly BranchContext $branchContext,
+        private readonly AcademicYearContext $yearContext,
     ) {}
 
     public function index(Request $request): Response
@@ -36,16 +38,20 @@ final class TeacherManagementController extends Controller
             ->orderByDesc('start_date')
             ->get(['id', 'name_en', 'name_ar', 'code', 'status', 'is_current']);
 
-        $sessionYearId = $request->session()->get('active_academic_year_id');
+        $contextYearId = $this->yearContext->selectedYearId();
         $defaultYearId = $academicYears->firstWhere('is_current', true)?->id ?? $academicYears->first()?->id;
         $selectedYearId = $request->filled('academic_year_id')
             ? $request->integer('academic_year_id')
-            : ($sessionYearId !== null ? (int) $sessionYearId : ($defaultYearId !== null ? (int) $defaultYearId : null));
+            : ($contextYearId ?? ($defaultYearId !== null ? (int) $defaultYearId : null));
 
         $activeBranchId = $this->branchContext->activeBranchId();
         $effectiveBranchId = $request->filled('branch_id')
             ? $request->integer('branch_id')
             : $activeBranchId;
+
+        $selectedYear = $selectedYearId !== null ? $academicYears->firstWhere('id', $selectedYearId) : null;
+        $currentYear = $academicYears->firstWhere('is_current', true);
+        $isViewingHistorical = $selectedYear !== null && $currentYear !== null && $selectedYear->id !== $currentYear->id;
 
         $baseQuery = StaffProfile::query()
             ->visibleTo($user)
@@ -54,6 +60,10 @@ final class TeacherManagementController extends Controller
                     ->orWhereHas('teacherProfile');
             })
             ->when($effectiveBranchId !== null, static fn (Builder $q) => $q->where('branch_id', $effectiveBranchId))
+            ->when($isViewingHistorical && $selectedYearId !== null, static function (Builder $q) use ($selectedYearId): void {
+                // Strictly isolate historical/empty academic years: only teachers assigned in that year
+                $q->whereHas('teacherProfile.teachingAssignments', static fn (Builder $ta) => $ta->where('academic_year_id', $selectedYearId));
+            })
             ->with([
                 'branch:id,name_en,name_ar',
                 'user:id,name,email,username,avatar_path',

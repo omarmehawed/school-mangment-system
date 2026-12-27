@@ -57,7 +57,7 @@ final class StudentController extends Controller
         $selectedYear = $yearContext->selectedYear();
         $academicYearId = $request->filled('academic_year_id')
             ? $request->integer('academic_year_id')
-            : ($isViewingHistorical ? $selectedYear?->id : null);
+            : $selectedYear?->id;
         $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
         $schoolClassId = $request->filled('school_class_id') ? $request->integer('school_class_id') : null;
         $financialFilter = (string) $request->query('financial_filter', 'all');
@@ -146,13 +146,19 @@ final class StudentController extends Controller
                 ->get()
                 ->keyBy('student_id');
 
-            $students->through(static function (Student $s) use ($currentYearEnrollments, $currentYear): Student {
+            $students->through(static function (Student $s) use ($currentYearEnrollments, $currentYear, $selectedYear): Student {
+                $histEnr = $s->enrollments->first();
                 $curEnr = $currentYearEnrollments->get($s->id);
                 if ($curEnr !== null) {
                     $s->setAttribute('current_year_status', [
                         'type' => 'currently_in_grade',
+                        'current_year_id' => $currentYear->id,
                         'current_year_en' => $currentYear->name_en,
                         'current_year_ar' => $currentYear->name_ar,
+                        'historical_year_en' => $selectedYear?->name_en,
+                        'historical_year_ar' => $selectedYear?->name_ar,
+                        'historical_grade_en' => $histEnr?->gradeLevel?->name_en,
+                        'historical_grade_ar' => $histEnr?->gradeLevel?->name_ar,
                         'grade_en' => $curEnr->gradeLevel?->name_en,
                         'grade_ar' => $curEnr->gradeLevel?->name_ar,
                         'class_en' => $curEnr->schoolClass?->name_en,
@@ -161,8 +167,13 @@ final class StudentController extends Controller
                 } else {
                     $s->setAttribute('current_year_status', [
                         'type' => 'no_longer_enrolled',
+                        'current_year_id' => $currentYear->id,
                         'current_year_en' => $currentYear->name_en,
                         'current_year_ar' => $currentYear->name_ar,
+                        'historical_year_en' => $selectedYear?->name_en,
+                        'historical_year_ar' => $selectedYear?->name_ar,
+                        'historical_grade_en' => $histEnr?->gradeLevel?->name_en,
+                        'historical_grade_ar' => $histEnr?->gradeLevel?->name_ar,
                         'status' => is_object($s->status) ? $s->status->value : (string) $s->status,
                     ]);
                 }

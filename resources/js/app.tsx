@@ -8,6 +8,7 @@ import AdministrationLayout from '@/layouts/administration/layout';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import ParentLayout from '@/layouts/parent/layout';
+import SchoolSettingsLayout from '@/layouts/school-settings-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import StudentLayout from '@/layouts/student/layout';
 import TeacherLayout from '@/layouts/teacher/layout';
@@ -63,8 +64,9 @@ async function bootstrap() {
                     return [AppLayout, StudentLayout];
                 case name.startsWith('teacher/'):
                     return [AppLayout, TeacherLayout];
-                case name.startsWith('admin/'):
                 case name.startsWith('school-setup/'):
+                    return [AppLayout, AdministrationLayout, SchoolSettingsLayout];
+                case name.startsWith('admin/'):
                 case name.startsWith('academic/'):
                 case name.startsWith('staff/'):
                 case name.startsWith('students/'):

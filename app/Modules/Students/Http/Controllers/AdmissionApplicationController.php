@@ -46,16 +46,20 @@ final class AdmissionApplicationController extends Controller
             ? ($academicYears->firstWhere('id', $contextYearId) ?? $currentYear)
             : $currentYear;
 
+        $branchContext = app(\App\Modules\Auth\Contracts\BranchContext::class);
         $yearId = $request->query('academic_year_id', $defaultYear ? (string) $defaultYear->id : '');
         $status = $request->query('status');
         $gradeId = $request->query('grade_level_id');
         $systemId = $request->query('educational_system_id');
-        $branchId = $request->query('branch_id');
+        $branchId = $request->filled('branch_id')
+            ? $request->query('branch_id')
+            : ($branchContext->activeBranchId() !== null ? (string) $branchContext->activeBranchId() : null);
         $docsPending = $request->query('documents_pending');
         $search = trim((string) $request->query('search', ''));
 
         $baseQuery = AdmissionApplication::query()
-            ->when($yearId !== null && $yearId !== '' && $yearId !== 'all', static fn ($q) => $q->where('academic_year_id', (int) $yearId));
+            ->when($yearId !== null && $yearId !== '' && $yearId !== 'all', static fn ($q) => $q->where('academic_year_id', (int) $yearId))
+            ->when($branchId !== null && $branchId !== '', static fn ($q) => $q->where('branch_id', (int) $branchId));
 
         $applications = (clone $baseQuery)
             ->with([

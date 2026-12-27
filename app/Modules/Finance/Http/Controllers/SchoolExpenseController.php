@@ -274,6 +274,7 @@ final class SchoolExpenseController extends Controller
 
         return Storage::disk('local')->response($payment->receipt_path, basename($payment->receipt_path), [
             'Content-Disposition' => 'inline; filename="'.basename($payment->receipt_path).'"',
+            'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     }
 }

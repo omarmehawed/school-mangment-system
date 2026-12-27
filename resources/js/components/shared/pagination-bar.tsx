@@ -4,13 +4,16 @@ import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/i18n';
 
 export type LaravelPaginatorLike = {
-    current_page: number;
-    last_page: number;
-    total: number;
+    current_page?: number;
+    last_page?: number;
+    total?: number;
     from?: number | null;
     to?: number | null;
+    per_page?: number;
     prev_page_url: string | null;
     next_page_url: string | null;
+    prev_cursor?: string | null;
+    next_cursor?: string | null;
 };
 
 type PaginatorModeProps = {
@@ -39,7 +42,12 @@ export function PaginationBar(props: SharedPaginationBarProps) {
 
     if (props.paginator) {
         const { paginator } = props;
-        if (paginator.total === 0) {
+        const isCursorMode = paginator.total === undefined || paginator.last_page === undefined;
+
+        if (!isCursorMode && paginator.total === 0) {
+            return null;
+        }
+        if (isCursorMode && !paginator.prev_page_url && !paginator.next_page_url) {
             return null;
         }
 
@@ -51,8 +59,9 @@ export function PaginationBar(props: SharedPaginationBarProps) {
         return (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
                 <span>
-                    {t('common.showing')} {formatNumber(paginator.from ?? 0)}–{formatNumber(paginator.to ?? 0)} /{' '}
-                    {formatNumber(paginator.total)}
+                    {isCursorMode
+                        ? ''
+                        : `${t('common.showing')} ${formatNumber(paginator.from ?? 0)}–${formatNumber(paginator.to ?? 0)} / ${formatNumber(paginator.total ?? 0)}`}
                 </span>
                 <div className="flex items-center gap-2">
                     <Button
@@ -65,9 +74,11 @@ export function PaginationBar(props: SharedPaginationBarProps) {
                         <ChevronLeft className="me-1 h-3.5 w-3.5 rtl:rotate-180" />
                         {t('actions.previous')}
                     </Button>
-                    <span className="px-1 font-medium text-foreground">
-                        {formatNumber(paginator.current_page)} / {formatNumber(paginator.last_page)}
-                    </span>
+                    {!isCursorMode && (
+                        <span className="px-1 font-medium text-foreground">
+                            {formatNumber(paginator.current_page ?? 1)} / {formatNumber(paginator.last_page ?? 1)}
+                        </span>
+                    )}
                     <Button
                         type="button"
                         variant="outline"

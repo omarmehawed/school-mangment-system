@@ -86,6 +86,21 @@ export default function StudentsIndex({ students, trashedCount = 0, statuses, fi
     const [suspendReason, setSuspendReason] = useState<string>('');
     const [suspendUntil, setSuspendUntil] = useState<string>('');
 
+    const jumpToCurrentYearStudent = (studentId: number, currentYearId?: number) => {
+        if (currentYearId) {
+            router.post(
+                '/context/academic-year',
+                { academic_year_id: currentYearId },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => router.visit(`/students/${studentId}`),
+                },
+            );
+            return;
+        }
+        router.visit(`/students/${studentId}`);
+    };
+
     const executeBulkPlatformAccess = (suspend: boolean) => {
         if (selectedIds.length === 0) return;
         router.post(
@@ -462,14 +477,20 @@ export default function StudentsIndex({ students, trashedCount = 0, statuses, fi
                             >
                                 {s.current_year_status && (
                                     s.current_year_status.type === 'currently_in_grade' ? (
-                                        <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] text-emerald-800">
+                                        <button
+                                            type="button"
+                                            onClick={() => jumpToCurrentYearStudent(s.id, (s.current_year_status as { current_year_id?: number })?.current_year_id)}
+                                            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-start text-[11px] font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+                                        >
                                             {isAr
-                                                ? `حالياً: ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
-                                                : `Currently: ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
-                                        </Badge>
+                                                ? `كان في ${(s.current_year_status as { historical_grade_ar?: string }).historical_grade_ar ?? '—'} (${(s.current_year_status as { historical_year_ar?: string }).historical_year_ar ?? ''}) ← حالياً في ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
+                                                : `Was in ${(s.current_year_status as { historical_grade_en?: string }).historical_grade_en ?? '—'} (${(s.current_year_status as { historical_year_en?: string }).historical_year_en ?? ''}) → Now in ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
+                                        </button>
                                     ) : (
                                         <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] text-rose-800">
-                                            {isAr ? 'لم يعد بالمدرسة حالياً' : 'No longer at school currently'}
+                                            {isAr
+                                                ? `كان معنا في ${(s.current_year_status as { historical_year_ar?: string }).historical_year_ar ?? ''} — لم يعد بالمدرسة حالياً`
+                                                : `Attended in ${(s.current_year_status as { historical_year_en?: string }).historical_year_en ?? ''} — No longer at school`}
                                         </Badge>
                                     )
                                 )}
@@ -534,16 +555,20 @@ export default function StudentsIndex({ students, trashedCount = 0, statuses, fi
                                                             <div>{studentName(s)}</div>
                                                             {s.current_year_status && (
                                                                 s.current_year_status.type === 'currently_in_grade' ? (
-                                                                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] text-emerald-800">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => jumpToCurrentYearStudent(s.id, (s.current_year_status as { current_year_id?: number })?.current_year_id)}
+                                                                        className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+                                                                    >
                                                                         {isAr
-                                                                            ? `حالياً: ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
-                                                                            : `Currently: ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
-                                                                    </Badge>
+                                                                            ? `كان في ${(s.current_year_status as { historical_grade_ar?: string }).historical_grade_ar ?? '—'} (${(s.current_year_status as { historical_year_ar?: string }).historical_year_ar ?? ''}) ← حالياً: ${s.current_year_status.grade_ar ?? ''} (${s.current_year_status.current_year_ar})`
+                                                                            : `Was in ${(s.current_year_status as { historical_grade_en?: string }).historical_grade_en ?? '—'} → Now: ${s.current_year_status.grade_en ?? ''} (${s.current_year_status.current_year_en})`}
+                                                                    </button>
                                                                 ) : (
                                                                     <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] text-rose-800">
                                                                         {isAr
-                                                                            ? 'لم يعد بالمدرسة حالياً'
-                                                                            : 'No longer at school currently'}
+                                                                            ? `كان معنا في ${(s.current_year_status as { historical_year_ar?: string }).historical_year_ar ?? ''} — لم يعد بالمدرسة حالياً`
+                                                                            : `Attended in ${(s.current_year_status as { historical_year_en?: string }).historical_year_en ?? ''} — No longer at school`}
                                                                     </Badge>
                                                                 )
                                                             )}

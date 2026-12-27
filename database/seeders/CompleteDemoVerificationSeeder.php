@@ -205,7 +205,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
 
         // Seed 2 Grade 4 students intentionally unassigned to any class for Class Roster modal testing
         foreach ([['STU-2026-UN1', 'Adam', 'Tarek', 'آدم', 'طارق'], ['STU-2026-UN2', 'Salma', 'Wael', 'سلمى', 'وائل']] as $uDef) {
-            $uStu = Student::query()->updateOrCreate(
+            $uStu = $this->upsertStudent(
                 ['student_number' => $uDef[0]],
                 [
                     'first_name' => $uDef[1],
@@ -245,13 +245,13 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         // 3. Core Demo Accounts (Admin, Teacher, Multi-Child Parent, 2 Child Logins)
-        $admin = User::query()->updateOrCreate(
+        $admin = $this->upsertUser(
             ['email' => 'admin@school.local'],
             ['name' => 'Omar Al-Admin', 'username' => 'admin', 'password' => $password, 'status' => 'active'],
         );
         $admin->syncRoles(['School Administrator']);
 
-        $teacherUser = User::query()->updateOrCreate(
+        $teacherUser = $this->upsertUser(
             ['email' => 'teacher@school.local'],
             ['name' => 'Mr. Mohamed English', 'username' => 'teacher', 'password' => $password, 'status' => 'active'],
         );
@@ -298,7 +298,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
             );
         }
 
-        $parentUser = User::query()->updateOrCreate(
+        $parentUser = $this->upsertUser(
             ['email' => 'parent@school.local'],
             ['name' => 'Tarek Mansour', 'username' => 'parent', 'password' => $password, 'status' => 'active'],
         );
@@ -317,13 +317,13 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         // Child 1: Active & Fully Paid
-        $child1User = User::query()->updateOrCreate(
+        $child1User = $this->upsertUser(
             ['email' => 'student@school.local'],
             ['name' => 'Youssef Tarek Mansour', 'username' => 'student', 'password' => $password, 'status' => 'active'],
         );
         $child1User->syncRoles(['Student']);
 
-        $child1 = Student::query()->updateOrCreate(
+        $child1 = $this->upsertStudent(
             ['student_number' => 'STU-2026-001'],
             [
                 'user_id' => $child1User->id,
@@ -345,13 +345,13 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         // Child 2: Overdue Fees & Platform Suspended
-        $child2User = User::query()->updateOrCreate(
+        $child2User = $this->upsertUser(
             ['email' => 'student2@school.local'],
             ['name' => 'Mariam Tarek Mansour', 'username' => 'student2', 'password' => $password, 'status' => 'active'],
         );
         $child2User->syncRoles(['Student']);
 
-        $child2 = Student::query()->updateOrCreate(
+        $child2 = $this->upsertStudent(
             ['student_number' => 'STU-2026-002'],
             [
                 'user_id' => $child2User->id,
@@ -377,13 +377,13 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         // Child 3: Missing Official Documents Suspension (tests direct doc upload on suspension!)
-        $child3User = User::query()->updateOrCreate(
+        $child3User = $this->upsertUser(
             ['email' => 'student3@school.local'],
             ['name' => 'Hana Tarek Mansour', 'username' => 'student3', 'password' => $password, 'status' => 'active'],
         );
         $child3User->syncRoles(['Student']);
 
-        $child3 = Student::query()->updateOrCreate(
+        $child3 = $this->upsertStudent(
             ['student_number' => 'STU-2026-003'],
             [
                 'user_id' => $child3User->id,
@@ -449,7 +449,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
         ];
 
         foreach ($extraStudents as $idx => $es) {
-            $s = Student::query()->updateOrCreate(
+            $s = $this->upsertStudent(
                 ['student_number' => $es['num']],
                 [
                     'first_name' => $es['en'][0],
@@ -791,7 +791,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
         );
 
         // Departed / Transferred student enrolled ONLY in 2025-2026 (NOT in 2026-2027)
-        $departedStudent = Student::query()->updateOrCreate(
+        $departedStudent = $this->upsertStudent(
             ['student_number' => 'STU-2025-DEP'],
             [
                 'first_name' => 'Ziad',
@@ -998,7 +998,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
 
         // 5b. Staff & Teacher Payroll Seeding (Salary Profiles + 1 Paid Run + 1 Draft Run)
         if (Schema::hasTable('staff_salary_profiles') && Schema::hasTable('payroll_runs')) {
-            $accountantUser = User::query()->updateOrCreate(
+            $accountantUser = $this->upsertUser(
                 ['email' => 'accountant@school.local'],
                 ['name' => 'Sara El-Masry', 'username' => 'accountant', 'password' => $password, 'status' => 'active'],
             );
@@ -1123,7 +1123,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 ->all(),
         );
 
-        $admissionsUser = User::query()->updateOrCreate(
+        $admissionsUser = $this->upsertUser(
             ['email' => 'admissions.officer@school.local'],
             ['name' => 'Nadia Admissions', 'username' => 'admissions_officer', 'password' => $password, 'status' => 'active'],
         );
@@ -1158,7 +1158,7 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 ->all(),
         );
 
-        $financeOfficerUser = User::query()->updateOrCreate(
+        $financeOfficerUser = $this->upsertUser(
             ['email' => 'finance.officer@school.local'],
             ['name' => 'Khaled Finance', 'username' => 'finance_officer', 'password' => $password, 'status' => 'active'],
         );
@@ -1182,5 +1182,65 @@ final class CompleteDemoVerificationSeeder extends Seeder
                 ],
             );
         }
+    }
+
+    /**
+     * Soft-delete-safe User upsert so re-running the seeder never crashes with 1062 Duplicate entry.
+     *
+     * @param  array<string, mixed>  $lookup
+     * @param  array<string, mixed>  $attributes
+     */
+    private function upsertUser(array $lookup, array $attributes): User
+    {
+        $query = User::withTrashed();
+        $email = $lookup['email'] ?? $attributes['email'] ?? null;
+        $username = $lookup['username'] ?? $attributes['username'] ?? null;
+
+        $existing = $query
+            ->where(static function ($q) use ($lookup, $email, $username): void {
+                foreach ($lookup as $col => $val) {
+                    $q->orWhere($col, $val);
+                }
+                if ($email !== null) {
+                    $q->orWhere('email', $email);
+                }
+                if ($username !== null) {
+                    $q->orWhere('username', $username);
+                }
+            })
+            ->first();
+
+        if ($existing !== null) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
+            $existing->forceFill(array_merge($lookup, $attributes, ['deleted_by' => null]))->save();
+
+            return $existing;
+        }
+
+        return User::query()->create(array_merge($lookup, $attributes));
+    }
+
+    /**
+     * Soft-delete-safe Student upsert so re-running the seeder never crashes with 1062 Duplicate entry.
+     *
+     * @param  array<string, mixed>  $lookup
+     * @param  array<string, mixed>  $attributes
+     */
+    private function upsertStudent(array $lookup, array $attributes): Student
+    {
+        $existing = Student::withTrashed()->where($lookup)->first();
+
+        if ($existing !== null) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
+            $existing->forceFill(array_merge($lookup, $attributes, ['deleted_by' => null]))->save();
+
+            return $existing;
+        }
+
+        return Student::query()->create(array_merge($lookup, $attributes));
     }
 }
