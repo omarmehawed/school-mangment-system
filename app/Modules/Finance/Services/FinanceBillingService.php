@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Finance\Services;
 
 use App\Modules\Finance\Contracts\FinanceChargeContract;
+use App\Modules\Finance\Core\DocumentNumberService;
 use App\Modules\Finance\Enums\ChargeStatus;
 use App\Modules\Finance\Enums\DiscountStatus;
 use App\Modules\Finance\Enums\DiscountType;
@@ -27,6 +28,7 @@ use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 final class FinanceBillingService implements FinanceChargeContract
 {
@@ -67,8 +69,7 @@ final class FinanceBillingService implements FinanceChargeContract
             return $existing;
         }
 
-        $nextSeq = (int) StudentFinancialAccount::query()->max('id') + 1;
-        $accountNumber = sprintf('FIN-ACC-%06d', $nextSeq);
+        $accountNumber = app(DocumentNumberService::class)->next('ACC', 6);
         $resolvedCurrency = strtoupper($currencyCode ?? FinanceCurrency::defaultCode());
 
         return StudentFinancialAccount::query()->create([
@@ -272,32 +273,133 @@ final class FinanceBillingService implements FinanceChargeContract
      *     issue_date?: ?string,
      *     due_date?: ?string,
      *     notes?: ?string,
-     *     issue_immediately?: bool
+     *     issue_immediately?: bool,
+     *     idempotency_key?: ?string
      * }  $data
      */
     public function createInvoice(array $data, ?int $issuedBy = null): Invoice
     {
-        $chargeIds = array_values(array_unique($data['charge_ids']));
+        $idempotencyKey = isset($data['idempotency_key'])
+            ? trim($data['idempotency_key'])
+            : null;
+
+        if ($idempotencyKey !== null && $idempotencyKey !== '') {
+            return app(FinancialIdempotencyService::class)->run(
+                'invoice.create',
+                $idempotencyKey,
+                function () use ($data, $issuedBy): array {
+                    $invoice = $this->createInvoiceInternal($data, $issuedBy);
+
+                    return [
+                        'resource_type' => Invoice::class,
+                        'resource_id' => $invoice->id,
+                        'result' => $invoice,
+                    ];
+                },
+                static fn (?int $id): Invoice => Invoice::query()->with('items')->findOrFail($id),
+            );
+        }
+
+        return $this->createInvoiceInternal($data, $issuedBy);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createInvoiceInternal(array $data, ?int $issuedBy = null): Invoice
+    {
+        $chargeIds = array_values(array_unique(array_map('intval', $data['charge_ids'])));
         if ($chargeIds === []) {
             throw new \InvalidArgumentException('At least one charge is required to create an invoice.');
         }
 
-        $charges = Charge::query()
-            ->whereIn('id', $chargeIds)
-            ->whereNotIn('status', [ChargeStatus::Cancelled->value, ChargeStatus::Waived->value])
-            ->get();
+        sort($chargeIds);
 
-        if ($charges->isEmpty()) {
-            throw new \RuntimeException('No billable charges found for the invoice.');
-        }
+        return DB::transaction(function () use ($data, $chargeIds, $issuedBy): Invoice {
+            $lockedCharges = Charge::query()
+                ->whereIn('id', $chargeIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-        return DB::transaction(function () use ($data, $charges, $issuedBy): Invoice {
+            $errors = [];
+            foreach ($chargeIds as $requestedId) {
+                if (! $lockedCharges->has($requestedId)) {
+                    $errors[] = "Charge #{$requestedId} was not found.";
+                }
+            }
+
+            $activeInvoicedChargeIds = InvoiceItem::query()
+                ->whereIn('charge_id', $chargeIds)
+                ->whereHas('invoice', static fn ($q) => $q->where('status', '!=', InvoiceStatus::Voided->value))
+                ->pluck('charge_id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+            $activeInvoicedLookup = array_flip($activeInvoicedChargeIds);
+
+            $billingScope = (string) ($data['billing_scope'] ?? 'student');
+            $targetBranchId = (int) $data['branch_id'];
+            $targetYearId = (int) $data['academic_year_id'];
+            $targetStudentId = isset($data['student_id']) ? (int) $data['student_id'] : null;
+
+            /** @var Charge|null $anchor */
+            $anchor = null;
+            foreach ($chargeIds as $requestedId) {
+                /** @var Charge|null $charge */
+                $charge = $lockedCharges->get($requestedId);
+                if ($charge === null) {
+                    continue;
+                }
+
+                if (in_array($charge->status, [ChargeStatus::Cancelled, ChargeStatus::Waived, ChargeStatus::Refunded], true)) {
+                    $errors[] = "Charge {$charge->charge_number} has non-billable status ({$charge->status->value}).";
+                }
+
+                if (isset($activeInvoicedLookup[$charge->id])) {
+                    $errors[] = "Charge {$charge->charge_number} is already included on an active invoice.";
+                }
+
+                if ((int) $charge->branch_id !== $targetBranchId) {
+                    $errors[] = "Charge {$charge->charge_number} belongs to branch #{$charge->branch_id}, not invoice branch #{$targetBranchId}.";
+                }
+
+                if ((int) $charge->academic_year_id !== $targetYearId) {
+                    $errors[] = "Charge {$charge->charge_number} belongs to academic year #{$charge->academic_year_id}, not invoice academic year #{$targetYearId}.";
+                }
+
+                if ($billingScope !== 'family' && $targetStudentId !== null && $charge->student_id !== null && (int) $charge->student_id !== $targetStudentId) {
+                    $errors[] = "Charge {$charge->charge_number} belongs to student #{$charge->student_id}, not student #{$targetStudentId}.";
+                }
+
+                if ($anchor === null) {
+                    $anchor = $charge;
+                } else {
+                    if ($billingScope !== 'family' && (int) $charge->student_id !== (int) $anchor->student_id) {
+                        $errors[] = "Charge {$charge->charge_number} belongs to a different student than {$anchor->charge_number}.";
+                    }
+                    if ($billingScope !== 'family' && (int) $charge->student_financial_account_id !== (int) $anchor->student_financial_account_id) {
+                        $errors[] = "Charge {$charge->charge_number} belongs to a different financial account than {$anchor->charge_number}.";
+                    }
+                    if (strtoupper((string) $charge->currency_code) !== strtoupper((string) $anchor->currency_code)) {
+                        $errors[] = "Charge {$charge->charge_number} currency ({$charge->currency_code}) does not match {$anchor->charge_number} ({$anchor->currency_code}).";
+                    }
+                }
+            }
+
+            if ($errors !== [] || $anchor === null) {
+                throw ValidationException::withMessages([
+                    'charge_ids' => $errors !== [] ? $errors : ['No billable charges found for the invoice.'],
+                ]);
+            }
+
+            $charges = $lockedCharges->values();
             $subtotal = '0.00';
             $discountTotal = '0.00';
             $taxTotal = '0.00';
             $totalAmount = '0.00';
             $paidAmount = '0.00';
-            $currency = $charges->first()->currency_code ?? FinanceCurrency::defaultCode();
+            $currency = $anchor->currency_code ?: FinanceCurrency::defaultCode();
 
             foreach ($charges as $charge) {
                 $subtotal = MoneyMath::add($subtotal, (string) $charge->original_amount);
@@ -321,7 +423,7 @@ final class FinanceBillingService implements FinanceChargeContract
                 }
             }
 
-            $firstCharge = $charges->first();
+            $firstCharge = $anchor;
             $studentId = $data['student_id'] ?? $firstCharge->student_id;
             $guardianId = $data['guardian_id'] ?? $firstCharge->guardian_id;
             $account = $studentId !== null
@@ -657,8 +759,6 @@ final class FinanceBillingService implements FinanceChargeContract
 
     private function nextSequentialNumber(string $prefix, mixed $maxId): string
     {
-        $next = (is_numeric($maxId) ? (int) $maxId : 0) + 1;
-
-        return sprintf('%s-%s-%06d', $prefix, now()->format('Y'), $next);
+        return app(DocumentNumberService::class)->next($prefix, 6);
     }
 }

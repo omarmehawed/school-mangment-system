@@ -13,12 +13,15 @@ use App\Modules\Auth\Contracts\BranchContext;
 use App\Modules\Auth\Enums\AuthorizationScope;
 use App\Modules\Auth\Services\AuthorizationScopeService;
 use App\Modules\Examinations\Models\ExamTimetableEntry;
+use App\Modules\Examinations\Models\ExamTimetableRevision;
 use App\Modules\Examinations\Services\ExamTimetableService;
+use App\Modules\Examinations\Services\ExamTimetableValidationService;
 use App\Modules\Portals\Services\PortalAccessService;
 use App\Modules\SchoolSetup\Models\AcademicTerm;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Services\AcademicYearContext;
+use App\Modules\Students\Services\ActiveEnrollmentResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,10 +34,12 @@ final class ExamTimetableController extends Controller
 {
     public function __construct(
         private readonly ExamTimetableService $timetableService,
+        private readonly ExamTimetableValidationService $validator,
         private readonly AuthorizationScopeService $scopeService,
         private readonly PortalAccessService $portalAccess,
         private readonly AcademicYearContext $yearContext,
         private readonly BranchContext $branchContext,
+        private readonly ActiveEnrollmentResolver $enrollmentResolver,
     ) {}
 
     public function index(Request $request): Response
@@ -48,7 +53,7 @@ final class ExamTimetableController extends Controller
 
         $years = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('start_date')->get(['id', 'name_en', 'name_ar', 'is_current']);
         $defaultYearId = $this->yearContext->selectedYearId()
-            ?? $years->firstWhere('is_current', true)?->id
+            ?? $years->firstWhere('is_current', true)->id
             ?? $years->first()?->id;
         $selectedYearId = $request->filled('academic_year_id')
             ? $request->integer('academic_year_id')
@@ -117,6 +122,7 @@ final class ExamTimetableController extends Controller
         /** @var User $actor */
         $actor = $request->user();
         $validated = $request->validate([
+            'exam_id' => ['nullable', 'integer', 'exists:exams,id'],
             'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
             'academic_term_id' => ['nullable', 'integer', 'exists:academic_terms,id'],
             'branch_id' => ['required', 'integer', 'exists:branches,id'],
@@ -135,6 +141,19 @@ final class ExamTimetableController extends Controller
         $this->assertBranchAuthorized($actor, (int) $validated['branch_id']);
 
         $roomIds = array_values(array_unique(array_map('intval', (array) ($validated['room_ids'] ?? []))));
+
+        $this->validator->validateOrFail([
+            'academic_year_id' => (int) $validated['academic_year_id'],
+            'academic_term_id' => isset($validated['academic_term_id']) ? (int) $validated['academic_term_id'] : null,
+            'branch_id' => (int) $validated['branch_id'],
+            'grade_level_id' => (int) $validated['grade_level_id'],
+            'subject_id' => (int) $validated['subject_id'],
+            'exam_date' => (string) $validated['exam_date'],
+            'start_time' => (string) $validated['start_time'],
+            'end_time' => (string) $validated['end_time'],
+            'room_ids' => $roomIds,
+        ]);
+
         $roomSummary = trim((string) ($validated['room_or_committee'] ?? ''));
         if ($roomSummary === '' && $roomIds !== []) {
             $roomSummary = Classroom::query()
@@ -144,12 +163,30 @@ final class ExamTimetableController extends Controller
                 ->implode(', ');
         }
 
-        ExamTimetableEntry::query()->create([
-            ...$validated,
-            'room_ids' => $roomIds,
-            'room_or_committee' => $roomSummary !== '' ? mb_substr($roomSummary, 0, 150) : null,
-            'created_by' => $actor->id,
-        ]);
+        DB::transaction(static function () use ($validated, $roomIds, $roomSummary, $actor): void {
+            $entry = ExamTimetableEntry::query()->create([
+                ...$validated,
+                'room_ids' => $roomIds,
+                'room_or_committee' => $roomSummary !== '' ? mb_substr($roomSummary, 0, 150) : null,
+                'created_by' => $actor->id,
+                'updated_by' => $actor->id,
+            ]);
+
+            if (Schema::hasTable('exam_timetable_entry_rooms')) {
+                $entry->rooms()->sync($roomIds);
+            }
+
+            if (Schema::hasTable('exam_timetable_revisions')) {
+                ExamTimetableRevision::query()->create([
+                    'exam_timetable_entry_id' => $entry->id,
+                    'action' => $entry->status === ExamTimetableEntry::STATUS_PUBLISHED ? 'published' : 'created',
+                    'changed_by' => $actor->id,
+                    'reason' => null,
+                    'before_snapshot' => null,
+                    'after_snapshot' => $entry->only(['exam_id', 'academic_year_id', 'academic_term_id', 'branch_id', 'grade_level_id', 'subject_id', 'exam_date', 'start_time', 'end_time', 'room_ids', 'status']),
+                ]);
+            }
+        });
 
         return back()->with('success', __('Exam timetable entry created.'));
     }
@@ -161,6 +198,7 @@ final class ExamTimetableController extends Controller
         $this->assertBranchAuthorized($actor, (int) $entry->branch_id);
 
         $validated = $request->validate([
+            'exam_id' => ['nullable', 'integer', 'exists:exams,id'],
             'academic_term_id' => ['nullable', 'integer', 'exists:academic_terms,id'],
             'grade_level_id' => ['required', 'integer', 'exists:grade_levels,id'],
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
@@ -171,10 +209,26 @@ final class ExamTimetableController extends Controller
             'room_ids' => ['nullable', 'array'],
             'room_ids.*' => ['integer', 'exists:classrooms,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'status' => ['required', 'string', 'in:draft,published'],
+            'status' => ['required', 'string', 'in:draft,published,rescheduled,cancelled'],
+            'change_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $roomIds = array_values(array_unique(array_map('intval', (array) ($validated['room_ids'] ?? []))));
+
+        if ($validated['status'] !== ExamTimetableEntry::STATUS_CANCELLED) {
+            $this->validator->validateOrFail([
+                'academic_year_id' => (int) $entry->academic_year_id,
+                'academic_term_id' => isset($validated['academic_term_id']) ? (int) $validated['academic_term_id'] : null,
+                'branch_id' => (int) $entry->branch_id,
+                'grade_level_id' => (int) $validated['grade_level_id'],
+                'subject_id' => (int) $validated['subject_id'],
+                'exam_date' => (string) $validated['exam_date'],
+                'start_time' => (string) $validated['start_time'],
+                'end_time' => (string) $validated['end_time'],
+                'room_ids' => $roomIds,
+            ], $entry->id);
+        }
+
         $roomSummary = trim((string) ($validated['room_or_committee'] ?? ''));
         if ($roomSummary === '' && $roomIds !== []) {
             $roomSummary = Classroom::query()
@@ -184,11 +238,62 @@ final class ExamTimetableController extends Controller
                 ->implode(', ');
         }
 
-        $entry->update([
-            ...$validated,
-            'room_ids' => $roomIds,
-            'room_or_committee' => $roomSummary !== '' ? mb_substr($roomSummary, 0, 150) : null,
-        ]);
+        $beforeSnapshot = $entry->only(['exam_id', 'academic_year_id', 'academic_term_id', 'branch_id', 'grade_level_id', 'subject_id', 'exam_date', 'start_time', 'end_time', 'room_ids', 'status']);
+        $dateTimeChanged = $entry->exam_date->toDateString() !== (string) $validated['exam_date']
+            || substr((string) $entry->start_time, 0, 5) !== (string) $validated['start_time']
+            || substr((string) $entry->end_time, 0, 5) !== (string) $validated['end_time'];
+
+        $nextStatus = (string) $validated['status'];
+        if ($dateTimeChanged && $entry->status === ExamTimetableEntry::STATUS_PUBLISHED && $nextStatus === ExamTimetableEntry::STATUS_PUBLISHED) {
+            $nextStatus = ExamTimetableEntry::STATUS_RESCHEDULED;
+        }
+
+        $changeReason = isset($validated['change_reason']) ? trim((string) $validated['change_reason']) : null;
+        unset($validated['change_reason']);
+
+        DB::transaction(static function () use ($entry, $validated, $roomIds, $roomSummary, $nextStatus, $changeReason, $beforeSnapshot, $actor): void {
+            $updates = [
+                ...$validated,
+                'status' => $nextStatus,
+                'room_ids' => $roomIds,
+                'room_or_committee' => $roomSummary !== '' ? mb_substr($roomSummary, 0, 150) : null,
+                'updated_by' => $actor->id,
+            ];
+
+            if ($nextStatus === ExamTimetableEntry::STATUS_RESCHEDULED) {
+                $updates['rescheduled_at'] = now();
+            }
+
+            if ($nextStatus === ExamTimetableEntry::STATUS_CANCELLED) {
+                $updates['cancelled_at'] = now();
+                $updates['cancelled_by'] = $actor->id;
+                $updates['cancel_reason'] = $changeReason ?: $entry->cancel_reason;
+            }
+
+            $entry->update($updates);
+
+            if (Schema::hasTable('exam_timetable_entry_rooms')) {
+                $entry->rooms()->sync($roomIds);
+            }
+
+            if (Schema::hasTable('exam_timetable_revisions')) {
+                $action = match ($nextStatus) {
+                    ExamTimetableEntry::STATUS_CANCELLED => 'cancelled',
+                    ExamTimetableEntry::STATUS_RESCHEDULED => 'rescheduled',
+                    ExamTimetableEntry::STATUS_PUBLISHED => 'published',
+                    default => 'updated',
+                };
+
+                ExamTimetableRevision::query()->create([
+                    'exam_timetable_entry_id' => $entry->id,
+                    'action' => $action,
+                    'changed_by' => $actor->id,
+                    'reason' => $changeReason ?: null,
+                    'before_snapshot' => $beforeSnapshot,
+                    'after_snapshot' => $entry->fresh()?->only(['exam_id', 'academic_year_id', 'academic_term_id', 'branch_id', 'grade_level_id', 'subject_id', 'exam_date', 'start_time', 'end_time', 'room_ids', 'status']),
+                ]);
+            }
+        });
 
         return back()->with('success', __('Exam timetable entry updated.'));
     }
@@ -199,9 +304,34 @@ final class ExamTimetableController extends Controller
         $actor = $request->user();
         $this->assertBranchAuthorized($actor, (int) $entry->branch_id);
 
-        $entry->delete();
+        $reason = trim((string) $request->input('reason', ''));
+        $beforeSnapshot = $entry->only(['exam_id', 'academic_year_id', 'academic_term_id', 'branch_id', 'grade_level_id', 'subject_id', 'exam_date', 'start_time', 'end_time', 'room_ids', 'status']);
 
-        return back()->with('success', __('Exam timetable entry deleted.'));
+        DB::transaction(static function () use ($entry, $actor, $reason, $beforeSnapshot): void {
+            $entry->update([
+                'status' => ExamTimetableEntry::STATUS_CANCELLED,
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => now(),
+                'cancel_reason' => $reason !== '' ? $reason : __('Cancelled by administrator'),
+                'updated_by' => $actor->id,
+            ]);
+
+            if (Schema::hasTable('exam_timetable_revisions')) {
+                ExamTimetableRevision::query()->create([
+                    'exam_timetable_entry_id' => $entry->id,
+                    'action' => 'cancelled',
+                    'changed_by' => $actor->id,
+                    'reason' => $reason !== '' ? $reason : __('Cancelled by administrator'),
+                    'before_snapshot' => $beforeSnapshot,
+                    'after_snapshot' => $entry->fresh()?->only(['exam_id', 'academic_year_id', 'academic_term_id', 'branch_id', 'grade_level_id', 'subject_id', 'exam_date', 'start_time', 'end_time', 'room_ids', 'status', 'cancel_reason']),
+                ]);
+            }
+
+            // Soft-delete preserves the historical record (X-4)
+            $entry->delete();
+        });
+
+        return back()->with('success', __('Exam timetable entry cancelled and archived.'));
     }
 
     public function studentIndex(Request $request): Response
@@ -211,14 +341,19 @@ final class ExamTimetableController extends Controller
         $student = $this->portalAccess->resolveStudentForUser($actor);
         $tz = $this->timetableService->schoolTimezone();
 
-        $student->load(['enrollments' => static fn ($q) => $q->with('gradeLevel:id,name_en,name_ar')->latest('id')]);
-        $enr = $student->enrollments->first();
+        // X-8: Unified ActiveEnrollmentResolver (never latest('id'))
+        $enr = $this->enrollmentResolver->current($student);
+        $enr?->loadMissing(['gradeLevel:id,name_en,name_ar', 'academicYear:id,name_en,name_ar']);
 
-        $seatAllocation = Schema::hasTable('exam_seat_allocations')
+        // X-8: Scope seat allocation strictly to the student's current academic year & branch
+        $seatAllocation = ($enr !== null && Schema::hasTable('exam_seat_allocations'))
             ? DB::table('exam_seat_allocations')
+                ->join('exams', 'exams.id', '=', 'exam_seat_allocations.exam_id')
                 ->leftJoin('exam_committees', 'exam_committees.id', '=', 'exam_seat_allocations.exam_committee_id')
                 ->leftJoin('classrooms', 'classrooms.id', '=', 'exam_seat_allocations.classroom_id')
                 ->where('exam_seat_allocations.student_id', $student->id)
+                ->where('exams.academic_year_id', $enr->academic_year_id)
+                ->where('exams.branch_id', $enr->branch_id)
                 ->orderByDesc('exam_seat_allocations.id')
                 ->first([
                     'exam_seat_allocations.seat_number',
@@ -241,8 +376,11 @@ final class ExamTimetableController extends Controller
                 'student_name_ar' => $student->fullName('ar'),
                 'student_number' => $student->student_number,
                 'avatar_url' => $student->avatar_url,
-                'grade_en' => $enr?->gradeLevel?->name_en ?? '—',
-                'grade_ar' => $enr?->gradeLevel?->name_ar ?? '—',
+                'academic_year_en' => $enr !== null ? ($enr->academicYear->name_en ?? '—') : '—',
+                'academic_year_ar' => $enr !== null ? ($enr->academicYear->name_ar ?? '—') : '—',
+                'grade_en' => $enr !== null ? ($enr->gradeLevel->name_en ?? '—') : '—',
+                'grade_ar' => $enr !== null ? ($enr->gradeLevel->name_ar ?? '—') : '—',
+                'seat_announced' => $seatAllocation !== null && $seatAllocation->seat_number !== null,
                 'seat_number' => $seatAllocation->seat_number ?? null,
                 'committee_en' => $seatAllocation->committee_en ?? null,
                 'committee_ar' => $seatAllocation->committee_ar ?? null,
@@ -263,6 +401,7 @@ final class ExamTimetableController extends Controller
 
         return Inertia::render('teacher/exam-timetable', [
             'entries' => $this->timetableService->forTeacher($actor),
+            'invigilation_assignments' => $this->timetableService->invigilationsForTeacher($actor),
             'timezone' => $tz,
             'serverTime' => now($tz)->toIso8601String(),
         ]);

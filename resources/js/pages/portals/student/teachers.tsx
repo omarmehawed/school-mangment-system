@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { BookOpen, Mail } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +24,6 @@ type AssignedTeacher = {
     job_title_ar: string | null;
     specialization_en: string | null;
     specialization_ar: string | null;
-    email: string | null;
     photo_url?: string | null;
     subjects: TeacherSubject[];
 };
@@ -100,13 +99,6 @@ export default function StudentTeachersPage({ student, teachers }: Props) {
                                             </Badge>
                                         ))}
                                     </div>
-
-                                    {teacher.email && (
-                                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                            <Mail className="size-3.5 shrink-0" />
-                                            <span className="truncate">{teacher.email}</span>
-                                        </p>
-                                    )}
                                 </CardContent>
                             </Card>
                         );

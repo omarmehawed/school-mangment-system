@@ -157,6 +157,67 @@ final class StudentPortalDataService
     }
 
     /**
+     * SP-2: Latest published learning resources for the student's current active class & subjects only.
+     *
+     * @return list<array{id: int, title: string, type: string, subject_name_en: string, subject_name_ar: string, lesson_title: string, external_url: string|null, download_url: string|null, created_at: string|null}>
+     */
+    public function buildRecentLearningResources(Student $student, int $limit = 8): array
+    {
+        $enrollment = $this->accessService->resolveActiveEnrollment($student);
+        if ($enrollment === null || $enrollment->school_class_id === null) {
+            return [];
+        }
+
+        $spaceIds = LearningSpace::query()
+            ->where('school_class_id', $enrollment->school_class_id)
+            ->where('academic_year_id', $enrollment->academic_year_id)
+            ->where('status', 'active')
+            ->pluck('id')
+            ->all();
+
+        if ($spaceIds === []) {
+            return [];
+        }
+
+        $publishedLessonIds = LessonPublication::query()
+            ->whereIn('learning_space_id', $spaceIds)
+            ->where('status', PublicationStatus::Published->value)
+            ->pluck('lesson_id')
+            ->unique()
+            ->all();
+
+        if ($publishedLessonIds === []) {
+            return [];
+        }
+
+        return array_values(LearningResource::query()
+            ->with([
+                'lessons' => static fn ($q) => $q->whereIn('lessons.id', $publishedLessonIds)->select('lessons.id', 'lessons.title'),
+                'subject:id,name_en,name_ar',
+            ])
+            ->whereHas('lessons', static fn ($q) => $q->whereIn('lessons.id', $publishedLessonIds))
+            ->where('status', 'active')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 20)))
+            ->get()
+            ->map(static fn (LearningResource $res): array => [
+                'id' => $res->id,
+                'title' => (string) $res->title,
+                'type' => (string) $res->type,
+                'subject_name_en' => $res->subject->name_en ?? '',
+                'subject_name_ar' => $res->subject->name_ar ?? '',
+                'lesson_title' => $res->lessons->first()?->title ?? '',
+                'external_url' => $res->external_url,
+                'download_url' => $res->disk_path !== null
+                    ? route('learning.resources.download', ['resource' => $res->id])
+                    : null,
+                'created_at' => $res->created_at?->toIso8601String(),
+            ])
+            ->all());
+    }
+
+    /**
      * Assigned subjects for active enrollment with teacher, units, lessons, pending homework & progress %.
      *
      * @return array<string, mixed>
@@ -759,8 +820,9 @@ final class StudentPortalDataService
             ->with(['exam.subject', 'exam.examType'])
             ->where('student_id', $student->id)
             ->whereIn('status', [ExamScoreStatus::Approved->value, ExamScoreStatus::Moderated->value, ExamScoreStatus::Graded->value])
-            ->whereHas('exam', static function ($q): void {
-                $q->whereNotNull('published_at');
+            ->whereHas('exam', static function ($q) use ($enrollment): void {
+                $q->whereNotNull('published_at')
+                    ->when($enrollment !== null, static fn ($bq) => $bq->where('branch_id', $enrollment->branch_id));
             })
             ->orderByDesc('graded_at')
             ->limit(60)
@@ -830,11 +892,15 @@ final class StudentPortalDataService
             ];
         }
 
+        $today = now()->toDateString();
         $assignments = TeachingAssignment::query()
             ->with(['teacherProfile.staffProfile', 'subject'])
             ->where('school_class_id', $enrollment->school_class_id)
             ->where('academic_year_id', $enrollment->academic_year_id)
             ->where('is_active', true)
+            ->where('status', 'active')
+            ->where(static fn ($q) => $q->whereNull('effective_from')->orWhereDate('effective_from', '<=', $today))
+            ->where(static fn ($q) => $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $today))
             ->get();
 
         $teachersMap = [];
@@ -846,6 +912,7 @@ final class StudentPortalDataService
 
             if (! isset($teachersMap[$key])) {
                 $name = $this->formatStaffName($staff);
+                // SP-7: Never expose private contact details (personal_email, phone) to students
                 $teachersMap[$key] = [
                     'id' => $tp->id,
                     'name_en' => $name['en'],
@@ -854,7 +921,6 @@ final class StudentPortalDataService
                     'job_title_ar' => $staff->job_title_ar,
                     'specialization_en' => $tp->specialization_en,
                     'specialization_ar' => $tp->specialization_ar,
-                    'email' => $staff->personal_email,
                     'photo_url' => $staff->photo_url,
                     'subjects' => [],
                 ];

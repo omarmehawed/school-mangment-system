@@ -84,7 +84,7 @@ it('paginates system_audit_logs with cursor pagination without duplicate rows', 
     expect($props1['next_cursor'])->not->toBeNull();
 
     $page2 = $this->actingAs($admin)
-        ->get('/audit-logs?per_page=2&cursor='.urlencode((string) $props1['next_cursor']))
+        ->get((string) $props1['next_page_url'])
         ->assertOk();
 
     $props2 = $page2->viewData('page')['props']['logs'];
@@ -110,17 +110,18 @@ it('invalidates ReferenceDataCacheService immediately upon Branch and SchoolProf
 
     $cache = app(ReferenceDataCacheService::class);
     $branchesBefore = $cache->activeBranches();
-    expect($branchesBefore->count())->toBeGreaterThan(0);
+    expect(count($branchesBefore))->toBeGreaterThan(0);
 
     $branch = Branch::query()->firstOrFail();
     $branch->update(['name_en' => 'Updated Tier-M Branch Name']);
 
-    $branchesAfter = $cache->activeBranches();
-    expect($branchesAfter->firstWhere('id', $branch->id)?->name_en)->toBe('Updated Tier-M Branch Name');
+    $branchesAfter = collect($cache->activeBranches());
+    expect($branchesAfter->firstWhere('id', $branch->id)['name_en'] ?? null)->toBe('Updated Tier-M Branch Name');
 
     $profile = SchoolProfile::query()->firstOrFail();
     $cache->schoolContext();
     $profile->update(['name_en' => 'Al-Noor Updated Tier-M']);
 
-    expect($cache->schoolContext()['profile']?->name_en)->toBe('Al-Noor Updated Tier-M');
+    $ctx = $cache->schoolContext();
+    expect($ctx['name_en'] ?? null)->toBe('Al-Noor Updated Tier-M');
 });

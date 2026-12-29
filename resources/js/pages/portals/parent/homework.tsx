@@ -179,11 +179,6 @@ export default function ParentHomeworkPage({
                                     >
                                         <div className="min-w-0 space-y-1">
                                             <p className="font-semibold">{item.title}</p>
-                                            {item.instructions && (
-                                                <p className="line-clamp-2 text-xs text-muted-foreground">
-                                                    {item.instructions}
-                                                </p>
-                                            )}
                                             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                                                 {item.due_at && (
                                                     <span className="inline-flex items-center gap-1">
@@ -193,11 +188,6 @@ export default function ParentHomeworkPage({
                                                     </span>
                                                 )}
                                             </div>
-                                            {item.feedback && (
-                                                <p className="rounded bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-                                                    {t('portal.parent.teacher_feedback')}: {item.feedback}
-                                                </p>
-                                            )}
                                         </div>
 
                                         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -205,12 +195,6 @@ export default function ParentHomeworkPage({
                                                 {deadlineLabel(item.deadline_status)}
                                             </Badge>
                                             <Badge variant="outline">{submissionLabel(item.submission_status)}</Badge>
-                                            {item.earned_score !== null && (
-                                                <Badge variant="secondary" className="font-mono">
-                                                    {item.earned_score}
-                                                    {item.max_score ? ` / ${item.max_score}` : ''}
-                                                </Badge>
-                                            )}
                                         </div>
                                     </div>
                                 ))}

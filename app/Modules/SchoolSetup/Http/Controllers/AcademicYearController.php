@@ -134,6 +134,7 @@ class AcademicYearController extends Controller
         DB::transaction(function () use ($academicYear): void {
             AcademicYear::query()
                 ->where('school_profile_id', $academicYear->school_profile_id)
+                ->lockForUpdate()
                 ->update(['is_current' => false]);
 
             $academicYear->update([

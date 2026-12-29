@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Models;
 
-
 use App\Concerns\TracksActorAttribution;
 use App\Models\User;
 use App\Modules\Finance\Enums\ChargeStatus;
@@ -38,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property string $unit_amount
  * @property string $original_amount
  * @property string $discount_amount
+ * @property string $waived_amount
  * @property string $tax_amount
  * @property string $final_amount
  * @property string $paid_amount
@@ -75,6 +75,7 @@ class Charge extends Model
         'unit_amount',
         'original_amount',
         'discount_amount',
+        'waived_amount',
         'tax_amount',
         'final_amount',
         'paid_amount',
@@ -96,6 +97,7 @@ class Charge extends Model
             'unit_amount' => 'decimal:2',
             'original_amount' => 'decimal:2',
             'discount_amount' => 'decimal:2',
+            'waived_amount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'final_amount' => 'decimal:2',
             'paid_amount' => 'decimal:2',
@@ -171,5 +173,11 @@ class Charge extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(PaymentAllocation::class, 'charge_id');
+    }
+
+    /** @return HasMany<InvoiceItem, $this> */
+    public function invoiceItems(): HasMany
+    {
+        return $this->hasMany(InvoiceItem::class, 'charge_id');
     }
 }

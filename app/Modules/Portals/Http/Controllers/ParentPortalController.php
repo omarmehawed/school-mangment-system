@@ -7,10 +7,16 @@ namespace App\Modules\Portals\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Academic\Models\SchoolClass;
+use App\Modules\Core\Enums\FileCategory;
+use App\Modules\Core\Services\FileStorageService;
+use App\Modules\Examinations\Services\ExamTimetableService;
 use App\Modules\Finance\Models\FinancialDocument;
 use App\Modules\Finance\Services\FinancialDocumentPdfService;
+use App\Modules\Portals\Enums\GuardianAbility;
 use App\Modules\Portals\Models\StudentTransferRequest;
+use App\Modules\Portals\Policies\GuardianAccessPolicy;
 use App\Modules\Portals\Services\ParentFinanceDataService;
+use App\Modules\Portals\Services\ParentFinanceOverviewService;
 use App\Modules\Portals\Services\ParentPortalDataService;
 use App\Modules\Portals\Services\PortalAccessService;
 use App\Modules\Portals\Services\PortalUnifiedRequestService;
@@ -22,7 +28,11 @@ use App\Modules\StudentAffairs\Models\ParentSummons;
 use App\Modules\StudentAffairs\Models\StudentAffairsSetting;
 use App\Modules\StudentAffairs\Models\StudentRequest;
 use App\Modules\StudentAffairs\Services\ParentSummonsWorkflowService;
+use App\Modules\Students\Enums\StudentDocumentStatus;
 use App\Modules\Students\Models\Student;
+use App\Modules\Students\Models\StudentDocument;
+use App\Modules\Students\Models\StudentDocumentType;
+use App\Notifications\SystemInAppNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -40,6 +50,8 @@ final class ParentPortalController extends Controller
         private readonly ReportCardPdfService $pdfService,
         private readonly FinancialDocumentPdfService $financialDocumentPdfService,
         private readonly ParentSummonsWorkflowService $summonsWorkflow,
+        private readonly GuardianAccessPolicy $guardianPolicy,
+        private readonly ParentFinanceOverviewService $financeOverviewService,
     ) {}
 
     public function index(Request $request): InertiaResponse
@@ -103,6 +115,10 @@ final class ParentPortalController extends Controller
         $childId = $this->resolveRequestedChildId($request);
         $status = $request->string('status')->toString() ?: 'all';
 
+        if ($childId !== null) {
+            $this->guardianPolicy->assertCanAccess($user, $childId, GuardianAbility::Academic);
+        }
+
         return Inertia::render(
             'portals/parent/homework',
             $this->dataService->buildHomeworkPage($user, $guardian, $childId, $status),
@@ -115,6 +131,10 @@ final class ParentPortalController extends Controller
         $user = $request->user();
         $guardian = $this->accessService->resolveGuardianForUser($user);
         $childId = $this->resolveRequestedChildId($request);
+
+        if ($childId !== null) {
+            $this->guardianPolicy->assertCanAccess($user, $childId, GuardianAbility::Academic);
+        }
 
         return Inertia::render(
             'portals/parent/online-exams',
@@ -129,11 +149,15 @@ final class ParentPortalController extends Controller
         $guardian = $this->accessService->resolveGuardianForUser($user);
         $childId = $this->resolveRequestedChildId($request);
 
+        if ($childId !== null) {
+            $this->guardianPolicy->assertCanAccess($user, $childId, GuardianAbility::Academic);
+        }
+
         $props = $this->dataService->buildExamSchedulePage($user, $guardian, $childId);
-        $timetableService = app(\App\Modules\Examinations\Services\ExamTimetableService::class);
+        $timetableService = app(ExamTimetableService::class);
         $tz = $timetableService->schoolTimezone();
 
-        $linkedStudents = \App\Modules\Students\Models\Student::query()->visibleToGuardianUser($user)->get();
+        $linkedStudents = Student::query()->visibleToGuardianUser($user)->get();
         $selectedStudent = $childId !== null
             ? $linkedStudents->firstWhere('id', $childId)
             : null;
@@ -168,28 +192,19 @@ final class ParentPortalController extends Controller
         $isAllChildren = $request->query('child_id') === 'all';
         $childId = $isAllChildren ? null : $this->resolveRequestedChildId($request);
 
-        $props = $this->dataService->buildFeesPage($user, $guardian, $childId);
-        $props['is_all_children'] = $isAllChildren;
-
-        if ($isAllChildren) {
-            $linkedStudents = \App\Modules\Students\Models\Student::query()->visibleToGuardianUser($user)->get();
-            $combinedInstallments = [];
-            foreach ($linkedStudents as $st) {
-                $childProps = $this->dataService->buildFeesPage($user, $guardian, $st->id);
-                $childNameEn = trim(($st->first_name_en ?? $st->first_name ?? '').' '.($st->last_name_en ?? $st->father_full_name ?? ''));
-                $childNameAr = trim(($st->first_name_ar ?? $st->first_name ?? '').' '.($st->last_name_ar ?? $st->father_full_name ?? ''));
-                foreach ($childProps['installments'] ?? [] as $inst) {
-                    $combinedInstallments[] = array_merge($inst, [
-                        'child_name_en' => $childNameEn,
-                        'child_name_ar' => $childNameAr,
-                    ]);
-                }
-            }
-            usort($combinedInstallments, static fn (array $a, array $b): int => strcmp((string) ($a['due_date'] ?? ''), (string) ($b['due_date'] ?? '')));
-            $props['all_children_installments'] = $combinedInstallments;
-        } else {
-            $props['all_children_installments'] = [];
+        if ($childId !== null) {
+            $this->guardianPolicy->assertCanAccess($user, $childId, GuardianAbility::Financial);
         }
+
+        $academicYearId = $request->integer('academic_year_id') ?: null;
+
+        $props = $this->dataService->buildFeesPage($user, $guardian, $childId, $academicYearId);
+        $props['is_all_children'] = $isAllChildren;
+        $props['selected_academic_year_id'] = $academicYearId;
+        $props['all_children_overview'] = $this->financeOverviewService->buildAllChildrenOverview($user, $academicYearId);
+        $props['all_children_installments'] = $isAllChildren
+            ? $this->financeOverviewService->buildAllChildrenInstallments($user, $academicYearId)
+            : [];
 
         return Inertia::render('portals/parent/fees', $props);
     }
@@ -202,10 +217,22 @@ final class ParentPortalController extends Controller
         $childId = $this->resolveRequestedChildId($request);
         $scope = $request->string('scope')->toString() ?: 'child';
 
-        return Inertia::render(
-            'portals/parent/payments',
-            $this->dataService->buildPaymentsPage($user, $guardian, $childId, $scope),
-        );
+        if ($childId !== null) {
+            $this->guardianPolicy->assertCanAccess($user, $childId, GuardianAbility::Financial);
+        }
+
+        $props = $this->dataService->buildPaymentsPage($user, $guardian, $childId, $scope);
+        $selectedChildId = is_numeric($props['selected_child_id'] ?? null)
+            ? (int) $props['selected_child_id']
+            : null;
+        $attemptsAndRefunds = $selectedChildId !== null
+            ? $this->financeOverviewService->buildChildAttemptsAndRefunds($selectedChildId)
+            : ['attempts' => [], 'refunds' => []];
+
+        $props['payment_attempts'] = $attemptsAndRefunds['attempts'];
+        $props['manual_refunds'] = $attemptsAndRefunds['refunds'];
+
+        return Inertia::render('portals/parent/payments', $props);
     }
 
     public function requests(Request $request): InertiaResponse
@@ -244,7 +271,9 @@ final class ParentPortalController extends Controller
             'student_id' => ['required', 'integer', 'exists:students,id'],
             'requested_school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
-            'attachment_path' => ['nullable', 'string', 'max:500'],
+            'attachment' => ['nullable', 'file', 'max:5120'],
+            'attachments' => ['nullable', 'array', 'max:5'],
+            'attachments.*' => ['file', 'max:5120'],
         ]);
 
         $link = $this->accessService->assertGuardianCanAccessStudent($guardian, (int) $validated['student_id']);
@@ -282,15 +311,41 @@ final class ParentPortalController extends Controller
             return back()->withErrors(['requested_school_class_id' => 'This child already has a pending class transfer request.']);
         }
 
-        StudentTransferRequest::query()->create([
+        $transfer = StudentTransferRequest::query()->create([
             'student_id' => $student->id,
             'from_school_class_id' => $enrollment->school_class_id,
             'requested_school_class_id' => $targetClass->id,
             'reason' => (string) $validated['reason'],
-            'attachment_path' => isset($validated['attachment_path']) ? (string) $validated['attachment_path'] : null,
+            'attachment_path' => null,
             'requested_by_user_id' => $user->id,
             'status' => StudentTransferRequest::STATUS_PENDING,
         ]);
+
+        // FS-3: Store uploaded transfer attachments strictly via FileStorageService (never accept user-supplied paths).
+        $uploadedFiles = [];
+        if ($request->hasFile('attachment')) {
+            $uploadedFiles[] = $request->file('attachment');
+        }
+        if ($request->hasFile('attachments')) {
+            foreach ((array) $request->file('attachments') as $f) {
+                if ($f !== null) {
+                    $uploadedFiles[] = $f;
+                }
+            }
+        }
+        $fileStorage = app(FileStorageService::class);
+        foreach ($uploadedFiles as $idx => $uploadedFile) {
+            $stored = $fileStorage->store(
+                $uploadedFile,
+                FileCategory::TransferAttachment,
+                $transfer,
+                $user->id,
+                $enrollment->branch_id
+            );
+            if ($idx === 0) {
+                $transfer->update(['attachment_path' => $stored->uuid]);
+            }
+        }
 
         return back()->with('success', 'Class transfer request submitted for Student Affairs review.');
     }
@@ -382,7 +437,7 @@ final class ParentPortalController extends Controller
             ->unique('id');
 
         $studentName = $student->fullName('en');
-        $notification = new \App\Notifications\SystemInAppNotification(
+        $notification = new SystemInAppNotification(
             titleEn: 'Platform Unblock Request',
             titleAr: 'طلب فك إيقاف المنصة',
             bodyEn: "Guardian {$user->name} requested platform reactivation for {$studentName}.".(isset($validated['note']) && $validated['note'] !== '' ? " Note: {$validated['note']}" : ''),
@@ -422,12 +477,12 @@ final class ParentPortalController extends Controller
         $file = $request->file('file');
         $path = $file->store("private/students/{$student->id}/documents", 'local');
 
-        $docType = \App\Modules\Students\Models\StudentDocumentType::query()->firstOrCreate(
+        $docType = StudentDocumentType::query()->firstOrCreate(
             ['code' => 'MISSING_DOC'],
             ['name_en' => 'Missing Official Document', 'name_ar' => 'مستند رسمي مستكمل', 'status' => 'active'],
         );
 
-        \App\Modules\Students\Models\StudentDocument::query()->create([
+        StudentDocument::query()->create([
             'student_id' => $student->id,
             'document_type_id' => $docType->id,
             'title' => $validated['title'],
@@ -436,7 +491,7 @@ final class ParentPortalController extends Controller
             'original_filename' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
             'file_size' => (int) $file->getSize(),
-            'verification_status' => \App\Modules\Students\Enums\StudentDocumentStatus::Uploaded,
+            'verification_status' => StudentDocumentStatus::Uploaded,
             'uploaded_by' => $user->id,
             'uploaded_at' => now(),
             'notes' => 'Uploaded by guardian during missing-documents hold (originals to be delivered to school).',
@@ -455,7 +510,7 @@ final class ParentPortalController extends Controller
             ->unique('id');
 
         $studentName = $student->fullName('en');
-        $notification = new \App\Notifications\SystemInAppNotification(
+        $notification = new SystemInAppNotification(
             titleEn: 'Missing Document Uploaded by Guardian',
             titleAr: 'تم رفع مستند ناقص بواسطة ولي الأمر',
             bodyEn: "Guardian {$user->name} uploaded '{$validated['title']}' for {$studentName}. Please verify and reactivate platform access.",

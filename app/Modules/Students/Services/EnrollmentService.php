@@ -98,20 +98,21 @@ final class EnrollmentService
             ]);
         }
 
-        $existing = StudentEnrollment::query()
-            ->where('student_id', $student->id)
-            ->where('academic_year_id', $academicYearId)
-            ->whereNotIn('enrollment_status', [EnrollmentStatus::Cancelled->value, EnrollmentStatus::Withdrawn->value])
-            ->exists();
-
-        if ($existing) {
-            throw ValidationException::withMessages([
-                'academic_year_id' => __('This student already has an active or pending enrollment for the selected academic year.'),
-            ]);
-        }
-
         return DB::transaction(function () use ($student, $academicYearId, $branchId, $gradeLevelId, $source, $admissionApplicationId, $startDate, $notes, $actor): StudentEnrollment {
             $lockedStudent = Student::query()->lockForUpdate()->findOrFail($student->id);
+
+            // EN-2: Duplicate check runs under the student row lock inside the transaction.
+            $existing = StudentEnrollment::query()
+                ->where('student_id', $lockedStudent->id)
+                ->where('academic_year_id', $academicYearId)
+                ->whereNotIn('enrollment_status', [EnrollmentStatus::Cancelled->value, EnrollmentStatus::Withdrawn->value])
+                ->exists();
+
+            if ($existing) {
+                throw ValidationException::withMessages([
+                    'academic_year_id' => __('This student already has an active or pending enrollment for the selected academic year.'),
+                ]);
+            }
 
             $studentUpdates = ['updated_by' => $actor->id];
             if ($lockedStudent->student_number === null) {

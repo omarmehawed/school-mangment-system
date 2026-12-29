@@ -14,9 +14,36 @@ import { formatCurrency, formatDateTime, pickLocale, withChildQuery } from './ty
 
 type PaymentSummary = {
     total_paid: number;
+    gross_paid?: string;
+    total_refunded?: string;
+    net_paid?: string;
+    allocated_amount?: string;
+    unallocated_amount?: string;
     payments_count: number;
     receipts_count: number;
     last_payment_at: string | null;
+};
+
+type PaymentAttemptRow = {
+    id: number;
+    attempt_reference: string;
+    gateway_code: string;
+    status: string;
+    amount: string;
+    currency_code: string;
+    failure_reason: string | null;
+    created_at: string | null;
+};
+
+type ManualRefundRow = {
+    id: number;
+    refund_number: string;
+    amount: string;
+    currency_code: string;
+    refund_method: string;
+    refund_date: string | null;
+    reason: string;
+    status: string;
 };
 
 type PaymentItem = {
@@ -60,6 +87,8 @@ type Props = ParentPortalBaseProps & {
     summary: PaymentSummary | null;
     payments: PaymentItem[];
     receipts: ReceiptItem[];
+    payment_attempts?: PaymentAttemptRow[];
+    manual_refunds?: ManualRefundRow[];
 };
 
 export default function ParentPaymentsPage({
@@ -72,6 +101,8 @@ export default function ParentPaymentsPage({
     summary,
     payments,
     receipts,
+    payment_attempts = [],
+    manual_refunds = [],
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
@@ -167,9 +198,17 @@ export default function ParentPaymentsPage({
                             <Card>
                                 <CardContent className="p-4">
                                     <p className="text-xs text-muted-foreground">{t('portal.parent.total_paid')}</p>
-                                    <p className="mt-1 text-xl font-bold text-emerald-700">
+                                    <p className="mt-1 text-xl font-bold text-emerald-700" dir="ltr">
                                         {formatCurrency(summary.total_paid, currency_code, locale)}
                                     </p>
+                                    {Number(summary.total_refunded ?? 0) > 0 && (
+                                        <p className="mt-1 text-[11px] text-muted-foreground" dir="ltr">
+                                            {isAr ? 'إجمالي:' : 'Gross:'}{' '}
+                                            {formatCurrency(Number(summary.gross_paid ?? summary.total_paid), currency_code, locale)}{' '}
+                                            • {isAr ? 'مسترد:' : 'Refunded:'}{' '}
+                                            {formatCurrency(Number(summary.total_refunded), currency_code, locale)}
+                                        </p>
+                                    )}
                                 </CardContent>
                             </Card>
                             <Card>
@@ -277,6 +316,92 @@ export default function ParentPaymentsPage({
                             )}
                         </CardContent>
                     </Card>
+
+                    {/* Manual Refunds (F-10) */}
+                    {manual_refunds.length > 0 && (
+                        <Card>
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base">
+                                    {isAr ? 'المبالغ المستردة المسجلة' : 'Recorded Refunds'}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="overflow-x-auto rounded-lg border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{isAr ? 'رقم الاسترداد' : 'Refund #'}</TableHead>
+                                                <TableHead>{isAr ? 'الطريقة' : 'Method'}</TableHead>
+                                                <TableHead>{isAr ? 'التاريخ' : 'Date'}</TableHead>
+                                                <TableHead>{isAr ? 'السبب' : 'Reason'}</TableHead>
+                                                <TableHead className="text-end">{isAr ? 'المبلغ' : 'Amount'}</TableHead>
+                                                <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {manual_refunds.map((rf) => (
+                                                <TableRow key={rf.id}>
+                                                    <TableCell className="font-mono text-xs">{rf.refund_number}</TableCell>
+                                                    <TableCell className="text-xs capitalize">{rf.refund_method.replace('_', ' ')}</TableCell>
+                                                    <TableCell className="text-xs" dir="ltr">{rf.refund_date ?? '—'}</TableCell>
+                                                    <TableCell className="text-xs">{rf.reason}</TableCell>
+                                                    <TableCell className="text-end font-mono font-semibold text-rose-700" dir="ltr">
+                                                        {formatCurrency(Number(rf.amount), rf.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge variant="outline">{rf.status}</Badge>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {/* Online Payment Attempts (F-11) */}
+                    {payment_attempts.length > 0 && (
+                        <Card>
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base">
+                                    {isAr ? 'محاولات الدفع الإلكتروني' : 'Online Payment Attempts'}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="overflow-x-auto rounded-lg border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{isAr ? 'المرجع' : 'Reference'}</TableHead>
+                                                <TableHead>{isAr ? 'البوابة' : 'Gateway'}</TableHead>
+                                                <TableHead className="text-end">{isAr ? 'المبلغ' : 'Amount'}</TableHead>
+                                                <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                                                <TableHead>{isAr ? 'ملاحظة' : 'Note'}</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {payment_attempts.map((att) => (
+                                                <TableRow key={att.id}>
+                                                    <TableCell className="font-mono text-xs">{att.attempt_reference}</TableCell>
+                                                    <TableCell className="text-xs">{att.gateway_code}</TableCell>
+                                                    <TableCell className="text-end font-mono text-xs" dir="ltr">
+                                                        {formatCurrency(Number(att.amount), att.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge variant="secondary">{att.status}</Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-xs text-muted-foreground">
+                                                        {att.failure_reason ?? '—'}
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {/* Receipts & Financial Documents */}
                     <Card>

@@ -6,8 +6,10 @@ namespace App\Modules\Students\Models;
 
 use App\Concerns\TracksActorAttribution;
 use App\Models\User;
-use App\Modules\Staff\Models\FloorSupervisorAssignment;
+use App\Modules\Auth\Services\AuthorizationScopeService;
+use App\Modules\Portals\Policies\GuardianAccessPolicy;
 use App\Modules\Students\Enums\StudentStatus;
+use App\Services\OfficialPhotoValidatorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +17,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Permanent Student identity — independent of User login accounts and annual Enrollments.
@@ -145,7 +146,7 @@ class Student extends Model
     {
         $raw = $this->photo_path ?: $this->profile_photo_path;
         if (is_string($raw) && str_starts_with($raw, 'official-photos/')) {
-            $thumb = \App\Services\OfficialPhotoValidatorService::thumbPathFor($raw);
+            $thumb = OfficialPhotoValidatorService::thumbPathFor($raw);
             if ($thumb !== null) {
                 return '/storage/'.ltrim($thumb, '/');
             }
@@ -212,7 +213,7 @@ class Student extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        return app(\App\Modules\Auth\Services\AuthorizationScopeService::class)->applyStudentScope($query, $user);
+        return app(AuthorizationScopeService::class)->applyStudentScope($query, $user);
     }
 
     /**
@@ -224,14 +225,8 @@ class Student extends Model
      */
     public function scopeVisibleToGuardianUser(Builder $query, User $user, ?string $flag = null): Builder
     {
-        return $query->whereHas('guardianLinks', static function (Builder $q) use ($user, $flag): void {
-            $q->whereNull('effective_to')
-                ->whereHas('guardian', static fn (Builder $g) => $g->where('user_id', $user->id));
-
-            if ($flag !== null && in_array($flag, ['can_view_academic', 'can_view_financial', 'can_pick_up', 'can_receive_school_communications'], true)) {
-                $q->where($flag, true);
-            }
-        });
+        return app(GuardianAccessPolicy::class)
+            ->scopeStudentsForGuardianUser($query, $user, $flag);
     }
 
     /** @return BelongsToMany<Guardian, $this> */

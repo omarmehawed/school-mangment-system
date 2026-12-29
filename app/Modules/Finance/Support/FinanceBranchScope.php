@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Finance\Support;
 
 use App\Models\User;
+use App\Modules\Auth\Contracts\BranchContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,11 @@ final class FinanceBranchScope
      */
     public static function allowedBranchIds(User $user): ?array
     {
-        if ($user->isSchoolAdministrator()) {
+        if (
+            $user->isSchoolAdministrator()
+            || $user->hasRole('Finance Manager')
+            || $user->can('finance.scope.all_branches')
+        ) {
             return null;
         }
 
@@ -39,11 +44,8 @@ final class FinanceBranchScope
             return array_values($branchIds);
         }
 
-        if ($user->hasRole('Branch Manager')) {
-            return [];
-        }
-
-        return null;
+        // Default-deny (P0-2 / Decision D1): unassigned users without explicit school-wide scope see no branches.
+        return [];
     }
 
     /**
@@ -58,7 +60,7 @@ final class FinanceBranchScope
 
         // Fall back to Top-Bar SessionBranchContext when no explicit branch_id query param is provided
         if ($requestedBranchId === null) {
-            $sessionBranchId = app(\App\Modules\Auth\Contracts\BranchContext::class)->activeBranchId();
+            $sessionBranchId = app(BranchContext::class)->activeBranchId();
             if ($sessionBranchId !== null) {
                 if ($allowed === null || in_array($sessionBranchId, $allowed, true)) {
                     $requestedBranchId = $sessionBranchId;
@@ -95,6 +97,59 @@ final class FinanceBranchScope
         if ($branchId === null || ! in_array($branchId, $allowed, true)) {
             abort(403, 'Unauthorized branch access.');
         }
+    }
+
+    /**
+     * Decision D8: Cashiers/accountants at the student's current branch may collect outstanding
+     * charges from a previous branch on the unified student account (and staff at the charge's
+     * original branch may also collect their own branch's charge).
+     */
+    public static function assertCanCollectForAccount(
+        User $user,
+        int $accountCurrentBranchId,
+        ?int $chargeOriginalBranchId = null
+    ): void {
+        $allowed = self::allowedBranchIds($user);
+
+        if ($allowed === null) {
+            return;
+        }
+
+        if (in_array($accountCurrentBranchId, $allowed, true)) {
+            return;
+        }
+
+        if ($chargeOriginalBranchId !== null && in_array($chargeOriginalBranchId, $allowed, true)) {
+            return;
+        }
+
+        abort(403, 'Unauthorized branch access for collection.');
+    }
+
+    /**
+     * Decision D8: Old branch keeps read access to its own historical charges; current branch
+     * has read access to the student's unified account (including previous branch balances).
+     */
+    public static function assertCanViewCharge(
+        User $user,
+        int $chargeBranchId,
+        ?int $accountCurrentBranchId = null
+    ): void {
+        $allowed = self::allowedBranchIds($user);
+
+        if ($allowed === null) {
+            return;
+        }
+
+        if (in_array($chargeBranchId, $allowed, true)) {
+            return;
+        }
+
+        if ($accountCurrentBranchId !== null && in_array($accountCurrentBranchId, $allowed, true)) {
+            return;
+        }
+
+        abort(403, 'Unauthorized branch access to charge.');
     }
 
     /**

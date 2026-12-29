@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Finance\Services;
 
 use App\Modules\Finance\Adapters\PaymentGatewayManager;
+use App\Modules\Finance\Core\GatewayEventProcessor;
 use App\Modules\Finance\Enums\CashDrawerStatus;
 use App\Modules\Finance\Enums\ChargeStatus;
 use App\Modules\Finance\Enums\InstallmentStatus;
@@ -14,13 +15,17 @@ use App\Modules\Finance\Enums\PaymentStatus;
 use App\Modules\Finance\Enums\RefundStatus;
 use App\Modules\Finance\Events\ChargeRefunded;
 use App\Modules\Finance\Events\PaymentSucceeded;
+use App\Modules\Finance\Exceptions\AllocationMismatchException;
 use App\Modules\Finance\Models\CashDrawerSession;
 use App\Modules\Finance\Models\Charge;
 use App\Modules\Finance\Models\Installment;
+use App\Modules\Finance\Models\InstallmentPlan;
 use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\InvoiceItem;
 use App\Modules\Finance\Models\PaymentAllocation;
 use App\Modules\Finance\Models\PaymentAttempt;
 use App\Modules\Finance\Models\PaymentEvent;
+use App\Modules\Finance\Models\PaymentGateway;
 use App\Modules\Finance\Models\PaymentMethod;
 use App\Modules\Finance\Models\PaymentTransaction;
 use App\Modules\Finance\Models\ReconciliationItem;
@@ -29,6 +34,8 @@ use App\Modules\Finance\Models\Refund;
 use App\Modules\Finance\Models\StudentFinancialAccount;
 use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Finance\Support\MoneyMath;
+use App\Modules\Students\Models\StudentGuardian;
+use App\Notifications\SystemInAppNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,6 +46,28 @@ final class PaymentLedgerService
         private readonly PaymentGatewayManager $gateways,
         private readonly FinanceBillingService $billingService,
     ) {}
+
+    /**
+     * P0-8: Single authoritative ledger processor for verified online gateway webhook events.
+     *
+     * Enforces under InnoDB row locks:
+     * 1. Gateway match (event gateway === transaction.gateway_code)
+     * 2. Event deduplication (gateway_code + external_event_id)
+     * 3. Terminal state protection (late failed/cancelled/pending cannot downgrade Succeeded/Refunded)
+     * 4. Exact amount and currency verification (mismatch routes to UnderReview, never Succeeded)
+     * 5. Append-only PaymentEvent logging aligned with the payment_events schema
+     *
+     * @param  array<string, mixed>  $parsed
+     * @return array{http_status: int, status: string, reference?: string, event_id?: string|null}
+     */
+    public function applyGatewayEvent(PaymentGateway $gateway, array $parsed): array
+    {
+        return app(GatewayEventProcessor::class)->process(
+            $gateway,
+            $parsed,
+            fn (PaymentTransaction $freshTx) => $this->autoAllocateAndCheckUnlock($freshTx, $freshTx->recorded_by),
+        );
+    }
 
     /**
      * Records a manual cash or bank transfer payment.
@@ -598,46 +627,225 @@ final class PaymentLedgerService
         return DB::transaction(function () use ($transaction, $allocations, $createdBy): array {
             $lockedTx = PaymentTransaction::query()->whereKey($transaction->id)->lockForUpdate()->firstOrFail();
 
+            if (! in_array($lockedTx->status, [PaymentStatus::Succeeded, PaymentStatus::PartiallyRefunded], true)) {
+                throw new \RuntimeException('Only confirmed succeeded payments can be allocated.');
+            }
+
             $maxAllocatable = MoneyMath::sub(
                 MoneyMath::sub((string) $lockedTx->amount, (string) $lockedTx->refunded_amount),
                 (string) $lockedTx->allocated_amount
             );
 
             $requestedTotal = '0.00';
+            $chargeIds = [];
+            $invoiceIds = [];
+            $installmentIds = [];
+
             foreach ($allocations as $item) {
                 $amt = MoneyMath::normalize($item['amount']);
                 if (! MoneyMath::isPositive($amt)) {
                     throw new \InvalidArgumentException('Each allocation amount must be positive.');
                 }
                 $requestedTotal = MoneyMath::add($requestedTotal, $amt);
+                $chargeIds[] = (int) $item['charge_id'];
+                if (isset($item['invoice_id'])) {
+                    $invoiceIds[] = (int) $item['invoice_id'];
+                }
+                if (isset($item['installment_id'])) {
+                    $installmentIds[] = (int) $item['installment_id'];
+                }
             }
 
             if (MoneyMath::cmp($requestedTotal, $maxAllocatable) > 0) {
                 throw new \RuntimeException("Allocation total ({$requestedTotal}) exceeds available confirmed payment balance ({$maxAllocatable}).");
             }
 
+            // Lock all referenced rows in deterministic ascending ID order before any validation or write.
+            $chargeIds = array_values(array_unique($chargeIds));
+            sort($chargeIds);
+            $lockedCharges = Charge::query()
+                ->whereIn('id', $chargeIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $invoiceIds = array_values(array_unique($invoiceIds));
+            sort($invoiceIds);
+            $lockedInvoices = $invoiceIds !== []
+                ? Invoice::query()->whereIn('id', $invoiceIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')
+                : collect();
+
+            $installmentIds = array_values(array_unique($installmentIds));
+            sort($installmentIds);
+            $lockedInstallments = $installmentIds !== []
+                ? Installment::query()->whereIn('id', $installmentIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')
+                : collect();
+
+            $planIds = $lockedInstallments
+                ->pluck('installment_plan_id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+            $plansById = $planIds !== []
+                ? InstallmentPlan::query()->whereIn('id', $planIds)->get()->keyBy('id')
+                : collect();
+
+            $txCurrency = strtoupper((string) $lockedTx->currency_code);
+            $txAccountId = $lockedTx->student_financial_account_id !== null ? (int) $lockedTx->student_financial_account_id : null;
+
+            // Phase 1: Validate every allocation item strictly before performing any write.
+            /** @var array<int, string> $perChargeRequested */
+            $perChargeRequested = [];
+            /** @var array<int, string> $perInstallmentRequested */
+            $perInstallmentRequested = [];
+
+            foreach ($allocations as $item) {
+                $chargeId = (int) $item['charge_id'];
+                /** @var Charge|null $charge */
+                $charge = $lockedCharges->get($chargeId);
+                if ($charge === null) {
+                    throw new AllocationMismatchException("Charge #{$chargeId} not found for allocation.");
+                }
+
+                if ($charge->student_id === null) {
+                    throw new AllocationMismatchException('Charge must be associated with a student for allocation.');
+                }
+
+                if (! in_array($charge->status, [ChargeStatus::Open, ChargeStatus::PartiallyPaid], true)) {
+                    throw new AllocationMismatchException("Charge {$charge->charge_number} is not allocatable (status: {$charge->status->value}).");
+                }
+
+                if ($txAccountId !== null && (int) $charge->student_financial_account_id !== $txAccountId) {
+                    throw new AllocationMismatchException(
+                        "Charge {$charge->charge_number} does not belong to the payment transaction's financial account."
+                    );
+                }
+
+                if ($txCurrency !== '' && strtoupper((string) $charge->currency_code) !== $txCurrency) {
+                    throw new AllocationMismatchException(
+                        "Currency mismatch: payment is {$txCurrency}, charge {$charge->charge_number} is {$charge->currency_code}."
+                    );
+                }
+
+                $amt = MoneyMath::normalize($item['amount']);
+                $perChargeRequested[$chargeId] = MoneyMath::add($perChargeRequested[$chargeId] ?? '0.00', $amt);
+                if (MoneyMath::cmp($perChargeRequested[$chargeId], (string) $charge->remaining_amount) > 0) {
+                    throw new \RuntimeException(
+                        "Allocation ({$perChargeRequested[$chargeId]}) exceeds remaining balance ({$charge->remaining_amount}) of charge {$charge->charge_number}."
+                    );
+                }
+
+                $invoiceId = isset($item['invoice_id']) ? (int) $item['invoice_id'] : null;
+                if ($invoiceId !== null) {
+                    /** @var Invoice|null $invoice */
+                    $invoice = $lockedInvoices->get($invoiceId);
+                    if ($invoice === null) {
+                        throw new AllocationMismatchException("Invoice #{$invoiceId} not found for allocation.");
+                    }
+
+                    if (
+                        $invoice->student_financial_account_id !== null
+                        && (int) $invoice->student_financial_account_id !== (int) $charge->student_financial_account_id
+                    ) {
+                        throw new AllocationMismatchException(
+                            "Invoice {$invoice->invoice_number} does not belong to charge {$charge->charge_number}'s account."
+                        );
+                    }
+
+                    if ($invoice->student_id !== null && (int) $invoice->student_id !== (int) $charge->student_id) {
+                        throw new AllocationMismatchException(
+                            "Invoice {$invoice->invoice_number} does not belong to charge {$charge->charge_number}'s student."
+                        );
+                    }
+
+                    if ($txCurrency !== '' && strtoupper((string) $invoice->currency_code) !== $txCurrency) {
+                        throw new AllocationMismatchException(
+                            "Currency mismatch: payment is {$txCurrency}, invoice {$invoice->invoice_number} is {$invoice->currency_code}."
+                        );
+                    }
+
+                    $invoiceContainsCharge = InvoiceItem::query()
+                        ->where('invoice_id', $invoice->id)
+                        ->where('charge_id', $charge->id)
+                        ->exists();
+                    if (! $invoiceContainsCharge) {
+                        throw new AllocationMismatchException(
+                            "Charge {$charge->charge_number} is not an item on invoice {$invoice->invoice_number}."
+                        );
+                    }
+                }
+
+                $installmentId = isset($item['installment_id']) ? (int) $item['installment_id'] : null;
+                if ($installmentId !== null) {
+                    /** @var Installment|null $installment */
+                    $installment = $lockedInstallments->get($installmentId);
+                    if ($installment === null) {
+                        throw new AllocationMismatchException("Installment #{$installmentId} not found for allocation.");
+                    }
+
+                    /** @var InstallmentPlan|null $plan */
+                    $plan = $plansById->get((int) $installment->installment_plan_id);
+                    if ($plan === null || (int) $plan->student_financial_account_id !== (int) $charge->student_financial_account_id) {
+                        throw new AllocationMismatchException(
+                            "Installment #{$installment->id} does not belong to charge {$charge->charge_number}'s financial account."
+                        );
+                    }
+
+                    if ($invoiceId !== null && $plan->invoice_id !== null && (int) $plan->invoice_id !== $invoiceId) {
+                        throw new AllocationMismatchException(
+                            "Installment #{$installment->id} does not belong to invoice #{$invoiceId}."
+                        );
+                    }
+
+                    if ($installment->charge_id !== null) {
+                        if ((int) $installment->charge_id !== $charge->id) {
+                            throw new AllocationMismatchException(
+                                "Installment #{$installment->id} is linked to a different charge than {$charge->charge_number}."
+                            );
+                        }
+                    } else {
+                        // Legacy installment with null charge_id: its plan's invoice must contain this charge.
+                        $legacyInvoiceLinked = $plan->invoice_id !== null
+                            && InvoiceItem::query()
+                                ->where('invoice_id', $plan->invoice_id)
+                                ->where('charge_id', $charge->id)
+                                ->exists();
+                        if (! $legacyInvoiceLinked) {
+                            throw new AllocationMismatchException(
+                                "Installment #{$installment->id} is not linked to charge {$charge->charge_number}."
+                            );
+                        }
+                    }
+
+                    $perInstallmentRequested[$installmentId] = MoneyMath::add($perInstallmentRequested[$installmentId] ?? '0.00', $amt);
+                    if (MoneyMath::cmp($perInstallmentRequested[$installmentId], (string) $installment->remaining_amount) > 0) {
+                        throw new AllocationMismatchException(
+                            "Allocation ({$perInstallmentRequested[$installmentId]}) exceeds remaining balance ({$installment->remaining_amount}) of installment #{$installment->id}."
+                        );
+                    }
+                }
+            }
+
+            // Phase 2: All checks passed — apply ledger writes atomically.
             /** @var list<PaymentAllocation> $created */
             $created = [];
             $touchedInvoiceIds = [];
             $touchedAccountIds = [];
 
             foreach ($allocations as $item) {
-                $charge = Charge::query()->whereKey($item['charge_id'])->lockForUpdate()->firstOrFail();
+                /** @var Charge $charge */
+                $charge = $lockedCharges->get((int) $item['charge_id']);
                 $amt = MoneyMath::normalize($item['amount']);
-
-                if (MoneyMath::cmp($amt, (string) $charge->remaining_amount) > 0) {
-                    throw new \RuntimeException("Allocation ({$amt}) exceeds remaining balance ({$charge->remaining_amount}) of charge {$charge->charge_number}.");
-                }
-
-                if ($charge->student_id === null) {
-                    throw new \RuntimeException('Charge must be associated with a student for allocation.');
-                }
+                $invoiceId = isset($item['invoice_id']) ? (int) $item['invoice_id'] : null;
+                $installmentId = isset($item['installment_id']) ? (int) $item['installment_id'] : null;
 
                 $allocation = PaymentAllocation::query()->create([
                     'payment_transaction_id' => $lockedTx->id,
                     'charge_id' => $charge->id,
-                    'invoice_id' => $item['invoice_id'] ?? null,
-                    'installment_id' => $item['installment_id'] ?? null,
+                    'invoice_id' => $invoiceId,
+                    'installment_id' => $installmentId,
                     'student_id' => $charge->student_id,
                     'entry_type' => 'allocation',
                     'amount' => $amt,
@@ -656,23 +864,22 @@ final class PaymentLedgerService
                     $touchedAccountIds[$charge->student_financial_account_id] = true;
                 }
 
-                if (isset($item['invoice_id'])) {
-                    $touchedInvoiceIds[$item['invoice_id']] = true;
+                if ($invoiceId !== null) {
+                    $touchedInvoiceIds[$invoiceId] = true;
                 }
 
-                if (isset($item['installment_id'])) {
-                    $installment = Installment::query()->find($item['installment_id']);
-                    if ($installment !== null) {
-                        $installment->paid_amount = MoneyMath::add((string) $installment->paid_amount, $amt);
-                        $installment->remaining_amount = MoneyMath::max('0.00', MoneyMath::sub((string) $installment->amount_due, (string) $installment->paid_amount));
-                        if (MoneyMath::isZero((string) $installment->remaining_amount)) {
-                            $installment->status = InstallmentStatus::Paid;
-                            $installment->paid_at = Carbon::now();
-                        } else {
-                            $installment->status = InstallmentStatus::PartiallyPaid;
-                        }
-                        $installment->save();
+                if ($installmentId !== null) {
+                    /** @var Installment $installment */
+                    $installment = $lockedInstallments->get($installmentId);
+                    $installment->paid_amount = MoneyMath::add((string) $installment->paid_amount, $amt);
+                    $installment->remaining_amount = MoneyMath::max('0.00', MoneyMath::sub((string) $installment->amount_due, (string) $installment->paid_amount));
+                    if (MoneyMath::isZero((string) $installment->remaining_amount)) {
+                        $installment->status = InstallmentStatus::Paid;
+                        $installment->paid_at = Carbon::now();
+                    } else {
+                        $installment->status = InstallmentStatus::PartiallyPaid;
                     }
+                    $installment->save();
                 }
             }
 
@@ -752,19 +959,11 @@ final class PaymentLedgerService
 
         return DB::transaction(function () use ($refund, $approvedBy): Refund {
             $transaction = PaymentTransaction::query()->whereKey($refund->payment_transaction_id)->lockForUpdate()->firstOrFail();
-            $adapter = $this->gateways->driver($transaction->gateway_code);
-            $gatewayResult = $adapter->refund($transaction, $refund);
 
-            if (! $gatewayResult['success']) {
-                $refund->status = RefundStatus::Failed;
-                $refund->save();
-
-                return $refund;
-            }
-
+            // F-10 (Revised — Manual Refund Recording Only): Never execute automatic gateway refund APIs.
             $refund->status = RefundStatus::Completed;
-            $refund->gateway_refund_reference = $gatewayResult['gateway_refund_reference'];
             $refund->approved_by = $approvedBy;
+            $refund->confirmed_by = $approvedBy;
             $refund->processed_by = $approvedBy;
             $refund->approved_at = Carbon::now();
             $refund->completed_at = Carbon::now();
@@ -946,7 +1145,7 @@ final class PaymentLedgerService
      * Automatically allocates a confirmed payment to the student's oldest open charges & installments,
      * then checks Guardrail #1 (Installment-Aware Smart Auto-Unlock).
      */
-    public function autoAllocateAndCheckUnlock(PaymentTransaction $transaction, int $actorId): void
+    public function autoAllocateAndCheckUnlock(PaymentTransaction $transaction, ?int $actorId = null): void
     {
         if ($transaction->student_financial_account_id === null) {
             return;
@@ -976,7 +1175,7 @@ final class PaymentLedgerService
                     continue;
                 }
                 $take = MoneyMath::min($remainingToAllocate, $chargeRemaining);
-                $invoiceId = \App\Modules\Finance\Models\InvoiceItem::query()
+                $invoiceId = InvoiceItem::query()
                     ->where('charge_id', $charge->id)
                     ->value('invoice_id');
                 $installmentId = Installment::query()
@@ -1006,7 +1205,7 @@ final class PaymentLedgerService
         // Deliverable 4 Trigger: Notify linked guardian(s) in-app with link to PDF receipt
         $student = $account->student;
         if ($student !== null) {
-            $guardianUsers = \App\Modules\Students\Models\StudentGuardian::query()
+            $guardianUsers = StudentGuardian::query()
                 ->with('guardian.user')
                 ->where('student_id', $student->id)
                 ->get()
@@ -1015,7 +1214,7 @@ final class PaymentLedgerService
                 ->unique('id');
 
             foreach ($guardianUsers as $gUser) {
-                $gUser->notify(new \App\Notifications\SystemInAppNotification(
+                $gUser->notify(new SystemInAppNotification(
                     titleEn: 'Payment Confirmed — Receipt Ready',
                     titleAr: 'تم تأكيد الدفعة — الإيصال جاهز',
                     bodyEn: "Payment {$transaction->reference} of {$transaction->amount} {$transaction->currency_code} has been confirmed.",

@@ -312,6 +312,16 @@ final class AcademicYearPromotionService
                     'created_by' => $executorId,
                 ]);
 
+                // EN-3: Atomically close the previous academic year's active enrollment so only one active enrollment exists.
+                StudentEnrollment::query()
+                    ->where('student_id', $item->student_id)
+                    ->where('academic_year_id', $run->from_academic_year_id)
+                    ->where('enrollment_status', EnrollmentStatus::Active->value)
+                    ->update([
+                        'enrollment_status' => EnrollmentStatus::Completed->value,
+                        'end_date' => now()->toDateString(),
+                    ]);
+
                 $item->target_enrollment_id = $newEnrollment->id;
                 $item->error_message = null;
                 $item->save();

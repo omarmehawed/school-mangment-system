@@ -19,14 +19,10 @@ type OnlineExamItem = {
     subject_name_en: string;
     subject_name_ar: string;
     duration_minutes: number | null;
-    max_score: number;
-    pass_mark: number;
     window_start_at: string | null;
     window_end_at: string | null;
     status: string;
     attempt_status: string;
-    submitted_at: string | null;
-    score: number | null;
     is_published: boolean;
 };
 
@@ -139,15 +135,13 @@ export default function ParentOnlineExamsPage({
                                             </Badge>
                                         </div>
 
-                                        {exam.is_published && exam.score !== null ? (
-                                            <Badge variant="default" className="font-mono">
-                                                {t('portal.parent.score_label')}: {exam.score} / {exam.max_score}
-                                            </Badge>
-                                        ) : (
-                                            <span className="text-xs text-muted-foreground">
-                                                {t('portal.parent.score_pending_publication')}
-                                            </span>
-                                        )}
+                                        <Badge variant="outline" className="text-xs">
+                                            {exam.is_published
+                                                ? isAr
+                                                    ? 'تم نشر النتائج في صفحة الدرجات'
+                                                    : 'Results published in Results'
+                                                : t('portal.parent.score_pending_publication')}
+                                        </Badge>
                                     </div>
                                 </CardContent>
                             </Card>

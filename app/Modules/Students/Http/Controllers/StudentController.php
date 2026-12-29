@@ -13,25 +13,41 @@ use App\Modules\Attendance\Enums\SessionType;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\AuthorizedPickup;
 use App\Modules\Attendance\Models\EarlyDepartureRequest;
+use App\Modules\Auth\Contracts\BranchContext;
+use App\Modules\Finance\Models\BillableCategory;
+use App\Modules\Finance\Models\ChargeDiscount;
+use App\Modules\Finance\Models\InstallmentPlan;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Support\FinanceCurrency;
 use App\Modules\Learning\Models\LearningSpace;
 use App\Modules\Learning\Services\LearningProgressService;
+use App\Modules\Results\Models\StudentSubjectResult;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
+use App\Modules\SchoolSetup\Services\AcademicYearContext;
+use App\Modules\StudentAffairs\Models\BehavioralIncident;
 use App\Modules\Students\Enums\StudentDocumentStatus;
 use App\Modules\Students\Enums\StudentStatus;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentDocumentType;
 use App\Modules\Students\Models\StudentEmergencyContact;
+use App\Modules\Students\Models\StudentEnrollment;
 use App\Modules\Students\Models\StudentGuardian;
 use App\Modules\Students\Models\StudentPreviousSchool;
 use App\Modules\Students\Services\IdentityUniquenessService;
+use App\Modules\Students\Services\StudentBulkActionService;
+use App\Modules\Students\Services\StudentFinancialStatusQueryService;
 use App\Modules\Students\Services\StudentNumberService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,14 +56,16 @@ final class StudentController extends Controller
 {
     public function __construct(
         private readonly StudentNumberService $numbers,
+        private readonly StudentFinancialStatusQueryService $financialStatusQuery,
+        private readonly StudentBulkActionService $bulkActions,
     ) {}
 
     public function index(Request $request): Response
     {
         /** @var User $actor */
         $actor = $request->user();
-        $yearContext = app(\App\Modules\SchoolSetup\Services\AcademicYearContext::class);
-        $branchContext = app(\App\Modules\Auth\Contracts\BranchContext::class);
+        $yearContext = app(AcademicYearContext::class);
+        $branchContext = app(BranchContext::class);
 
         $search = trim((string) $request->query('search', ''));
         $status = $request->query('status');
@@ -61,11 +79,31 @@ final class StudentController extends Controller
         $gradeLevelId = $request->filled('grade_level_id') ? $request->integer('grade_level_id') : null;
         $schoolClassId = $request->filled('school_class_id') ? $request->integer('school_class_id') : null;
         $financialFilter = (string) $request->query('financial_filter', 'all');
+        $platformFilter = (string) $request->query('platform_filter', 'all');
         $unpaidCategoryId = $request->filled('unpaid_category_id') ? $request->integer('unpaid_category_id') : null;
         $suspensionTypeFilter = (string) $request->query('suspension_type', '');
 
-        $students = Student::query()
-            ->visibleTo($actor)
+        // Backwards compatibility if legacy platform values were passed via financial_filter
+        if ($platformFilter === 'all' && in_array($financialFilter, ['platform_suspended', 'unblock_requested'], true)) {
+            $platformFilter = $financialFilter === 'platform_suspended' ? 'suspended' : 'unblock_requested';
+            $financialFilter = 'all';
+        }
+
+        $query = $this->buildFilteredStudentsQuery(
+            actor: $actor,
+            search: $search,
+            status: is_string($status) ? $status : null,
+            branchId: $branchId,
+            academicYearId: $academicYearId,
+            gradeLevelId: $gradeLevelId,
+            schoolClassId: $schoolClassId,
+            financialFilter: $financialFilter,
+            platformFilter: $platformFilter,
+            unpaidCategoryId: $unpaidCategoryId,
+            suspensionTypeFilter: $suspensionTypeFilter,
+        );
+
+        $students = $query
             ->with([
                 'enrollments' => static function ($q) use ($academicYearId): void {
                     $q->with(['academicYear:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])
@@ -73,72 +111,24 @@ final class StudentController extends Controller
                         ->latest('id');
                 },
             ])
-            ->when($search !== '', static function ($q) use ($search): void {
-                $q->where(static function ($sub) use ($search): void {
-                    $sub->where('student_number', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('father_full_name', 'like', "%{$search}%")
-                        ->orWhere('first_name_en', 'like', "%{$search}%")
-                        ->orWhere('last_name_en', 'like', "%{$search}%")
-                        ->orWhere('first_name_ar', 'like', "%{$search}%")
-                        ->orWhere('last_name_ar', 'like', "%{$search}%");
-                });
-            })
-            ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', (string) $status))
-            ->when($financialFilter === 'platform_suspended', static fn ($q) => $q->where('is_platform_suspended', true))
-            ->when($financialFilter === 'unblock_requested', static fn ($q) => $q->where('is_platform_suspended', true)->whereNotNull('unblock_requested_at'))
-            ->when($suspensionTypeFilter !== '' && in_array($suspensionTypeFilter, Student::SUSPENSION_TYPES, true), static fn ($q) => $q->where('is_platform_suspended', true)->where('platform_suspension_type', $suspensionTypeFilter))
-            ->when($financialFilter === 'unpaid_balance' && Schema::hasTable('student_financial_accounts'), static function ($q): void {
-                $ids = \App\Modules\Finance\Models\StudentFinancialAccount::query()->where('balance', '>', 0)->pluck('student_id');
-                $q->whereIn('id', $ids);
-            })
-            ->when($financialFilter === 'fully_paid' && Schema::hasTable('student_financial_accounts'), static function ($q): void {
-                $unpaidIds = \App\Modules\Finance\Models\StudentFinancialAccount::query()->where('balance', '>', 0)->pluck('student_id');
-                $q->whereNotIn('id', $unpaidIds);
-            })
-            ->when($financialFilter === 'overdue_installment' && Schema::hasTable('installments'), static function ($q): void {
-                $today = now()->toDateString();
-                $accountIds = \App\Modules\Finance\Models\Installment::query()
-                    ->where('remaining_amount', '>', 0)
-                    ->where(static fn ($sq) => $sq->where('status', 'overdue')->orWhereDate('due_date', '<', $today))
-                    ->join('installment_plans', 'installment_plans.id', '=', 'installments.installment_plan_id')
-                    ->pluck('installment_plans.student_financial_account_id');
-                $studentIds = \App\Modules\Finance\Models\StudentFinancialAccount::query()->whereIn('id', $accountIds)->pluck('student_id');
-                $q->whereIn('id', $studentIds);
-            })
-            ->when($financialFilter === 'unpaid_category' && $unpaidCategoryId !== null && Schema::hasTable('charges'), static function ($q) use ($unpaidCategoryId): void {
-                $studentIds = \App\Modules\Finance\Models\Charge::query()
-                    ->where('remaining_amount', '>', 0)
-                    ->whereNotIn('status', ['cancelled', 'waived'])
-                    ->whereHas('billableItem', static fn ($iq) => $iq->where('billable_category_id', $unpaidCategoryId))
-                    ->pluck('student_id');
-                $q->whereIn('id', $studentIds);
-            })
-            ->when($branchId !== null || $academicYearId !== null || $gradeLevelId !== null || $schoolClassId !== null, static function ($q) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
-                $q->whereHas('enrollments', static function ($e) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
-                    if ($branchId !== null) {
-                        $e->where('branch_id', $branchId);
-                    }
-                    if ($academicYearId !== null) {
-                        $e->where('academic_year_id', $academicYearId);
-                    }
-                    if ($gradeLevelId !== null) {
-                        $e->where('grade_level_id', $gradeLevelId);
-                    }
-                    if ($schoolClassId !== null) {
-                        $e->where('school_class_id', $schoolClassId);
-                    }
-                });
-            })
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(max(1, min((int) $request->integer('per_page', 20), 100)))
             ->withQueryString();
 
+        // Batch-attach selected-year financial status (SA-1, zero N+1)
+        $pageStudentIds = array_values(array_map(static fn (Student $s): int => (int) $s->id, $students->items()));
+        $yearFinancialStatuses = $this->financialStatusQuery->resolveStatusesForStudents($pageStudentIds, $academicYearId);
+        $students->through(static function (Student $s) use ($yearFinancialStatuses): Student {
+            $s->setAttribute('year_financial_status', $yearFinancialStatuses[$s->id] ?? StudentFinancialStatusQueryService::STATUS_NO_ACCOUNT);
+
+            return $s;
+        });
+
         // Batch-compute current_year_status ONLY when viewing a historical academic year (zero N+1)
         if ($isViewingHistorical && $currentYear !== null) {
             $pageStudentIds = collect($students->items())->pluck('id')->all();
-            $currentYearEnrollments = \App\Modules\Students\Models\StudentEnrollment::query()
+            $currentYearEnrollments = StudentEnrollment::query()
                 ->with(['gradeLevel:id,name_en,name_ar', 'schoolClass:id,name_en,name_ar'])
                 ->whereIn('student_id', $pageStudentIds)
                 ->where('academic_year_id', $currentYear->id)
@@ -198,6 +188,7 @@ final class StudentController extends Controller
                 'grade_level_id' => $gradeLevelId,
                 'school_class_id' => $schoolClassId,
                 'financial_filter' => $financialFilter,
+                'platform_filter' => $platformFilter,
                 'unpaid_category_id' => $unpaidCategoryId,
                 'suspension_type' => $suspensionTypeFilter,
             ],
@@ -212,7 +203,7 @@ final class StudentController extends Controller
                     ->orderBy('name_en')
                     ->get(['id', 'name_en', 'name_ar']),
                 'feeCategories' => Schema::hasTable('billable_categories')
-                    ? \App\Modules\Finance\Models\BillableCategory::query()->orderBy('sort_order')->get(['id', 'name_en', 'name_ar'])
+                    ? BillableCategory::query()->orderBy('sort_order')->get(['id', 'name_en', 'name_ar'])
                     : [],
             ],
             'can' => [
@@ -230,18 +221,102 @@ final class StudentController extends Controller
         $actor = $request->user();
 
         $validated = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'select_all_matching' => ['nullable', 'boolean'],
+            'confirmed' => ['nullable', 'boolean'],
+            'filters' => ['nullable', 'array'],
+            'student_ids' => ['required_without:select_all_matching', 'array', 'max:200'],
             'student_ids.*' => ['integer'],
             'status' => ['required', 'string', Rule::in(StudentStatus::values())],
         ]);
 
-        // Strictly enforce fail-closed scope: only students visible to the actor can be updated
-        $updated = Student::query()
-            ->visibleTo($actor)
-            ->whereIn('id', $validated['student_ids'])
-            ->update(['status' => $validated['status']]);
+        $selectAll = (bool) ($validated['select_all_matching'] ?? false);
+        $updated = $this->bulkActions->applyBulkStatus(
+            actor: $actor,
+            status: (string) $validated['status'],
+            selectAllMatching: $selectAll,
+            confirmed: (bool) ($validated['confirmed'] ?? false),
+            matchingQuery: $selectAll ? $this->buildFilteredStudentsQueryFromArray($actor, (array) ($validated['filters'] ?? [])) : null,
+            studentIds: array_values(array_map('intval', (array) ($validated['student_ids'] ?? []))),
+        );
 
         return back()->with('success', __(':count student(s) updated.', ['count' => $updated]));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Student>
+     */
+    private function buildFilteredStudentsQueryFromArray(User $actor, array $filters): Builder
+    {
+        return $this->buildFilteredStudentsQuery(
+            actor: $actor,
+            search: trim((string) ($filters['search'] ?? '')),
+            status: isset($filters['status']) && $filters['status'] !== '' ? (string) $filters['status'] : null,
+            branchId: isset($filters['branch_id']) && is_numeric($filters['branch_id']) ? (int) $filters['branch_id'] : null,
+            academicYearId: isset($filters['academic_year_id']) && is_numeric($filters['academic_year_id']) ? (int) $filters['academic_year_id'] : null,
+            gradeLevelId: isset($filters['grade_level_id']) && is_numeric($filters['grade_level_id']) ? (int) $filters['grade_level_id'] : null,
+            schoolClassId: isset($filters['school_class_id']) && is_numeric($filters['school_class_id']) ? (int) $filters['school_class_id'] : null,
+            financialFilter: (string) ($filters['financial_filter'] ?? 'all'),
+            platformFilter: (string) ($filters['platform_filter'] ?? 'all'),
+            unpaidCategoryId: isset($filters['unpaid_category_id']) && is_numeric($filters['unpaid_category_id']) ? (int) $filters['unpaid_category_id'] : null,
+            suspensionTypeFilter: (string) ($filters['suspension_type'] ?? ''),
+        );
+    }
+
+    /**
+     * @return Builder<Student>
+     */
+    private function buildFilteredStudentsQuery(
+        User $actor,
+        string $search,
+        ?string $status,
+        ?int $branchId,
+        ?int $academicYearId,
+        ?int $gradeLevelId,
+        ?int $schoolClassId,
+        string $financialFilter,
+        string $platformFilter,
+        ?int $unpaidCategoryId,
+        string $suspensionTypeFilter,
+    ): Builder {
+        $query = Student::query()
+            ->visibleTo($actor)
+            ->when($search !== '', static function ($q) use ($search): void {
+                $q->where(static function ($sub) use ($search): void {
+                    $sub->where('student_number', 'like', "%{$search}%")
+                        ->orWhere('first_name', 'like', "%{$search}%")
+                        ->orWhere('father_full_name', 'like', "%{$search}%")
+                        ->orWhere('first_name_en', 'like', "%{$search}%")
+                        ->orWhere('last_name_en', 'like', "%{$search}%")
+                        ->orWhere('first_name_ar', 'like', "%{$search}%")
+                        ->orWhere('last_name_ar', 'like', "%{$search}%");
+                });
+            })
+            ->when($status !== null && $status !== '', static fn ($q) => $q->where('status', $status))
+            ->when($platformFilter === 'active', static fn ($q) => $q->where('is_platform_suspended', false))
+            ->when($platformFilter === 'suspended', static fn ($q) => $q->where('is_platform_suspended', true))
+            ->when($platformFilter === 'unblock_requested', static fn ($q) => $q->where('is_platform_suspended', true)->whereNotNull('unblock_requested_at'))
+            ->when($suspensionTypeFilter !== '' && in_array($suspensionTypeFilter, Student::SUSPENSION_TYPES, true), static fn ($q) => $q->where('is_platform_suspended', true)->where('platform_suspension_type', $suspensionTypeFilter))
+            ->when($branchId !== null || $academicYearId !== null || $gradeLevelId !== null || $schoolClassId !== null, static function ($q) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
+                $q->whereHas('enrollments', static function ($e) use ($branchId, $academicYearId, $gradeLevelId, $schoolClassId): void {
+                    if ($branchId !== null) {
+                        $e->where('branch_id', $branchId);
+                    }
+                    if ($academicYearId !== null) {
+                        $e->where('academic_year_id', $academicYearId);
+                    }
+                    if ($gradeLevelId !== null) {
+                        $e->where('grade_level_id', $gradeLevelId);
+                    }
+                    if ($schoolClassId !== null) {
+                        $e->where('school_class_id', $schoolClassId);
+                    }
+                });
+            });
+
+        $this->financialStatusQuery->applyFilter($query, $financialFilter, $academicYearId, $unpaidCategoryId);
+
+        return $query;
     }
 
     public function bulkPlatformAccess(Request $request): RedirectResponse
@@ -250,7 +325,10 @@ final class StudentController extends Controller
         $actor = $request->user();
 
         $validated = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'select_all_matching' => ['nullable', 'boolean'],
+            'confirmed' => ['nullable', 'boolean'],
+            'filters' => ['nullable', 'array'],
+            'student_ids' => ['required_without:select_all_matching', 'array', 'max:200'],
             'student_ids.*' => ['integer'],
             'suspend' => ['required', 'boolean'],
             'suspension_type' => ['nullable', 'string', Rule::in(Student::SUSPENSION_TYPES)],
@@ -259,33 +337,18 @@ final class StudentController extends Controller
         ]);
 
         $suspend = (bool) $validated['suspend'];
-        $type = $validated['suspension_type'] ?? 'financial';
-        $payload = $suspend
-            ? [
-                'is_platform_suspended' => true,
-                'platform_suspension_type' => $type,
-                'platform_suspended_reason' => $validated['reason'] ?: null,
-                'platform_suspended_until' => ! empty($validated['suspended_until']) ? Carbon::parse((string) $validated['suspended_until']) : null,
-                'platform_suspended_at' => now(),
-                'platform_suspended_by' => $actor->id,
-                'unblock_requested_at' => null,
-                'unblock_request_note' => null,
-            ]
-            : [
-                'is_platform_suspended' => false,
-                'platform_suspension_type' => null,
-                'platform_suspended_reason' => null,
-                'platform_suspended_until' => null,
-                'platform_suspended_at' => null,
-                'platform_suspended_by' => null,
-                'unblock_requested_at' => null,
-                'unblock_request_note' => null,
-            ];
-
-        $updated = Student::query()
-            ->visibleTo($actor)
-            ->whereIn('id', $validated['student_ids'])
-            ->update($payload);
+        $selectAll = (bool) ($validated['select_all_matching'] ?? false);
+        $updated = $this->bulkActions->applyBulkPlatformAccess(
+            actor: $actor,
+            suspend: $suspend,
+            type: (string) ($validated['suspension_type'] ?? 'financial'),
+            reason: isset($validated['reason']) ? (string) $validated['reason'] : null,
+            suspendedUntil: isset($validated['suspended_until']) ? (string) $validated['suspended_until'] : null,
+            selectAllMatching: $selectAll,
+            confirmed: (bool) ($validated['confirmed'] ?? false),
+            matchingQuery: $selectAll ? $this->buildFilteredStudentsQueryFromArray($actor, (array) ($validated['filters'] ?? [])) : null,
+            studentIds: array_values(array_map('intval', (array) ($validated['student_ids'] ?? []))),
+        );
 
         return back()->with('success', $suspend
             ? __('Suspended platform access for :count student(s).', ['count' => $updated])
@@ -484,7 +547,7 @@ final class StudentController extends Controller
         $studentData['age_years'] = $ageYears;
         $studentData['is_legal_id_age'] = $ageYears !== null && $ageYears >= 15;
         $studentData['avatar_url'] = $student->profile_photo_path
-            ? \Illuminate\Support\Facades\Storage::url($student->profile_photo_path)
+            ? Storage::url($student->profile_photo_path)
             : null;
         $studentData['identification_number_masked'] = $student->identification_number !== null
             ? ($canViewSensitive
@@ -571,8 +634,8 @@ final class StudentController extends Controller
                 'can_manage_pickups' => $isAdmin || $actor->can('attendance.pickups.manage'),
             ];
 
-            if (Schema::hasTable('behavioral_incidents') && Schema::hasTable('behavioral_incident_students') && class_exists(\App\Modules\StudentAffairs\Models\BehavioralIncident::class)) {
-                $affairsIncidents = \App\Modules\StudentAffairs\Models\BehavioralIncident::query()
+            if (Schema::hasTable('behavioral_incidents') && Schema::hasTable('behavioral_incident_students') && class_exists(BehavioralIncident::class)) {
+                $affairsIncidents = BehavioralIncident::query()
                     ->with('reporter:id,name')
                     ->whereHas('students', static fn ($q) => $q->where('students.id', $student->id))
                     ->orderByDesc('id')
@@ -626,8 +689,8 @@ final class StudentController extends Controller
             }
 
             $examResultsData = [];
-            if (Schema::hasTable('student_subject_results') && class_exists(\App\Modules\Results\Models\StudentSubjectResult::class)) {
-                $rows = \App\Modules\Results\Models\StudentSubjectResult::query()
+            if (Schema::hasTable('student_subject_results') && class_exists(StudentSubjectResult::class)) {
+                $rows = StudentSubjectResult::query()
                     ->with(['subject:id,name_en,name_ar'])
                     ->where('student_id', $student->id)
                     ->orderByDesc('id')
@@ -663,18 +726,18 @@ final class StudentController extends Controller
         // Finance data (strictly gated — omitted completely if user lacks finance permission)
         $financeData = null;
         if ($can['finance_view'] && Schema::hasTable('student_financial_accounts')) {
-            $account = \App\Modules\Finance\Models\StudentFinancialAccount::query()
+            $account = StudentFinancialAccount::query()
                 ->where('student_id', $student->id)
                 ->first();
 
-            $invoices = \App\Modules\Finance\Models\Invoice::query()
+            $invoices = Invoice::query()
                 ->where('student_id', $student->id)
                 ->orderByDesc('id')
                 ->limit(20)
                 ->get(['id', 'invoice_number', 'total_amount', 'paid_amount', 'outstanding_amount', 'currency_code', 'status', 'issue_date', 'due_date']);
 
             $plans = $account !== null
-                ? \App\Modules\Finance\Models\InstallmentPlan::query()
+                ? InstallmentPlan::query()
                     ->with('installments:id,installment_plan_id,sequence_number,due_date,amount_due,paid_amount,remaining_amount,status')
                     ->where('student_financial_account_id', $account->id)
                     ->orderByDesc('id')
@@ -682,14 +745,14 @@ final class StudentController extends Controller
                     ->get(['id', 'plan_number', 'name_en', 'name_ar', 'total_planned_amount', 'installment_count', 'status'])
                 : collect();
 
-            $discounts = \App\Modules\Finance\Models\ChargeDiscount::query()
+            $discounts = ChargeDiscount::query()
                 ->whereHas('charge', static fn ($q) => $q->where('student_id', $student->id))
                 ->orderByDesc('id')
                 ->limit(15)
                 ->get(['id', 'discount_name_en_snapshot', 'discount_name_ar_snapshot', 'calculated_amount', 'status', 'reason']);
 
             $payments = $account !== null
-                ? \App\Modules\Finance\Models\PaymentTransaction::query()
+                ? PaymentTransaction::query()
                     ->with('paymentMethod:id,name_en,name_ar')
                     ->where('student_financial_account_id', $account->id)
                     ->orderByDesc('id')
@@ -698,7 +761,7 @@ final class StudentController extends Controller
                 : collect();
 
             $financeData = [
-                'currency_code' => $account?->currency_code ?? \App\Modules\Finance\Support\FinanceCurrency::defaultCode(),
+                'currency_code' => $account?->currency_code ?? FinanceCurrency::defaultCode(),
                 'account' => $account ? [
                     'account_number' => $account->account_number,
                     'total_charged' => (string) $account->total_charged,

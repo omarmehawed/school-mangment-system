@@ -17,6 +17,7 @@ use App\Modules\SchoolSetup\Models\Branch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -51,6 +52,7 @@ final class SchoolExpenseController extends Controller
             ->with(['payer:id,name,avatar_path', 'expense:id,title,category,frequency'])
             ->whereIn('school_expense_id', $recurringTemplates->pluck('id'))
             ->where('period_year', $year)
+            ->whereNull('voided_at')
             ->where(static fn ($q) => $q->whereNull('period_month')->orWhere('period_month', $month))
             ->get()
             ->keyBy('school_expense_id');
@@ -99,9 +101,9 @@ final class SchoolExpenseController extends Controller
             ->map(static fn (SchoolExpensePayment $p): array => [
                 'id' => $p->id,
                 'school_expense_id' => $p->school_expense_id,
-                'title' => $p->expense?->title ?? '—',
-                'category' => $p->expense?->category ?? '—',
-                'frequency' => $p->expense?->frequency ?? 'one_time',
+                'title' => $p->expense->title ?? '—',
+                'category' => $p->expense->category ?? '—',
+                'frequency' => $p->expense->frequency ?? 'one_time',
                 'period_year' => $p->period_year,
                 'period_month' => $p->period_month,
                 'amount_paid' => (string) $p->amount_paid,
@@ -121,11 +123,13 @@ final class SchoolExpenseController extends Controller
         $totalMonthPaid = MoneyMath::normalize((string) SchoolExpensePayment::query()
             ->where('period_year', $year)
             ->where('period_month', $month)
+            ->whereNull('voided_at')
             ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
             ->sum('amount_paid'));
 
         $totalYearPaid = MoneyMath::normalize((string) SchoolExpensePayment::query()
             ->where('period_year', $year)
+            ->whereNull('voided_at')
             ->when($branchIds !== null, static fn ($q) => $q->whereIn('branch_id', $branchIds))
             ->sum('amount_paid'));
 
@@ -226,6 +230,13 @@ final class SchoolExpenseController extends Controller
         /** @var User $actor */
         $actor = $request->user();
         FinanceBranchScope::assertBranchAccess($actor, $expense->branch_id);
+
+        if ($expense->payments()->whereNull('voided_at')->exists()) {
+            throw ValidationException::withMessages([
+                'expense' => __('Paid expenses cannot be deleted. Void the associated payment(s) instead.'),
+            ]);
+        }
+
         $expense->update(['deleted_by' => $actor->id]);
         $expense->delete();
 
@@ -254,15 +265,35 @@ final class SchoolExpenseController extends Controller
         return back()->with('success', __('Expense marked as paid.'));
     }
 
-    public function destroyPayment(Request $request, SchoolExpensePayment $payment): RedirectResponse
+    public function voidPayment(Request $request, SchoolExpensePayment $payment): RedirectResponse
     {
         /** @var User $actor */
         $actor = $request->user();
         FinanceBranchScope::assertBranchAccess($actor, $payment->branch_id);
-        $payment->update(['deleted_by' => $actor->id]);
-        $payment->delete();
 
-        return back()->with('success', __('Expense payment deleted.'));
+        if ($payment->voided_at !== null) {
+            throw ValidationException::withMessages([
+                'payment' => __('This expense payment has already been voided.'),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'void_reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $payment->update([
+            'voided_at' => now(),
+            'voided_by' => $actor->id,
+            'void_reason' => trim((string) $validated['void_reason']),
+            'updated_by' => $actor->id,
+        ]);
+
+        return back()->with('success', __('Expense payment voided and retained in audit history.'));
+    }
+
+    public function destroyPayment(Request $request, SchoolExpensePayment $payment): RedirectResponse
+    {
+        return $this->voidPayment($request, $payment);
     }
 
     public function showReceipt(Request $request, SchoolExpensePayment $payment): StreamedResponse

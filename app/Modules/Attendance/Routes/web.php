@@ -5,8 +5,15 @@ declare(strict_types=1);
 use App\Http\Controllers\GlobalSearchController;
 use App\Modules\Attendance\Http\Controllers\AttendanceActionController;
 use App\Modules\Attendance\Http\Controllers\AttendanceHubController;
+use App\Modules\Attendance\Http\Controllers\GateDeviceIngestionController;
+use App\Modules\Attendance\Http\Controllers\GateMovementController;
 use App\Modules\Attendance\Http\Controllers\GuardianAttendanceController;
 use Illuminate\Support\Facades\Route;
+
+// Phase 9 (GA-2): Registered School Gate Device Ingestion API (device bearer token auth, rate-limited)
+Route::post('/api/gate/events', [GateDeviceIngestionController::class, 'ingest'])
+    ->middleware('throttle:60,1')
+    ->name('api.gate.events.ingest');
 
 Route::middleware(['web', 'auth'])->group(function (): void {
     // System-wide Global Search (Addendum v2 §3)
@@ -49,6 +56,14 @@ Route::middleware(['web', 'auth'])->group(function (): void {
         // Corrections
         Route::post('/sessions/{session}/corrections', [AttendanceActionController::class, 'storeCorrection'])->middleware('permission:attendance.corrections.request')->name('corrections.store');
         Route::patch('/corrections/{correction}/review', [AttendanceActionController::class, 'reviewCorrection'])->middleware('permission:attendance.corrections.approve')->name('corrections.review');
+
+        // Phase 9 (GA-3, GA-4): School Gate Movement Log & Manual Fallback (separate from Lesson Attendance)
+        Route::get('/gate-movements', [GateMovementController::class, 'index'])
+            ->middleware('permission:attendance.gate.view|attendance.view')
+            ->name('gate-movements.index');
+        Route::post('/gate-movements', [GateMovementController::class, 'storeManual'])
+            ->middleware('permission:attendance.gate.record')
+            ->name('gate-movements.store');
     });
 
     // Guardian Minimal Attendance Portal (ParentLayout)

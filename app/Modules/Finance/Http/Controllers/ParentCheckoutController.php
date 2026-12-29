@@ -9,16 +9,21 @@ use App\Models\User;
 use App\Modules\Finance\Adapters\ConfigurableOnlineGatewayAdapter;
 use App\Modules\Finance\Enums\PaymentAttemptStatus;
 use App\Modules\Finance\Enums\PaymentStatus;
-use App\Modules\Finance\Models\Charge;
 use App\Modules\Finance\Models\Installment;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\PaymentAttempt;
 use App\Modules\Finance\Models\PaymentEvent;
 use App\Modules\Finance\Models\PaymentMethod;
 use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\SchoolOtherFee;
 use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Services\OptionalFeeEligibilityService;
 use App\Modules\Finance\Services\PaymentGatewayRouterService;
+use App\Modules\Finance\Services\ThreePillarFinanceService;
 use App\Modules\Finance\Support\FinanceCurrency;
+use App\Modules\Portals\Enums\GuardianAbility;
+use App\Modules\Portals\Policies\GuardianAccessPolicy;
+use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\Students\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,11 +52,10 @@ final class ParentCheckoutController extends Controller
             'method' => ['required', 'string', 'in:card,wallet'],
         ]);
 
-        // Guardrail #2 (No IDOR): Verify guardian owns / has financial visibility to this student
-        $student = Student::query()
-            ->visibleToGuardianUser($user, 'can_view_financial')
-            ->find($validated['student_id']);
-
+        // Guardrail #2 (P0-7 Unified Guardian Authorization): Verify active, unblocked financial link
+        $guardianLink = app(GuardianAccessPolicy::class)
+            ->assertCanAccess($user, (int) $validated['student_id'], GuardianAbility::Pay);
+        $student = $guardianLink->student;
         abort_if($student === null, 403, __('You are not authorized to pay for this student.'));
 
         $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
@@ -61,19 +65,28 @@ final class ParentCheckoutController extends Controller
 
         // Deliverable 1: Compute exact fixed payable amount SERVER-SIDE (never trust arbitrary client amounts)
         if (! empty($validated['optional_fee_id'])) {
-            $otherFee = \App\Modules\Finance\Models\SchoolOtherFee::query()
+            $otherFee = SchoolOtherFee::query()
                 ->where('id', (int) $validated['optional_fee_id'])
-                ->where('obligation_type', 'optional')
                 ->first();
 
-            if ($otherFee === null || $otherFee->isExpired()) {
+            if ($otherFee === null) {
                 return response()->json([
                     'configured' => true,
-                    'message' => __('This optional fee has expired or is no longer available.'),
+                    'message' => __('This optional fee is no longer available.'),
                 ], 422);
             }
 
-            $invoice = app(\App\Modules\Finance\Services\ThreePillarFinanceService::class)
+            // P0-5: Re-verify full server-side eligibility (branch, academic year, grade/student target, expiry, status)
+            $ineligibilityReason = app(OptionalFeeEligibilityService::class)
+                ->ineligibilityReason($otherFee, $student);
+            if ($ineligibilityReason !== null) {
+                return response()->json([
+                    'configured' => true,
+                    'message' => __($ineligibilityReason),
+                ], 422);
+            }
+
+            $invoice = app(ThreePillarFinanceService::class)
                 ->materializeOptionalFeeInvoice($otherFee, $student, $user->id);
             $account = StudentFinancialAccount::query()->where('student_id', $student->id)->first();
             $payableAmount = round((float) $invoice->outstanding_amount, 2);
@@ -171,7 +184,7 @@ final class ParentCheckoutController extends Controller
 
         $branchId = $account?->branch_id
             ?? $student->enrollments()->latest('id')->value('branch_id')
-            ?? \App\Modules\SchoolSetup\Models\Branch::query()->orderByDesc('is_default')->value('id');
+            ?? Branch::query()->orderByDesc('is_default')->value('id');
         $currency = $account?->currency_code ?? FinanceCurrency::defaultCode();
 
         $reference = 'PAY-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));

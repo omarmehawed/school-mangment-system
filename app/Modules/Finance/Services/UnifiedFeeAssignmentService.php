@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Services;
 
+use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
+use App\Modules\Finance\Core\DiscountService;
 use App\Modules\Finance\Enums\ChargeStatus;
-use App\Modules\Finance\Enums\DiscountStatus;
-use App\Modules\Finance\Enums\DiscountType;
 use App\Modules\Finance\Models\BillableItem;
 use App\Modules\Finance\Models\Charge;
-use App\Modules\Finance\Models\ChargeDiscount;
 use App\Modules\Finance\Models\Discount;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Support\FinanceCurrency;
@@ -302,46 +301,20 @@ final class UnifiedFeeAssignmentService
         int $actorId,
         ?string $reason,
     ): void {
-        $discountType = $type === 'percentage' ? DiscountType::Percentage : DiscountType::Fixed;
-        $rawCalculated = $discountType === DiscountType::Percentage
-            ? MoneyMath::percent((string) $charge->original_amount, $value)
-            : MoneyMath::normalize($value);
-
-        // Guardrail #4: Clamp strictly to [0.00, charge.original_amount]
-        $cappedAmount = MoneyMath::min(MoneyMath::max('0.00', $rawCalculated), (string) $charge->original_amount);
-
-        if (! MoneyMath::isPositive($cappedAmount)) {
+        $actor = User::query()->find($actorId);
+        if ($actor === null) {
             return;
         }
 
-        $inlineRule = Discount::query()->firstOrCreate(
-            ['code' => 'CUSTOM-INLINE'],
-            [
-                'name_en' => 'Custom Inline Discount',
-                'name_ar' => 'خصم مخصص مباشر',
-                'discount_type' => DiscountType::Fixed,
-                'value' => '0.00',
-                'is_stackable' => true,
-                'requires_approval' => false,
-                'is_active' => true,
-            ],
+        // F-5 (Decision D3): Delegate to DiscountService so approval workflow is enforced uniformly.
+        app(DiscountService::class)->requestCustomDiscount(
+            charge: $charge,
+            nameEn: $reason ?: 'Custom Discount',
+            nameAr: $reason ?: 'خصم مخصص',
+            discountType: $type === 'percentage' ? 'percentage' : 'fixed',
+            value: $value,
+            reason: $reason ?: 'Custom inline discount',
+            actor: $actor,
         );
-
-        ChargeDiscount::query()->create([
-            'charge_id' => $charge->id,
-            'discount_id' => $inlineRule->id,
-            'discount_name_en_snapshot' => $reason ?: 'Custom Discount',
-            'discount_name_ar_snapshot' => $reason ?: 'خصم مخصص',
-            'discount_type_snapshot' => $discountType,
-            'value_snapshot' => MoneyMath::normalize($value),
-            'calculated_amount' => $cappedAmount,
-            'status' => DiscountStatus::Approved,
-            'reason' => $reason,
-            'requested_by' => $actorId,
-            'approved_by' => $actorId,
-            'approved_at' => now(),
-        ]);
-
-        $this->billingService->recalculateChargeDiscounts($charge);
     }
 }

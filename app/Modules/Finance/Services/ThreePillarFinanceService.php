@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Finance\Services;
 
+use App\Modules\Academic\Models\GradeLevel;
+use App\Modules\Finance\Core\InstallmentPlanService;
 use App\Modules\Finance\Enums\ChargeStatus;
 use App\Modules\Finance\Models\BillableCategory;
 use App\Modules\Finance\Models\BillableItem;
 use App\Modules\Finance\Models\Charge;
 use App\Modules\Finance\Models\Installment;
-use App\Modules\Finance\Models\InstallmentPlan;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\SchoolOtherFee;
 use App\Modules\Finance\Support\FinanceCurrency;
@@ -19,8 +20,10 @@ use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentEnrollment;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Clean 3-Pillar Finance Orchestration Service:
@@ -63,7 +66,7 @@ final class ThreePillarFinanceService
         $gradePrices = [];
         if ($scope === 'all_grades') {
             $base = MoneyMath::normalize((string) ($data['base_amount'] ?? '0'));
-            $allGradeIds = \App\Modules\Academic\Models\GradeLevel::query()->pluck('id');
+            $allGradeIds = GradeLevel::query()->pluck('id');
             foreach ($allGradeIds as $gid) {
                 $gradePrices[(int) $gid] = $base;
             }
@@ -136,6 +139,7 @@ final class ThreePillarFinanceService
 
             if ($already) {
                 $skipped++;
+
                 continue;
             }
 
@@ -213,44 +217,23 @@ final class ThreePillarFinanceService
                 continue;
             }
 
-            DB::transaction(static function () use ($invoice, $stages, $totalStages, $academicYearId, $gatewayId, $policy, $actorId): void {
-                // Replace any existing draft/active plan on this invoice cleanly
-                $plan = InstallmentPlan::query()->create([
-                    'plan_number' => 'PLAN-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
-                    'student_financial_account_id' => $invoice->student_financial_account_id,
-                    'invoice_id' => $invoice->id,
-                    'academic_year_id' => $academicYearId,
-                    'name_en' => 'Tuition Installment Schedule',
-                    'name_ar' => 'جدول أقساط المصروفات الدراسية',
-                    'total_planned_amount' => $totalStages,
-                    'installment_count' => count($stages),
-                    'status' => 'active',
-                    'payment_gateway_id' => $gatewayId,
+            // F-2 (Decision D7): Delegate to unified InstallmentPlanService (exact total match, supersede old active plan, link charge_id & pivot).
+            app(InstallmentPlanService::class)->createOrReplaceForInvoice(
+                invoice: $invoice,
+                stages: $stages,
+                actorId: $actorId,
+                gatewayId: $gatewayId,
+                allowedMethods: $policy,
+                nameEn: 'Tuition Installment Schedule',
+                nameAr: 'جدول أقساط المصروفات الدراسية',
+            );
+
+            if ($gatewayId !== null || $policy !== 'both') {
+                $invoice->update([
+                    'payment_gateway_id' => $gatewayId ?? $invoice->payment_gateway_id,
                     'allowed_online_methods' => $policy,
-                    'created_by' => $actorId,
                 ]);
-
-                foreach ($stages as $idx => $st) {
-                    $amt = MoneyMath::normalize((string) $st['amount']);
-                    $dueDate = Carbon::parse((string) $st['due_date']);
-                    Installment::query()->create([
-                        'installment_plan_id' => $plan->id,
-                        'sequence_number' => $idx + 1,
-                        'due_date' => $dueDate->toDateString(),
-                        'amount_due' => $amt,
-                        'paid_amount' => '0.00',
-                        'remaining_amount' => $amt,
-                        'status' => $dueDate->isPast() ? 'overdue' : 'upcoming',
-                    ]);
-                }
-
-                if ($gatewayId !== null || $policy !== 'both') {
-                    $invoice->update([
-                        'payment_gateway_id' => $gatewayId ?? $invoice->payment_gateway_id,
-                        'allowed_online_methods' => $policy,
-                    ]);
-                }
-            });
+            }
 
             $created++;
         }
@@ -426,40 +409,69 @@ final class ThreePillarFinanceService
      */
     public function applyQuickTuitionDiscount(Student $student, array $data, int $actorId): void
     {
-        $charge = Charge::query()
-            ->where('student_id', $student->id)
-            ->where('remaining_amount', '>', 0)
-            ->whereNotIn('status', [ChargeStatus::Cancelled->value, ChargeStatus::Waived->value])
-            ->orderByDesc('id')
-            ->first();
+        // F-3: Require explicit charge_id OR strictly match a single open tuition charge for the selected academic year.
+        if (! empty($data['charge_id'])) {
+            $charge = Charge::query()
+                ->where('id', (int) $data['charge_id'])
+                ->where('student_id', $student->id)
+                ->where('remaining_amount', '>', 0)
+                ->whereNotIn('status', [ChargeStatus::Cancelled->value, ChargeStatus::Waived->value])
+                ->first();
 
-        if ($charge === null) {
-            throw new \RuntimeException(__('No unpaid fee charge found for this student.'));
+            if ($charge === null) {
+                throw ValidationException::withMessages([
+                    'charge_id' => __('The selected charge was not found or has no remaining balance.'),
+                ]);
+            }
+        } else {
+            $academicYearId = ! empty($data['academic_year_id']) ? (int) $data['academic_year_id'] : null;
+            $candidates = Charge::query()
+                ->where('student_id', $student->id)
+                ->where('remaining_amount', '>', 0)
+                ->whereNotIn('status', [ChargeStatus::Cancelled->value, ChargeStatus::Waived->value])
+                ->whereHas('billableItem.category', static fn ($q) => $q->whereRaw('LOWER(code) LIKE ?', ['%tuition%']))
+                ->when($academicYearId !== null, static fn ($q) => $q->where('academic_year_id', $academicYearId))
+                ->get();
+
+            if ($candidates->count() !== 1) {
+                throw ValidationException::withMessages([
+                    'charge_id' => $candidates->isEmpty()
+                        ? __('No eligible unpaid tuition charge found for this student and academic year.')
+                        : __('Multiple unpaid tuition charges exist; please specify the exact charge_id.'),
+                ]);
+            }
+            $charge = $candidates->first();
         }
 
         $type = (string) $data['discount_type'];
-        $rawVal = (float) $data['value'];
-        $remaining = (float) $charge->remaining_amount;
-        $discountAmt = $type === 'percentage'
-            ? round(($remaining * min(100.0, max(0.0, $rawVal))) / 100.0, 2)
-            : min($remaining, max(0.0, round($rawVal, 2)));
+        $rawVal = MoneyMath::normalize((string) $data['value']);
+        $remaining = MoneyMath::normalize((string) $charge->remaining_amount);
+        $discountStr = $type === 'percentage'
+            ? MoneyMath::min($remaining, MoneyMath::percent($remaining, $rawVal))
+            : MoneyMath::min($remaining, $rawVal);
 
-        if ($discountAmt <= 0.0) {
+        if (! MoneyMath::isPositive($discountStr)) {
             throw new \InvalidArgumentException(__('Discount amount must be greater than zero.'));
         }
 
-        $discountStr = MoneyMath::normalize((string) $discountAmt);
-
-        DB::transaction(function () use ($charge, $discountStr, $actorId): void {
+        DB::transaction(function () use ($charge, $discountStr): void {
             $newDiscount = MoneyMath::add((string) $charge->discount_amount, $discountStr);
             $newFinal = MoneyMath::max('0.00', MoneyMath::sub((string) $charge->final_amount, $discountStr));
             $newRemaining = MoneyMath::max('0.00', MoneyMath::sub((string) $charge->remaining_amount, $discountStr));
+
+            // F-3: A charge reduced to 0.00 by discount with 0 paid is Discounted, NEVER Paid.
+            $nextStatus = $charge->status;
+            if (MoneyMath::isZero($newRemaining)) {
+                $nextStatus = MoneyMath::isPositive((string) $charge->paid_amount)
+                    ? ChargeStatus::Paid
+                    : ChargeStatus::Discounted;
+            }
 
             $charge->update([
                 'discount_amount' => $newDiscount,
                 'final_amount' => $newFinal,
                 'remaining_amount' => $newRemaining,
-                'status' => MoneyMath::isZero($newRemaining) ? ChargeStatus::Paid : $charge->status,
+                'status' => $nextStatus,
             ]);
 
             // Update linked Invoice totals
@@ -505,9 +517,9 @@ final class ThreePillarFinanceService
 
     /**
      * @param  list<int>  $targetIds
-     * @return \Illuminate\Support\Collection<int, Student>
+     * @return Collection<int, Student>
      */
-    private function resolveStudentsForTargetScope(int $academicYearId, string $scope, array $targetIds): \Illuminate\Support\Collection
+    private function resolveStudentsForTargetScope(int $academicYearId, string $scope, array $targetIds): Collection
     {
         if ($scope === 'specific_students') {
             return Student::query()

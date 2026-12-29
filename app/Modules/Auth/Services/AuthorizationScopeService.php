@@ -232,7 +232,7 @@ final class AuthorizationScopeService
             return null;
         }
 
-        $contextYear = app(AcademicYearContext::class)->selected();
+        $contextYear = app(AcademicYearContext::class)->selectedYear();
         if ($contextYear !== null) {
             return (int) $contextYear->id;
         }

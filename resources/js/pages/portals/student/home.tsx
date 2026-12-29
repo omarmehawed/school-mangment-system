@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Deferred, Head, Link } from '@inertiajs/react';
 import {
     Award,
     BookOpen,
@@ -7,14 +7,19 @@ import {
     ClipboardCheck,
     ClipboardList,
     Clock,
+    Download,
+    ExternalLink,
+    FileText,
     GraduationCap,
     IdCard,
     UserCheck,
 } from 'lucide-react';
+import { ExamCountdownBanner, type ExamTimetableItem } from '@/components/examinations/exam-countdown-banner';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import type { TranslationKey } from '@/i18n/en';
 import { useLocale } from '@/lib/i18n';
@@ -78,6 +83,18 @@ type ShortcutItem = {
     href: string;
 };
 
+type RecentResourceItem = {
+    id: number;
+    title: string;
+    type: string;
+    subject_name_en: string;
+    subject_name_ar: string;
+    lesson_title: string;
+    external_url: string | null;
+    download_url: string | null;
+    created_at: string | null;
+};
+
 type Props = {
     student: StudentProfile;
     today_schedule: ScheduleEntry[];
@@ -87,6 +104,9 @@ type Props = {
     upcoming_online_exams: OnlineExamItem[];
     recent_submissions: RecentSubmission[];
     shortcuts: ShortcutItem[];
+    server_time?: string;
+    recent_resources?: RecentResourceItem[];
+    exam_timetable?: ExamTimetableItem[];
 };
 
 const SHORTCUT_META: Record<string, { labelKey: TranslationKey; icon: typeof BookOpen }> = {
@@ -109,6 +129,9 @@ export default function StudentHomePage({
     upcoming_online_exams,
     recent_submissions,
     shortcuts,
+    server_time,
+    recent_resources = [],
+    exam_timetable = [],
 }: Props) {
     const { t, locale } = useLocale();
     const isAr = locale === 'ar';
@@ -399,6 +422,60 @@ export default function StudentHomePage({
                     </CardContent>
                 </Card>
             </div>
+            {/* SP-1 & SP-2: Deferred Exam Countdown & Recent Published Learning Resources */}
+            {server_time && (
+                <Deferred data="exam_timetable" fallback={<Skeleton className="h-24 w-full rounded-xl" />}>
+                    {exam_timetable.length > 0 && (
+                        <ExamCountdownBanner entries={exam_timetable} serverTime={server_time} />
+                    )}
+                </Deferred>
+            )}
+
+            <Deferred data="recent_resources" fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+                {recent_resources.length > 0 && (
+                    <Card data-test="student-recent-resources">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <FileText className="size-4 text-primary" />
+                                {isAr ? 'أحدث المصادر التعليمية المنشورة' : 'Recent Learning Resources'}
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid gap-2.5 sm:grid-cols-2">
+                            {recent_resources.map((res) => (
+                                <div
+                                    key={res.id}
+                                    className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">{res.title}</p>
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            {pickLocale(isAr, res.subject_name_en, res.subject_name_ar)}
+                                            {res.lesson_title ? ` • ${res.lesson_title}` : ''}
+                                        </p>
+                                    </div>
+                                    <div className="shrink-0">
+                                        {res.download_url ? (
+                                            <Button variant="outline" size="sm" asChild>
+                                                <a href={res.download_url}>
+                                                    <Download className="me-1 size-3.5" />
+                                                    {isAr ? 'تحميل' : 'Download'}
+                                                </a>
+                                            </Button>
+                                        ) : res.external_url ? (
+                                            <Button variant="outline" size="sm" asChild>
+                                                <a href={res.external_url} target="_blank" rel="noreferrer">
+                                                    <ExternalLink className="me-1 size-3.5" />
+                                                    {isAr ? 'فتح' : 'Open'}
+                                                </a>
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                </div>
+                            ))}
+                        </CardContent>
+                    </Card>
+                )}
+            </Deferred>
         </div>
     );
 }

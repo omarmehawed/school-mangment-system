@@ -27,6 +27,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $reference_number
  * @property string|null $receipt_path
  * @property string|null $notes
+ * @property Carbon|null $voided_at
+ * @property int|null $voided_by
+ * @property string|null $void_reason
  */
 class SchoolExpensePayment extends Model
 {
@@ -49,6 +52,9 @@ class SchoolExpensePayment extends Model
         'created_by',
         'updated_by',
         'deleted_by',
+        'voided_at',
+        'voided_by',
+        'void_reason',
     ];
 
     /** @return array<string, string> */
@@ -59,6 +65,7 @@ class SchoolExpensePayment extends Model
             'period_month' => 'integer',
             'amount_paid' => 'decimal:2',
             'paid_at' => 'datetime',
+            'voided_at' => 'datetime',
         ];
     }
 

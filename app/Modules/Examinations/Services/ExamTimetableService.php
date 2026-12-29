@@ -5,21 +5,27 @@ declare(strict_types=1);
 namespace App\Modules\Examinations\Services;
 
 use App\Models\User;
+use App\Modules\Academic\Services\TeachingScopeResolver;
+use App\Modules\Examinations\Models\ExamInvigilatorAssignment;
 use App\Modules\Examinations\Models\ExamTimetableEntry;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\SchoolProfile;
-use App\Modules\Students\Enums\EnrollmentStatus;
+use App\Modules\Staff\Models\StaffProfile;
 use App\Modules\Students\Models\Student;
-use App\Modules\Students\Models\StudentEnrollment;
-use App\Modules\TeacherPortal\Services\TeacherScopeService;
+use App\Modules\Students\Services\ActiveEnrollmentResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Single official source for published exam timetables across Admin, Student, Parent, and Teacher portals
+ * (Phase 6: X-1, X-6, X-7, X-8).
+ */
 final class ExamTimetableService
 {
     public function __construct(
-        private readonly TeacherScopeService $teacherScope,
+        private readonly TeachingScopeResolver $teachingScope,
+        private readonly ActiveEnrollmentResolver $enrollmentResolver,
     ) {}
 
     public function schoolTimezone(): string
@@ -35,7 +41,8 @@ final class ExamTimetableService
     }
 
     /**
-     * Published exam timetable entries for a student's active enrollment (branch + academic year + grade).
+     * Published (and rescheduled) exam timetable entries for a student's active enrollment.
+     * Cancelled and draft entries are strictly excluded so countdowns never display them (X-7).
      *
      * @return list<array<string, mixed>>
      */
@@ -45,21 +52,23 @@ final class ExamTimetableService
             return [];
         }
 
-        $enrollment = StudentEnrollment::query()
-            ->where('student_id', $student->id)
-            ->where('enrollment_status', EnrollmentStatus::Active)
-            ->latest('enrollment_date')
-            ->first();
-
+        $enrollment = $this->enrollmentResolver->current($student);
         if ($enrollment === null) {
             return [];
         }
 
         $tz = $this->schoolTimezone();
 
-        return ExamTimetableEntry::query()
-            ->with(['subject:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'academicTerm:id,name_en,name_ar', 'academicYear:id,name_en,name_ar'])
-            ->where('status', ExamTimetableEntry::STATUS_PUBLISHED)
+        return array_values(ExamTimetableEntry::query()
+            ->with([
+                'subject:id,name_en,name_ar',
+                'gradeLevel:id,name_en,name_ar',
+                'branch:id,name_en,name_ar',
+                'academicTerm:id,name_en,name_ar',
+                'academicYear:id,name_en,name_ar',
+                'rooms:id',
+            ])
+            ->whereIn('status', [ExamTimetableEntry::STATUS_PUBLISHED, ExamTimetableEntry::STATUS_RESCHEDULED])
             ->where('branch_id', $enrollment->branch_id)
             ->where('academic_year_id', $enrollment->academic_year_id)
             ->where('grade_level_id', $enrollment->grade_level_id)
@@ -67,8 +76,7 @@ final class ExamTimetableService
             ->orderBy('start_time')
             ->get()
             ->map(static fn (ExamTimetableEntry $entry): array => $entry->toTimelineItem($tz))
-            ->values()
-            ->all();
+            ->all());
     }
 
     /**
@@ -87,12 +95,7 @@ final class ExamTimetableService
         $items = [];
 
         foreach ($students as $student) {
-            $enrollment = StudentEnrollment::query()
-                ->where('student_id', $student->id)
-                ->where('enrollment_status', EnrollmentStatus::Active)
-                ->latest('enrollment_date')
-                ->first();
-
+            $enrollment = $this->enrollmentResolver->current($student);
             if ($enrollment === null) {
                 continue;
             }
@@ -101,8 +104,15 @@ final class ExamTimetableService
             $childNameAr = trim(($student->first_name_ar ?? $student->first_name ?? '').' '.($student->last_name_ar ?? $student->father_full_name ?? ''));
 
             $entries = ExamTimetableEntry::query()
-                ->with(['subject:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'academicTerm:id,name_en,name_ar', 'academicYear:id,name_en,name_ar'])
-                ->where('status', ExamTimetableEntry::STATUS_PUBLISHED)
+                ->with([
+                    'subject:id,name_en,name_ar',
+                    'gradeLevel:id,name_en,name_ar',
+                    'branch:id,name_en,name_ar',
+                    'academicTerm:id,name_en,name_ar',
+                    'academicYear:id,name_en,name_ar',
+                    'rooms:id',
+                ])
+                ->whereIn('status', [ExamTimetableEntry::STATUS_PUBLISHED, ExamTimetableEntry::STATUS_RESCHEDULED])
                 ->where('branch_id', $enrollment->branch_id)
                 ->where('academic_year_id', $enrollment->academic_year_id)
                 ->where('grade_level_id', $enrollment->grade_level_id)
@@ -121,11 +131,12 @@ final class ExamTimetableService
 
         usort($items, static fn (array $a, array $b): int => strcmp((string) $a['start_at'], (string) $b['start_at']));
 
-        return array_values($items);
+        return $items;
     }
 
     /**
-     * Subject+grade scoped published exam timetable entries for a Teacher in the active academic year.
+     * Subject+grade+branch+year scoped published exam timetable entries for a Teacher
+     * using uncached TeachingScopeResolver (LR-1 / X-6).
      *
      * @return list<array<string, mixed>>
      */
@@ -135,14 +146,16 @@ final class ExamTimetableService
             return [];
         }
 
-        $scope = $this->teacherScope->resolveScope($teacher);
-        $assignments = $scope['assignments'];
+        $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
+        $assignments = $this->teachingScope
+            ->activeAssignmentsQuery($teacher, is_numeric($currentYearId) ? (int) $currentYearId : null)
+            ->with('schoolClass:id,branch_id,grade_level_id')
+            ->get();
 
         if ($assignments->isEmpty()) {
             return [];
         }
 
-        $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
         $pairs = [];
         foreach ($assignments as $a) {
             if ($a->schoolClass === null) {
@@ -163,10 +176,16 @@ final class ExamTimetableService
 
         $tz = $this->schoolTimezone();
 
-        return ExamTimetableEntry::query()
-            ->with(['subject:id,name_en,name_ar', 'gradeLevel:id,name_en,name_ar', 'branch:id,name_en,name_ar', 'academicTerm:id,name_en,name_ar', 'academicYear:id,name_en,name_ar'])
-            ->where('status', ExamTimetableEntry::STATUS_PUBLISHED)
-            ->when($currentYearId !== null, static fn (Builder $q) => $q->where('academic_year_id', (int) $currentYearId))
+        return array_values(ExamTimetableEntry::query()
+            ->with([
+                'subject:id,name_en,name_ar',
+                'gradeLevel:id,name_en,name_ar',
+                'branch:id,name_en,name_ar',
+                'academicTerm:id,name_en,name_ar',
+                'academicYear:id,name_en,name_ar',
+                'rooms:id',
+            ])
+            ->whereIn('status', [ExamTimetableEntry::STATUS_PUBLISHED, ExamTimetableEntry::STATUS_RESCHEDULED])
             ->where(static function (Builder $q) use ($pairs): void {
                 foreach ($pairs as $pair) {
                     $q->orWhere(static function (Builder $sub) use ($pair): void {
@@ -181,7 +200,75 @@ final class ExamTimetableService
             ->orderBy('start_time')
             ->get()
             ->map(static fn (ExamTimetableEntry $entry): array => $entry->toTimelineItem($tz))
-            ->values()
-            ->all();
+            ->all());
+    }
+
+    /**
+     * Separate invigilation assignments for a Teacher (X-6).
+     * Kept strictly distinct from the teacher's subject exam timetable.
+     *
+     * @return list<array{
+     *   id: int,
+     *   exam_id: int|null,
+     *   exam_title: string,
+     *   subject_name_en: string,
+     *   subject_name_ar: string,
+     *   grade_name_en: string,
+     *   grade_name_ar: string,
+     *   committee_en: string|null,
+     *   committee_ar: string|null,
+     *   room_label: string|null,
+     *   window_start_at: string|null,
+     *   window_end_at: string|null,
+     *   role: string
+     * }>
+     */
+    public function invigilationsForTeacher(User $teacher): array
+    {
+        if (! Schema::hasTable('exam_invigilator_assignments') || ! Schema::hasTable('staff_profiles')) {
+            return [];
+        }
+
+        $staffProfileId = StaffProfile::query()->where('user_id', $teacher->id)->value('id');
+        if (! is_numeric($staffProfileId)) {
+            return [];
+        }
+
+        $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
+
+        return array_values(ExamInvigilatorAssignment::query()
+            ->with([
+                'exam.subject:id,name_en,name_ar',
+                'exam.gradeLevel:id,name_en,name_ar',
+                'committee:id,name_en,name_ar',
+            ])
+            ->where(static function (Builder $q) use ($staffProfileId): void {
+                $q->where('staff_profile_id', (int) $staffProfileId)
+                    ->orWhere('replaced_by_staff_id', (int) $staffProfileId);
+            })
+            ->when(is_numeric($currentYearId), static function (Builder $q) use ($currentYearId): void {
+                $q->whereHas('exam', static fn (Builder $eq) => $eq->where('academic_year_id', (int) $currentYearId));
+            })
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(static function (ExamInvigilatorAssignment $inv): array {
+                return [
+                    'id' => $inv->id,
+                    'exam_id' => $inv->exam_id,
+                    'exam_title' => $inv->exam->title ?? '',
+                    'subject_name_en' => $inv->exam->subject->name_en ?? '',
+                    'subject_name_ar' => $inv->exam->subject->name_ar ?? '',
+                    'grade_name_en' => $inv->exam->gradeLevel->name_en ?? '',
+                    'grade_name_ar' => $inv->exam->gradeLevel->name_ar ?? '',
+                    'committee_en' => $inv->committee->name_en ?? null,
+                    'committee_ar' => $inv->committee->name_ar ?? null,
+                    'room_label' => null,
+                    'window_start_at' => $inv->exam->window_start_at?->toIso8601String(),
+                    'window_end_at' => $inv->exam->window_end_at?->toIso8601String(),
+                    'role' => (string) ($inv->role ?: 'invigilator'),
+                ];
+            })
+            ->all());
     }
 }

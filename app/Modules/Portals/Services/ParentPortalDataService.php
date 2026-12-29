@@ -269,11 +269,15 @@ final class ParentPortalDataService
         $student = $selectedLink->student;
         $homeworkData = $this->studentDataService->buildHomeworkPage($student, $activeFilter);
 
+        // PP-1: Strict Parent Homework Summary DTO — delegated to ParentAcademicDtoMapper (R-3)
+        $rawHomework = is_array($homeworkData['homework'] ?? null) ? $homeworkData['homework'] : [];
+        $parentHomework = app(ParentAcademicDtoMapper::class)->mapHomeworkSummaryList($rawHomework);
+
         return [
             ...$context,
             'filter' => $homeworkData['filter'],
             'counts' => $homeworkData['counts'],
-            'homework' => $homeworkData['homework'],
+            'homework' => $parentHomework,
             'by_subject' => $homeworkData['by_subject'],
         ];
     }
@@ -310,6 +314,7 @@ final class ParentPortalDataService
 
         $exams = Exam::query()
             ->with(['subject', 'examType'])
+            ->where('branch_id', $enrollment->branch_id)
             ->where('academic_year_id', $enrollment->academic_year_id)
             ->where('grade_level_id', $enrollment->grade_level_id)
             ->where('delivery_mode', ExamDeliveryMode::Online->value)
@@ -325,42 +330,15 @@ final class ParentPortalDataService
 
         $examIds = $exams->pluck('id')->all();
         $attemptsByExam = ExamAttempt::query()
-            ->with(['score'])
             ->where('student_id', $student->id)
             ->whereIn('exam_id', $examIds)
             ->orderByDesc('attempt_number')
-            ->get()
+            ->get(['id', 'exam_id', 'student_id', 'attempt_number', 'status'])
             ->unique('exam_id')
             ->keyBy('exam_id');
 
-        $onlineExams = $exams->map(static function (Exam $exam) use ($attemptsByExam): array {
-            /** @var ExamAttempt|null $attempt */
-            $attempt = $attemptsByExam->get($exam->id);
-            $score = $attempt?->score;
-            $isPublished = $exam->published_at !== null;
-
-            return [
-                'id' => $exam->id,
-                'code' => $exam->code,
-                'title' => $exam->title,
-                'exam_type_en' => $exam->examType->name_en ?? '',
-                'exam_type_ar' => $exam->examType->name_ar ?? '',
-                'subject_name_en' => $exam->subject->name_en ?? '',
-                'subject_name_ar' => $exam->subject->name_ar ?? '',
-                'duration_minutes' => $exam->duration_minutes,
-                'max_score' => (float) $exam->max_score,
-                'pass_mark' => (float) $exam->pass_mark,
-                'window_start_at' => $exam->window_start_at?->toIso8601String(),
-                'window_end_at' => $exam->window_end_at?->toIso8601String(),
-                'status' => $exam->status->value,
-                'attempt_status' => $attempt?->status->value ?? 'not_started',
-                'submitted_at' => $attempt?->submitted_at?->toIso8601String(),
-                'score' => ($isPublished && $score !== null)
-                    ? (float) ($score->normalized_score ?? $score->raw_score ?? 0)
-                    : null,
-                'is_published' => $isPublished,
-            ];
-        })->values()->all();
+        // PP-2: Strict Parent Online Exams Summary DTO — delegated to ParentAcademicDtoMapper (R-3)
+        $onlineExams = app(ParentAcademicDtoMapper::class)->mapOnlineExamsSummaryList($exams, $attemptsByExam);
 
         return [
             ...$context,
@@ -402,6 +380,7 @@ final class ParentPortalDataService
         if ($enrollment !== null) {
             $scheduledExams = Exam::query()
                 ->with(['subject', 'examType', 'examPeriod'])
+                ->where('branch_id', $enrollment->branch_id)
                 ->where('academic_year_id', $enrollment->academic_year_id)
                 ->where('grade_level_id', $enrollment->grade_level_id)
                 ->whereIn('status', [
@@ -523,10 +502,11 @@ final class ParentPortalDataService
         User $user,
         Guardian $guardian,
         ?int $selectedChildId = null,
+        ?int $academicYearId = null,
     ): array {
         ['context' => $context, 'links' => $links, 'selectedLink' => $selectedLink] = $this->resolveContext($user, $guardian, $selectedChildId);
 
-        $feesData = $this->financeDataService->buildFeesPageData($guardian, $links, $selectedLink);
+        $feesData = $this->financeDataService->buildFeesPageData($guardian, $links, $selectedLink, $academicYearId);
 
         return [
             ...$context,

@@ -7,6 +7,8 @@ namespace App\Modules\Students\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Academic\Models\GradeLevel;
+use App\Modules\Auth\Contracts\BranchContext;
+use App\Modules\Finance\Support\FinanceBranchScope;
 use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use App\Modules\SchoolSetup\Models\EducationalSystem;
@@ -46,7 +48,7 @@ final class AdmissionApplicationController extends Controller
             ? ($academicYears->firstWhere('id', $contextYearId) ?? $currentYear)
             : $currentYear;
 
-        $branchContext = app(\App\Modules\Auth\Contracts\BranchContext::class);
+        $branchContext = app(BranchContext::class);
         $yearId = $request->query('academic_year_id', $defaultYear ? (string) $defaultYear->id : '');
         $status = $request->query('status');
         $gradeId = $request->query('grade_level_id');
@@ -174,14 +176,30 @@ final class AdmissionApplicationController extends Controller
         return back()->with('success', __('Application accepted. Student ID :num generated and ready for Class Distribution.', ['num' => $student->student_number]));
     }
 
-    public function downloadDocument(AdmissionApplicationDocument $document): StreamedResponse
+    public function downloadDocument(Request $request, AdmissionApplicationDocument $document): StreamedResponse
     {
-        return Storage::disk($document->storage_disk)->download($document->storage_path, $document->original_filename);
+        /** @var User $actor */
+        $actor = $request->user();
+        $application = $document->application;
+        FinanceBranchScope::assertBranchAccess($actor, $application?->branch_id);
+
+        abort_if(
+            empty($document->storage_path) || ! Storage::disk($document->storage_disk)->exists($document->storage_path),
+            404
+        );
+
+        return Storage::disk($document->storage_disk)->download($document->storage_path, $document->original_filename, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
-    public function photo(AdmissionApplication $application): StreamedResponse
+    public function photo(Request $request, AdmissionApplication $application): StreamedResponse
     {
-        abort_if(empty($application->applicant_photo_path), 404);
+        /** @var User $actor */
+        $actor = $request->user();
+        FinanceBranchScope::assertBranchAccess($actor, $application->branch_id);
+        abort_if(empty($application->applicant_photo_path) || ! Storage::disk('private')->exists($application->applicant_photo_path), 404);
 
         return Storage::disk('private')->response($application->applicant_photo_path);
     }

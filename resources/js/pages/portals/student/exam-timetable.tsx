@@ -17,8 +17,11 @@ type ExamCardInfo = {
     student_name_ar: string;
     student_number: string | null;
     avatar_url: string | null;
+    academic_year_en?: string;
+    academic_year_ar?: string;
     grade_en: string;
     grade_ar: string;
+    seat_announced?: boolean;
     seat_number: string | null;
     committee_en: string | null;
     committee_ar: string | null;
@@ -166,12 +169,20 @@ export default function StudentExamTimetablePage({ entries, serverTime, examCard
                                     </h3>
                                     <p className="text-xs text-muted-foreground">
                                         {isAr ? examCard.grade_ar : examCard.grade_en}
+                                        {examCard.academic_year_en
+                                            ? ` · ${isAr ? examCard.academic_year_ar || examCard.academic_year_en : examCard.academic_year_en}`
+                                            : ''}
                                         {examCard.student_number ? ` · ${examCard.student_number}` : ''}
                                     </p>
-                                    <Badge className="font-mono text-xs" dir="ltr">
-                                        {isAr ? 'رقم الجلوس:' : 'Seat #:'}{' '}
-                                        {examCard.seat_number ?? (isAr ? 'قيد التخصيص' : 'Pending')}
-                                    </Badge>
+                                    {examCard.seat_number ? (
+                                        <Badge className="font-mono text-xs" dir="ltr">
+                                            {isAr ? 'رقم الجلوس:' : 'Seat #:'} {examCard.seat_number}
+                                        </Badge>
+                                    ) : (
+                                        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-xs text-amber-800">
+                                            {isAr ? 'لم يتم إعلان رقم الجلوس بعد' : 'Seat number not yet announced'}
+                                        </Badge>
+                                    )}
                                 </div>
                             </div>
 

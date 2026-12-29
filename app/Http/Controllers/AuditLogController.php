@@ -56,7 +56,6 @@ final class AuditLogController extends Controller
 
         $paginator = $query
             ->select(['id', 'branch_id', 'actor_id', 'action', 'auditable_type', 'auditable_id', 'entity_label', 'old_values', 'new_values', 'ip_address', 'created_at'])
-            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate($perPage)
             ->withQueryString();

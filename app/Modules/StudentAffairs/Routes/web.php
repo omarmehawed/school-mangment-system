@@ -97,7 +97,7 @@ Route::middleware(['web', 'auth'])->prefix('student-affairs')->name('student-aff
         ->middleware('permission:parent_meetings.manage')
         ->name('parent-days.publish');
     Route::post('/parent-day-slots/{slot}/book', [ParentDayController::class, 'bookSlot'])
-        ->middleware('permission:parent_meetings.view')
+        ->middleware('permission:parent_meetings.manage')
         ->name('parent-days.slots.book');
     Route::patch('/parent-day-slots/{slot}/status', [ParentDayController::class, 'updateSlotStatus'])
         ->middleware('permission:parent_meetings.manage')

@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'uploads_disk' => env('FILES_DISK', 'private'),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

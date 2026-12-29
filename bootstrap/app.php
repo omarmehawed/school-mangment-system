@@ -24,8 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale']);
-        $middleware->validateCsrfTokens(except: ['webhooks/payments/*']);
-
+        $middleware->validateCsrfTokens(except: ['webhooks/payments/*', 'api/gate/events']);
+        $middleware->trustProxies(at: '*');
         $middleware->web(append: [
             ApplyUserLocale::class,
             EnsureAccountIsActive::class,

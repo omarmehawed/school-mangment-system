@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Portals\Services;
 
 use App\Models\User;
+use App\Modules\Portals\Enums\GuardianAbility;
 use App\Modules\Portals\Models\PortalDocumentDownloadLog;
 use App\Modules\Portals\Models\PortalNotificationPreference;
+use App\Modules\Portals\Policies\GuardianAccessPolicy;
 use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use App\Modules\SchoolSetup\Support\ModuleRegistry;
-use App\Modules\Students\Enums\EnrollmentStatus;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentEnrollment;
 use App\Modules\Students\Models\StudentGuardian;
+use App\Modules\Students\Services\ActiveEnrollmentResolver;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -43,13 +45,8 @@ final class PortalAccessService
 
     public function resolveActiveEnrollment(Student $student): ?StudentEnrollment
     {
-        return StudentEnrollment::query()
-            ->with(['academicYear', 'gradeLevel.stage', 'schoolClass'])
-            ->where('student_id', $student->id)
-            ->where('enrollment_status', EnrollmentStatus::Active->value)
-            ->orderByDesc('academic_year_id')
-            ->orderByDesc('id')
-            ->first();
+        return app(ActiveEnrollmentResolver::class)
+            ->current($student, null, ['academicYear', 'gradeLevel.stage', 'schoolClass']);
     }
 
     public function resolveGuardianForUser(User $user): Guardian
@@ -72,41 +69,34 @@ final class PortalAccessService
      */
     public function unblockedGuardianLinks(Guardian $guardian): Collection
     {
-        return StudentGuardian::query()
+        $user = $guardian->user;
+        if ($user === null) {
+            return new Collection;
+        }
+
+        return app(GuardianAccessPolicy::class)
+            ->activeLinksQuery($user, GuardianAbility::Any)
             ->with(['student'])
             ->where('guardian_id', $guardian->id)
-            ->where('portal_access_blocked', false)
-            ->where(static function ($q): void {
-                $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', now()->toDateString());
-            })
-            ->whereHas('student')
-            ->orderByDesc('is_primary_contact')
-            ->orderBy('id')
             ->get();
     }
 
     /**
-     * Strictly enforces IDOR protection: aborts with 403 if the student is unlinked or blocked.
+     * Strictly enforces IDOR protection: aborts with 403 if the student is unlinked, blocked,
+     * outside its effective date window, or lacking the required ability.
      */
-    public function assertGuardianCanAccessStudent(Guardian $guardian, int $studentId): StudentGuardian
-    {
-        $link = StudentGuardian::query()
-            ->with(['student'])
-            ->where('guardian_id', $guardian->id)
-            ->where('student_id', $studentId)
-            ->where('portal_access_blocked', false)
-            ->where(static function ($q): void {
-                $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', now()->toDateString());
-            })
-            ->first();
-
-        if ($link === null) {
+    public function assertGuardianCanAccessStudent(
+        Guardian $guardian,
+        int $studentId,
+        GuardianAbility $ability = GuardianAbility::Any,
+    ): StudentGuardian {
+        $user = $guardian->user;
+        if ($user === null) {
             abort(403, 'You do not have portal access to this student.');
         }
 
-        return $link;
+        return app(GuardianAccessPolicy::class)
+            ->assertCanAccess($user, $studentId, $ability);
     }
 
     public function setGuardianPortalBlock(

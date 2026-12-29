@@ -13,16 +13,22 @@ use App\Modules\Finance\Models\Charge;
 use App\Modules\Finance\Models\ChargeDiscount;
 use App\Modules\Finance\Models\FinancialDocument;
 use App\Modules\Finance\Models\Installment;
+use App\Modules\Finance\Models\InstallmentPlan;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\PaymentTransaction;
+use App\Modules\Finance\Models\SchoolOtherFee;
 use App\Modules\Finance\Models\StudentFinancialAccount;
+use App\Modules\Finance\Services\OptionalFeeEligibilityService;
+use App\Modules\Finance\Services\PaymentGatewayRouterService;
 use App\Modules\Finance\Support\FinanceCurrency;
+use App\Modules\Finance\Support\MoneyMath;
 use App\Modules\SchoolSetup\Models\SchoolModuleSetting;
 use App\Modules\SchoolSetup\Support\ModuleRegistry;
 use App\Modules\Students\Models\Guardian;
 use App\Modules\Students\Models\Student;
 use App\Modules\Students\Models\StudentGuardian;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Schema;
 
 final class ParentFinanceDataService
 {
@@ -112,6 +118,7 @@ final class ParentFinanceDataService
         Guardian $guardian,
         Collection $unblockedLinks,
         ?StudentGuardian $selectedLink,
+        ?int $academicYearId = null,
     ): array {
         $defaultCurrency = FinanceCurrency::defaultCode();
 
@@ -177,9 +184,9 @@ final class ParentFinanceDataService
                 ->keyBy('invoice_id')
             : collect();
 
-        $routerService = app(\App\Modules\Finance\Services\PaymentGatewayRouterService::class);
+        $routerService = app(PaymentGatewayRouterService::class);
         $planInvoiceIds = $account !== null
-            ? \App\Modules\Finance\Models\InstallmentPlan::query()
+            ? InstallmentPlan::query()
                 ->where('student_financial_account_id', $account->id)
                 ->whereNotNull('invoice_id')
                 ->pluck('invoice_id')
@@ -191,6 +198,7 @@ final class ParentFinanceDataService
                 ->with(['items.charge.billableItem', 'academicYear'])
                 ->where('student_financial_account_id', $account->id)
                 ->whereNotIn('status', [InvoiceStatus::Draft->value, InvoiceStatus::Voided->value])
+                ->when($academicYearId !== null, static fn ($q) => $q->where('academic_year_id', $academicYearId))
                 ->orderByDesc('issue_date')
                 ->orderByDesc('id')
                 ->limit(50)
@@ -243,8 +251,9 @@ final class ParentFinanceDataService
         $installments = $account !== null
             ? Installment::query()
                 ->with(['plan.invoice.items.charge.billableItem'])
-                ->whereHas('plan', static function ($q) use ($account): void {
-                    $q->where('student_financial_account_id', $account->id);
+                ->whereHas('plan', static function ($q) use ($account, $academicYearId): void {
+                    $q->where('student_financial_account_id', $account->id)
+                        ->when($academicYearId !== null, static fn ($yq) => $yq->where('academic_year_id', $academicYearId));
                 })
                 ->orderBy('due_date')
                 ->orderBy('sequence_number')
@@ -287,6 +296,7 @@ final class ParentFinanceDataService
             ? Charge::query()
                 ->where('student_financial_account_id', $account->id)
                 ->whereNotIn('status', [ChargeStatus::Draft->value, ChargeStatus::Cancelled->value])
+                ->when($academicYearId !== null, static fn ($q) => $q->where('academic_year_id', $academicYearId))
                 ->orderByDesc('due_date')
                 ->orderByDesc('id')
                 ->limit(100)
@@ -314,8 +324,9 @@ final class ParentFinanceDataService
             ? ChargeDiscount::query()
                 ->with(['charge'])
                 ->where('status', DiscountStatus::Approved->value)
-                ->whereHas('charge', static function ($q) use ($account): void {
-                    $q->where('student_financial_account_id', $account->id);
+                ->whereHas('charge', static function ($q) use ($account, $academicYearId): void {
+                    $q->where('student_financial_account_id', $account->id)
+                        ->when($academicYearId !== null, static fn ($yq) => $yq->where('academic_year_id', $academicYearId));
                 })
                 ->orderByDesc('approved_at')
                 ->orderByDesc('id')
@@ -342,7 +353,7 @@ final class ParentFinanceDataService
         $multiChildSummary = $this->buildMultiChildPayerSummary($guardian, $unblockedLinks, $currencyCode);
 
         $activeOptionalFees = [];
-        if (\Illuminate\Support\Facades\Schema::hasTable('school_other_fees')) {
+        if (Schema::hasTable('school_other_fees')) {
             $enrGradeId = $student->enrollments()->latest('id')->value('grade_level_id');
             $paidOptionalFeeIds = Invoice::query()
                 ->where('student_id', $student->id)
@@ -351,24 +362,15 @@ final class ParentFinanceDataService
                 ->pluck('school_other_fee_id')
                 ->flip();
 
-            $activeOptionalFees = \App\Modules\Finance\Models\SchoolOtherFee::query()
+            $eligibilityService = app(OptionalFeeEligibilityService::class);
+            $activeOptionalFees = SchoolOtherFee::query()
                 ->with('gateway:id,name_en,name_ar')
                 ->where('obligation_type', 'optional')
                 ->where(static fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
                 ->orderBy('expires_at')
                 ->orderByDesc('id')
                 ->get()
-                ->filter(static function ($fee) use ($student, $enrGradeId): bool {
-                    $ids = is_array($fee->target_ids) ? array_map('intval', $fee->target_ids) : [];
-                    if ($fee->target_scope === 'specific_students') {
-                        return in_array((int) $student->id, $ids, true);
-                    }
-                    if ($fee->target_scope === 'specific_grades') {
-                        return $enrGradeId !== null && in_array((int) $enrGradeId, $ids, true);
-                    }
-
-                    return true;
-                })
+                ->filter(static fn ($fee): bool => $paidOptionalFeeIds->has($fee->id) || $eligibilityService->isEligible($fee, $student))
                 ->map(static fn ($fee): array => [
                     'id' => $fee->id,
                     'name_en' => $fee->name_en,
@@ -482,13 +484,17 @@ final class ParentFinanceDataService
             ->limit(100)
             ->get();
 
-        $totalPaid = 0.0;
+        $grossPaid = '0.00';
+        $totalRefunded = '0.00';
+        $totalAllocated = '0.00';
         $lastPaymentAt = null;
         $paymentsPayload = [];
 
         foreach ($transactions as $tx) {
-            if (in_array($tx->status, [PaymentStatus::Succeeded, PaymentStatus::PartiallyRefunded], true)) {
-                $totalPaid += (float) $tx->amount;
+            if (in_array($tx->status, [PaymentStatus::Succeeded, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded], true)) {
+                $grossPaid = MoneyMath::add($grossPaid, (string) $tx->amount);
+                $totalRefunded = MoneyMath::add($totalRefunded, (string) $tx->refunded_amount);
+                $totalAllocated = MoneyMath::add($totalAllocated, (string) $tx->allocated_amount);
                 if ($lastPaymentAt === null) {
                     $lastPaymentAt = ($tx->confirmed_at ?? $tx->created_at)?->toIso8601String();
                 }
@@ -543,12 +549,20 @@ final class ParentFinanceDataService
             ->values()
             ->all();
 
+        $netPaid = MoneyMath::max('0.00', MoneyMath::sub($grossPaid, $totalRefunded));
+        $unallocatedAmount = MoneyMath::max('0.00', MoneyMath::sub($netPaid, $totalAllocated));
+
         return [
             'access_state' => 'available',
             'currency_code' => $currencyCode,
             'scope' => $resolvedScope,
             'summary' => [
-                'total_paid' => round($totalPaid, 2),
+                'total_paid' => (float) $netPaid,
+                'gross_paid' => $grossPaid,
+                'total_refunded' => $totalRefunded,
+                'net_paid' => $netPaid,
+                'allocated_amount' => $totalAllocated,
+                'unallocated_amount' => $unallocatedAmount,
                 'payments_count' => count($paymentsPayload),
                 'receipts_count' => count($receiptsPayload),
                 'last_payment_at' => $lastPaymentAt,
@@ -641,6 +655,8 @@ final class ParentFinanceDataService
     }
 
     /**
+     * Batched, zero-N+1 multi-child payer summary.
+     *
      * @param  Collection<int, StudentGuardian>  $unblockedLinks
      * @return array<string, mixed>
      */
@@ -649,40 +665,128 @@ final class ParentFinanceDataService
         Collection $unblockedLinks,
         string $currencyCode,
     ): array {
-        $totalCharged = 0.0;
-        $totalDiscounted = 0.0;
-        $totalPaid = 0.0;
-        $totalOutstanding = 0.0;
-        $totalOverdue = 0.0;
+        $financialLinks = $unblockedLinks
+            ->filter(static fn (StudentGuardian $link): bool => (bool) $link->can_view_financial)
+            ->values();
+
+        if ($financialLinks->isEmpty()) {
+            return [
+                'guardian_id' => $guardian->id,
+                'currency_code' => $currencyCode,
+                'children_count' => 0,
+                'total_charged' => 0.0,
+                'total_discounted' => 0.0,
+                'total_paid' => 0.0,
+                'total_outstanding' => 0.0,
+                'total_overdue' => 0.0,
+                'children_breakdown' => [],
+            ];
+        }
+
+        $studentIds = $financialLinks->pluck('student_id')->all();
+
+        // Batch 1: Accounts
+        $accountsByStudent = StudentFinancialAccount::query()
+            ->whereIn('student_id', $studentIds)
+            ->get(['id', 'student_id', 'account_number', 'currency_code', 'total_charged', 'total_discounted', 'total_paid', 'balance'])
+            ->keyBy('student_id');
+
+        $accountIds = $accountsByStudent->pluck('id')->all();
+        $today = now()->toDateString();
+
+        // Batch 2: Overdue installments grouped by account
+        $overdueInstByAccount = [];
+        if ($accountIds !== []) {
+            $insts = Installment::query()
+                ->with(['plan:id,student_financial_account_id'])
+                ->whereHas('plan', static function ($q) use ($accountIds): void {
+                    $q->whereIn('student_financial_account_id', $accountIds)
+                        ->where('status', 'active');
+                })
+                ->where(static function ($q) use ($today): void {
+                    $q->where('status', InstallmentStatus::Overdue->value)
+                        ->orWhere(static function ($sub) use ($today): void {
+                            $sub->whereIn('status', [
+                                InstallmentStatus::Upcoming->value,
+                                InstallmentStatus::Due->value,
+                                InstallmentStatus::PartiallyPaid->value,
+                            ])->whereDate('due_date', '<', $today);
+                        });
+                })
+                ->get(['id', 'installment_plan_id', 'remaining_amount']);
+
+            foreach ($insts as $inst) {
+                $aid = (int) ($inst->plan->student_financial_account_id ?? 0);
+                $overdueInstByAccount[$aid] = MoneyMath::add($overdueInstByAccount[$aid] ?? '0.00', (string) $inst->remaining_amount);
+            }
+        }
+
+        // Batch 3: Overdue invoices grouped by account
+        $overdueInvByAccount = [];
+        if ($accountIds !== []) {
+            $invs = Invoice::query()
+                ->whereIn('student_financial_account_id', $accountIds)
+                ->where(static function ($q) use ($today): void {
+                    $q->where('status', InvoiceStatus::Overdue->value)
+                        ->orWhere(static function ($sub) use ($today): void {
+                            $sub->whereIn('status', [
+                                InvoiceStatus::Issued->value,
+                                InvoiceStatus::PartiallyPaid->value,
+                            ])->whereDate('due_date', '<', $today);
+                        });
+                })
+                ->get(['id', 'student_financial_account_id', 'outstanding_amount']);
+
+            foreach ($invs as $inv) {
+                $aid = (int) $inv->student_financial_account_id;
+                $overdueInvByAccount[$aid] = MoneyMath::add($overdueInvByAccount[$aid] ?? '0.00', (string) $inv->outstanding_amount);
+            }
+        }
+
+        $totalCharged = '0.00';
+        $totalDiscounted = '0.00';
+        $totalPaid = '0.00';
+        $totalOutstanding = '0.00';
+        $totalOverdue = '0.00';
         $breakdown = [];
 
-        foreach ($unblockedLinks as $link) {
-            if (! $link->can_view_financial) {
-                continue;
-            }
-
+        foreach ($financialLinks as $link) {
             /** @var Student $child */
             $child = $link->student;
-            $summary = $this->buildChildFinancialSummary($child);
+            /** @var StudentFinancialAccount|null $account */
+            $account = $accountsByStudent->get($child->id);
 
-            $totalCharged += (float) $summary['total_charged'];
-            $totalDiscounted += (float) $summary['total_discounted'];
-            $totalPaid += (float) $summary['total_paid'];
-            $totalOutstanding += (float) $summary['outstanding_balance'];
-            $totalOverdue += (float) $summary['overdue_balance'];
+            $childCurrency = ($account !== null && $account->currency_code !== '')
+                ? $account->currency_code
+                : $currencyCode;
+            $charged = $account !== null ? (string) $account->total_charged : '0.00';
+            $discounted = $account !== null ? (string) $account->total_discounted : '0.00';
+            $paid = $account !== null ? (string) $account->total_paid : '0.00';
+            $outstanding = $account !== null ? MoneyMath::max('0.00', (string) $account->balance) : '0.00';
+            $overdueInst = $account !== null ? ($overdueInstByAccount[$account->id] ?? '0.00') : '0.00';
+            $overdueInv = $account !== null ? ($overdueInvByAccount[$account->id] ?? '0.00') : '0.00';
+            $overdue = MoneyMath::isPositive($overdueInst) ? $overdueInst : $overdueInv;
+
+            if ($childCurrency === $currencyCode) {
+                $totalCharged = MoneyMath::add($totalCharged, $charged);
+                $totalDiscounted = MoneyMath::add($totalDiscounted, $discounted);
+                $totalPaid = MoneyMath::add($totalPaid, $paid);
+                $totalOutstanding = MoneyMath::add($totalOutstanding, $outstanding);
+                $totalOverdue = MoneyMath::add($totalOverdue, $overdue);
+            }
 
             $breakdown[] = [
                 'student_id' => $child->id,
                 'student_number' => $child->student_number,
                 'full_name_en' => $child->fullName('en'),
                 'full_name_ar' => $child->fullName('ar'),
-                'account_number' => $summary['account_number'],
-                'total_charged' => $summary['total_charged'],
-                'total_discounted' => $summary['total_discounted'],
-                'total_paid' => $summary['total_paid'],
-                'outstanding_balance' => $summary['outstanding_balance'],
-                'overdue_balance' => $summary['overdue_balance'],
-                'currency_code' => $summary['currency_code'],
+                'account_number' => $account?->account_number,
+                'total_charged' => (float) $charged,
+                'total_discounted' => (float) $discounted,
+                'total_paid' => (float) $paid,
+                'outstanding_balance' => (float) $outstanding,
+                'overdue_balance' => (float) $overdue,
+                'currency_code' => $childCurrency,
             ];
         }
 
@@ -690,11 +794,11 @@ final class ParentFinanceDataService
             'guardian_id' => $guardian->id,
             'currency_code' => $currencyCode,
             'children_count' => count($breakdown),
-            'total_charged' => round($totalCharged, 2),
-            'total_discounted' => round($totalDiscounted, 2),
-            'total_paid' => round($totalPaid, 2),
-            'total_outstanding' => round($totalOutstanding, 2),
-            'total_overdue' => round($totalOverdue, 2),
+            'total_charged' => (float) $totalCharged,
+            'total_discounted' => (float) $totalDiscounted,
+            'total_paid' => (float) $totalPaid,
+            'total_outstanding' => (float) $totalOutstanding,
+            'total_overdue' => (float) $totalOverdue,
             'children_breakdown' => $breakdown,
         ];
     }

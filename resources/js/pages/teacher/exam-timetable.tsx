@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { CalendarDays, Clock, MapPin } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, ShieldCheck } from 'lucide-react';
 import { ExamCountdownBanner, type ExamTimetableItem } from '@/components/examinations/exam-countdown-banner';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -8,12 +8,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useBreadcrumbs } from '@/hooks/use-breadcrumbs';
 import { useLocale } from '@/lib/i18n';
 
+type InvigilationAssignmentItem = {
+    id: number;
+    exam_id: number | null;
+    exam_title: string;
+    subject_name_en: string;
+    subject_name_ar: string;
+    grade_name_en: string;
+    grade_name_ar: string;
+    committee_en: string | null;
+    committee_ar: string | null;
+    room_label: string | null;
+    window_start_at: string | null;
+    window_end_at: string | null;
+    role: string;
+};
+
 type Props = {
     entries: ExamTimetableItem[];
+    invigilation_assignments?: InvigilationAssignmentItem[];
     serverTime: string;
 };
 
-export default function TeacherExamTimetablePage({ entries, serverTime }: Props) {
+export default function TeacherExamTimetablePage({
+    entries,
+    invigilation_assignments = [],
+    serverTime,
+}: Props) {
     const { locale } = useLocale();
     const isAr = locale === 'ar';
 
@@ -106,6 +127,57 @@ export default function TeacherExamTimetablePage({ entries, serverTime }: Props)
                                         <TableCell dir="ltr">{row.exam_date}</TableCell>
                                         <TableCell dir="ltr">{row.start_time} – {row.end_time}</TableCell>
                                         <TableCell className="text-muted-foreground">{row.room_or_committee || '—'}</TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+
+            {/* Separate Invigilation Assignments Section (X-6) */}
+            <Card className="bg-white" data-test="teacher-invigilation-assignments">
+                <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <ShieldCheck className="h-4 w-4 text-primary" />
+                        {isAr ? 'مهام المراقبة واللجان الامتحانية' : 'Invigilation Assignments'}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{isAr ? 'الامتحان' : 'Exam'}</TableHead>
+                                <TableHead>{isAr ? 'المادة / الصف' : 'Subject / Grade'}</TableHead>
+                                <TableHead>{isAr ? 'اللجنة / القاعة' : 'Committee / Room'}</TableHead>
+                                <TableHead>{isAr ? 'الدور' : 'Role'}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {invigilation_assignments.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                                        {isAr ? 'لا توجد مهام مراقبة مسندة إليك حالياً.' : 'No invigilation assignments assigned to you yet.'}
+                                    </TableCell>
+                                </TableRow>
+                            ) : (
+                                invigilation_assignments.map((inv) => (
+                                    <TableRow key={inv.id}>
+                                        <TableCell className="font-medium">{inv.exam_title || '—'}</TableCell>
+                                        <TableCell className="text-xs">
+                                            {isAr ? inv.subject_name_ar : inv.subject_name_en} ·{' '}
+                                            {isAr ? inv.grade_name_ar : inv.grade_name_en}
+                                        </TableCell>
+                                        <TableCell className="text-xs text-muted-foreground">
+                                            {[isAr ? inv.committee_ar : inv.committee_en, inv.room_label]
+                                                .filter(Boolean)
+                                                .join(' · ') || '—'}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant="secondary" className="capitalize">
+                                                {inv.role}
+                                            </Badge>
+                                        </TableCell>
                                     </TableRow>
                                 ))
                             )}

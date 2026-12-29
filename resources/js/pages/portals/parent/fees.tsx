@@ -168,6 +168,41 @@ type OptionalFeeItem = {
     gateway_name_ar: string | null;
 };
 
+type AllChildrenOverview = {
+    by_currency: Array<{
+        currency_code: string;
+        total_fees: string;
+        total_discounts: string;
+        gross_paid: string;
+        refunded: string;
+        net_paid: string;
+        remaining_balance: string;
+        overdue_amount: string;
+        upcoming_installments_total: string;
+    }>;
+    children: Array<{
+        student_id: number;
+        student_number: string;
+        name_en: string;
+        name_ar: string;
+        currency_code: string;
+        total_fees: string;
+        total_discounts: string;
+        gross_paid: string;
+        refunded: string;
+        net_paid: string;
+        remaining_balance: string;
+        overdue_amount: string;
+        upcoming_installments_total: string;
+    }>;
+    academic_years: Array<{
+        id: number;
+        name_en: string;
+        name_ar: string;
+        is_current: boolean;
+    }>;
+};
+
 type Props = ParentPortalBaseProps & {
     access_state: FinanceAccessState;
     currency_code: string;
@@ -178,7 +213,11 @@ type Props = ParentPortalBaseProps & {
     discounts: DiscountItem[];
     active_optional_fees?: OptionalFeeItem[];
     multi_child_summary: MultiChildSummary | null;
-    all_children_installments?: Array<InstallmentItem & { child_name_en?: string; child_name_ar?: string }>;
+    all_children_overview?: AllChildrenOverview;
+    selected_academic_year_id?: number | null;
+    all_children_installments?: Array<
+        InstallmentItem & { child_name_en?: string; child_name_ar?: string; currency_code?: string }
+    >;
     is_all_children?: boolean;
 };
 
@@ -195,6 +234,8 @@ export default function ParentFeesPage({
     discounts,
     active_optional_fees = [],
     multi_child_summary,
+    all_children_overview,
+    selected_academic_year_id = null,
     is_all_children = false,
     all_children_installments = [],
 }: Props) {
@@ -400,6 +441,47 @@ export default function ParentFeesPage({
             <PageHeader
                 title={t('portal.parent.fees_title')}
                 description={t('portal.parent.fees_subtitle')}
+                actions={
+                    all_children_overview && all_children_overview.academic_years.length > 0 ? (
+                        <div className="flex items-center gap-2">
+                            <label
+                                htmlFor="parent-fees-year-select"
+                                className="text-xs font-medium text-muted-foreground"
+                            >
+                                {isAr ? 'السنة الدراسية:' : 'Academic Year:'}
+                            </label>
+                            <select
+                                id="parent-fees-year-select"
+                                className="h-9 rounded-md border bg-white px-3 text-sm"
+                                value={selected_academic_year_id ?? ''}
+                                onChange={(e) => {
+                                    const query: Record<string, string | number> = {};
+                                    if (is_all_children) {
+                                        query.child_id = 'all';
+                                    } else if (selected_child_id) {
+                                        query.child_id = selected_child_id;
+                                    }
+                                    if (e.target.value) {
+                                        query.academic_year_id = e.target.value;
+                                    }
+                                    router.get('/portal/parent/fees', query, {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                    });
+                                }}
+                                data-test="parent-fees-academic-year-select"
+                            >
+                                <option value="">{isAr ? 'جميع السنوات الدراسية' : 'All Academic Years'}</option>
+                                {all_children_overview.academic_years.map((yr) => (
+                                    <option key={yr.id} value={yr.id}>
+                                        {isAr ? yr.name_ar : yr.name_en}
+                                        {yr.is_current ? (isAr ? ' (الحالية)' : ' (Current)') : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : undefined
+                }
             />
 
             <ChildSwitcherBar
@@ -633,6 +715,149 @@ export default function ParentFeesPage({
                         );
                     })()}
 
+                    {/* Phase 5 (PF-1): Currency-Grouped All Children Overview & Per-Child Breakdown */}
+                    {is_all_children && all_children_overview && all_children_overview.by_currency.length > 0 && (
+                        <div className="space-y-4" data-test="parent-all-children-overview">
+                            {all_children_overview.by_currency.map((group) => (
+                                <Card key={group.currency_code} className="bg-white">
+                                    <CardHeader className="pb-2">
+                                        <CardTitle className="flex items-center justify-between text-sm font-semibold">
+                                            <span>
+                                                {isAr
+                                                    ? `ملخص جميع الأبناء (${group.currency_code})`
+                                                    : `All Children Financial Overview (${group.currency_code})`}
+                                            </span>
+                                            <Badge variant="outline">{group.currency_code}</Badge>
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'إجمالي الرسوم' : 'Total Fees'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold" dir="ltr">
+                                                {formatCurrency(Number(group.total_fees), group.currency_code, locale)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'الخصومات والإعفاءات' : 'Discounts'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold text-sky-700" dir="ltr">
+                                                {formatCurrency(Number(group.total_discounts), group.currency_code, locale)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'صافي المدفوع' : 'Net Paid'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold text-emerald-700" dir="ltr">
+                                                {formatCurrency(Number(group.net_paid), group.currency_code, locale)}
+                                            </p>
+                                            {Number(group.refunded) > 0 && (
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground" dir="ltr">
+                                                    {isAr ? 'مسترد:' : 'Refunded:'}{' '}
+                                                    {formatCurrency(Number(group.refunded), group.currency_code, locale)}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'المتبقي' : 'Remaining'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold" dir="ltr">
+                                                {formatCurrency(Number(group.remaining_balance), group.currency_code, locale)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'المتأخرات' : 'Overdue'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold text-rose-700" dir="ltr">
+                                                {formatCurrency(Number(group.overdue_amount), group.currency_code, locale)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                {isAr ? 'أقساط قادمة' : 'Upcoming Installments'}
+                                            </p>
+                                            <p className="mt-1 font-mono text-base font-bold text-amber-700" dir="ltr">
+                                                {formatCurrency(
+                                                    Number(group.upcoming_installments_total),
+                                                    group.currency_code,
+                                                    locale,
+                                                )}
+                                            </p>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            ))}
+
+                            <Card className="bg-white">
+                                <CardHeader className="pb-3">
+                                    <CardTitle className="text-base">
+                                        {isAr ? 'تفصيل الحسابات حسب كل طالب (حسابات منفصلة)' : 'Per-Child Financial Accounts'}
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="p-0">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{isAr ? 'الطالب' : 'Student'}</TableHead>
+                                                <TableHead>{isAr ? 'إجمالي الرسوم' : 'Total Fees'}</TableHead>
+                                                <TableHead>{isAr ? 'صافي المدفوع' : 'Net Paid'}</TableHead>
+                                                <TableHead>{isAr ? 'المتبقي' : 'Remaining'}</TableHead>
+                                                <TableHead>{isAr ? 'المتأخرات' : 'Overdue'}</TableHead>
+                                                <TableHead className="text-end">{isAr ? 'التفاصيل' : 'Details'}</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {all_children_overview.children.map((childRow) => (
+                                                <TableRow key={childRow.student_id}>
+                                                    <TableCell className="font-medium">
+                                                        {isAr ? childRow.name_ar || childRow.name_en : childRow.name_en}
+                                                        <span className="ms-1.5 text-xs text-muted-foreground">
+                                                            ({childRow.currency_code})
+                                                        </span>
+                                                    </TableCell>
+                                                    <TableCell className="font-mono text-xs" dir="ltr">
+                                                        {formatCurrency(Number(childRow.total_fees), childRow.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell className="font-mono text-xs text-emerald-700" dir="ltr">
+                                                        {formatCurrency(Number(childRow.net_paid), childRow.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell className="font-mono text-xs font-semibold" dir="ltr">
+                                                        {formatCurrency(Number(childRow.remaining_balance), childRow.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell className="font-mono text-xs text-rose-700" dir="ltr">
+                                                        {formatCurrency(Number(childRow.overdue_amount), childRow.currency_code, locale)}
+                                                    </TableCell>
+                                                    <TableCell className="text-end">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={() =>
+                                                                router.get('/portal/parent/fees', {
+                                                                    child_id: childRow.student_id,
+                                                                    ...(selected_academic_year_id
+                                                                        ? { academic_year_id: selected_academic_year_id }
+                                                                        : {}),
+                                                                })
+                                                            }
+                                                        >
+                                                            {isAr ? 'عرض الحساب' : 'View Account'}
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </CardContent>
+                            </Card>
+                        </div>
+                    )}
+
                     {/* Unified Installments Table when All Children is active */}
                     {is_all_children && all_children_installments.length > 0 && (
                         <Card className="bg-white">
@@ -661,7 +886,11 @@ export default function ParentFeesPage({
                                                 <TableCell>{isAr ? inst.plan_name_ar : inst.plan_name_en}</TableCell>
                                                 <TableCell dir="ltr">{formatShortDate(inst.due_date, locale)}</TableCell>
                                                 <TableCell className="font-semibold" dir="ltr">
-                                                    {formatCurrency(inst.remaining_amount, currency_code, locale)}
+                                                    {formatCurrency(
+                                                        inst.remaining_amount,
+                                                        inst.currency_code || currency_code,
+                                                        locale,
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <Badge variant={inst.is_overdue ? 'destructive' : 'outline'}>

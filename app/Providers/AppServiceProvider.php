@@ -1,7 +1,7 @@
 <?php
 
 namespace App\Providers;
-
+use Illuminate\Support\Facades\URL;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\Subject;
 use App\Modules\Core\Services\ReferenceDataCacheService;
@@ -33,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (request()->header('X-Forwarded-Proto') === 'https') {
+        URL::forceScheme('https');
+    }
         $this->configureDefaults();
         $this->registerReferenceCacheInvalidators();
     }

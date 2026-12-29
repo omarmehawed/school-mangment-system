@@ -81,17 +81,13 @@ export type ParentHomeworkItem = {
     subject_name_en: string;
     subject_name_ar: string;
     title: string;
-    instructions: string | null;
     due_at: string | null;
-    max_score: number | null;
-    allow_late: boolean;
-    homework_status: string;
+    is_submitted: boolean;
+    is_past_due: boolean;
     deadline_status: 'open' | 'due_soon' | 'overdue' | 'closed' | string;
     submission_status: 'not_submitted' | 'draft' | 'submitted' | 'graded' | 'returned' | string;
+    summary_status: 'submitted' | 'pending' | 'overdue' | 'closed' | string;
     bucket: 'todo' | 'submitted' | 'closed' | string;
-    submitted_at: string | null;
-    earned_score: number | null;
-    feedback: string | null;
 };
 
 export type PortalNotificationItem = {
@@ -171,7 +167,7 @@ export function formatCurrency(amount: number, currencyCode: string, locale: str
     try {
         return new Intl.NumberFormat(intlLocale, {
             style: 'currency',
-            currency: currencyCode || 'USD',
+            currency: currencyCode || 'EGP',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         }).format(amount);

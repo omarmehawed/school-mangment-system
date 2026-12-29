@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Attendance\Http\Controllers\GateMovementController;
 use App\Modules\Examinations\Http\Controllers\ExamTimetableController;
 use App\Modules\Finance\Http\Controllers\ParentCheckoutController;
 use App\Modules\Portals\Http\Controllers\GuardianPortalAccessController;
@@ -25,6 +26,7 @@ Route::prefix('portal/student')
             Route::get('/homework', [StudentPortalController::class, 'homework'])->name('homework');
             Route::get('/timetable', [StudentPortalController::class, 'timetable'])->name('timetable');
             Route::get('/attendance', [StudentPortalController::class, 'attendance'])->name('attendance');
+            Route::get('/gate-movements', [GateMovementController::class, 'studentIndex'])->name('gate-movements');
             Route::get('/exam-card', [StudentPortalController::class, 'examCard'])->name('exam-card');
             Route::get('/exam-timetable', [ExamTimetableController::class, 'studentIndex'])->name('exam-timetable');
             Route::get('/results', [StudentPortalController::class, 'results'])->name('results');
@@ -77,6 +79,7 @@ Route::prefix('portal/parent')
         Route::middleware([EnsureSelectedChildNotSuspended::class])->group(static function (): void {
             Route::get('/', [ParentPortalController::class, 'index'])->name('home');
             Route::get('/attendance', [ParentPortalController::class, 'attendance'])->name('attendance');
+            Route::get('/gate-movements', [GateMovementController::class, 'parentIndex'])->name('gate-movements');
             Route::get('/timetable', [ParentPortalController::class, 'timetable'])->name('timetable');
             Route::get('/homework', [ParentPortalController::class, 'homework'])->name('homework');
             Route::get('/online-exams', [ParentPortalController::class, 'onlineExams'])->name('online-exams');

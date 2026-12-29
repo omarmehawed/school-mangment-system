@@ -70,6 +70,12 @@ class InstallmentPlan extends Model
         return $this->belongsTo(StudentFinancialAccount::class, 'student_financial_account_id');
     }
 
+    /** @return BelongsTo<StudentFinancialAccount, $this> */
+    public function account(): BelongsTo
+    {
+        return $this->financialAccount();
+    }
+
     /** @return BelongsTo<Invoice, $this> */
     public function invoice(): BelongsTo
     {

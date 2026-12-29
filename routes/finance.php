@@ -8,6 +8,7 @@ use App\Modules\Finance\Http\Controllers\FinanceCatalogController;
 use App\Modules\Finance\Http\Controllers\FinanceDocumentController;
 use App\Modules\Finance\Http\Controllers\FinanceHubController;
 use App\Modules\Finance\Http\Controllers\FinancePaymentController;
+use App\Modules\Finance\Http\Controllers\FinanceWorkflowController;
 use App\Modules\Finance\Http\Controllers\PaymentGatewayAdminController;
 use App\Modules\Finance\Http\Controllers\PaymentWebhookController;
 use App\Modules\Finance\Http\Controllers\PayrollController;
@@ -84,22 +85,25 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
         ->middleware('permission:finance.expenses.view|finance.view')
         ->name('expenses.index');
     Route::post('/expenses/one-time', [SchoolExpenseController::class, 'storeOneTime'])
-        ->middleware('permission:finance.expenses.pay|finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.pay|finance.expenses.manage')
         ->name('expenses.one-time.store');
     Route::post('/expenses/recurring', [SchoolExpenseController::class, 'storeRecurring'])
-        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.manage')
         ->name('expenses.recurring.store');
     Route::patch('/expenses/{expense}', [SchoolExpenseController::class, 'update'])
-        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.manage')
         ->name('expenses.update');
     Route::delete('/expenses/{expense}', [SchoolExpenseController::class, 'destroy'])
-        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.manage')
         ->name('expenses.destroy');
     Route::post('/expenses/{expense}/mark-paid', [SchoolExpenseController::class, 'markPaid'])
-        ->middleware('permission:finance.expenses.pay|finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.pay')
         ->name('expenses.mark-paid');
+    Route::post('/expense-payments/{payment}/void', [SchoolExpenseController::class, 'voidPayment'])
+        ->middleware('permission:finance.expenses.void')
+        ->name('expense-payments.void');
     Route::delete('/expense-payments/{payment}', [SchoolExpenseController::class, 'destroyPayment'])
-        ->middleware('permission:finance.expenses.manage|finance.view')
+        ->middleware('permission:finance.expenses.void')
         ->name('expense-payments.destroy');
     Route::get('/expense-payments/{payment}/receipt', [SchoolExpenseController::class, 'showReceipt'])
         ->middleware('permission:finance.expenses.view|finance.view')
@@ -239,7 +243,7 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
         ->middleware('permission:finance.payments.record')
         ->name('payments.allocate');
     Route::post('/payments/{transaction}/reconcile', [FinancePaymentController::class, 'reconcile'])
-        ->middleware('permission:finance.reconciliation.view|finance.reconciliation.manage')
+        ->middleware('permission:finance.payments.reconcile|finance.reconciliation.manage')
         ->name('payments.reconcile');
     Route::post('/payments/{transaction}/refunds', [FinancePaymentController::class, 'requestRefund'])
         ->middleware('permission:finance.refunds.request|finance.refunds.create')
@@ -285,4 +289,63 @@ Route::middleware(['auth', EnsureFinanceModuleEnabled::class])->prefix('finance'
     Route::get('/reports/export.pdf', [FinanceDocumentController::class, 'exportReportPdf'])
         ->middleware('permission:finance.reports.export')
         ->name('reports.export.pdf');
+
+    // Phase 4 (FU-1..FU-5): Guided Finance Workflows
+    Route::prefix('workflows')->name('workflows.')->group(static function (): void {
+        Route::get('/students/search', [FinanceWorkflowController::class, 'searchStudents'])
+            ->middleware('permission:finance.view|finance.payments.record|finance.installments.manage')
+            ->name('students.search');
+
+        // FU-1: Installment Plan Wizard
+        Route::get('/installments', [FinanceWorkflowController::class, 'installmentWizard'])
+            ->middleware('permission:finance.installments.manage|finance.view')
+            ->name('installments.index');
+        Route::post('/installments', [FinanceWorkflowController::class, 'storeInstallmentPlan'])
+            ->middleware('permission:finance.installments.manage')
+            ->name('installments.store');
+
+        // FU-2: Record Payment Workflow
+        Route::get('/record-payment', [FinanceWorkflowController::class, 'recordPaymentPage'])
+            ->middleware('permission:finance.payments.record|finance.create_payment|finance.view')
+            ->name('record-payment.index');
+        Route::post('/record-payment', [FinanceWorkflowController::class, 'storeRecordedPayment'])
+            ->middleware('permission:finance.payments.record|finance.create_payment')
+            ->name('record-payment.store');
+
+        // FU-3: Payment Allocation Desk
+        Route::get('/allocations', [FinanceWorkflowController::class, 'allocationDesk'])
+            ->middleware('permission:finance.payments.record|finance.view')
+            ->name('allocations.index');
+        Route::post('/allocations/{transaction}', [FinanceWorkflowController::class, 'allocateFromDesk'])
+            ->middleware('permission:finance.payments.record')
+            ->name('allocations.store');
+
+        // FU-4: Manual Refund Recording Only (NO Gateway Refund Option)
+        Route::get('/refunds', [FinanceWorkflowController::class, 'manualRefundsPage'])
+            ->middleware('permission:finance.refunds.request|finance.refunds.approve|finance.view')
+            ->name('refunds.index');
+        Route::get('/refunds/lookup', [FinanceWorkflowController::class, 'lookupPaymentForRefund'])
+            ->middleware('permission:finance.refunds.request|finance.refunds.approve')
+            ->name('refunds.lookup');
+        Route::post('/refunds', [FinanceWorkflowController::class, 'storeManualRefund'])
+            ->middleware('permission:finance.refunds.request|finance.refunds.approve')
+            ->name('refunds.store');
+        Route::post('/refunds/{refund}/approve', [FinanceWorkflowController::class, 'approveManualRefund'])
+            ->middleware('permission:finance.refunds.approve')
+            ->name('refunds.approve');
+        Route::post('/refunds/{refund}/reject', [FinanceWorkflowController::class, 'rejectManualRefund'])
+            ->middleware('permission:finance.refunds.approve')
+            ->name('refunds.reject');
+
+        // FU-5: Payment Reconciliation Desk
+        Route::get('/reconciliation', [FinanceWorkflowController::class, 'reconciliationDesk'])
+            ->middleware('permission:finance.payments.reconcile|finance.reconciliation.view|finance.view')
+            ->name('reconciliation.index');
+        Route::post('/reconciliation/{attempt}', [FinanceWorkflowController::class, 'submitReconciliation'])
+            ->middleware('permission:finance.payments.reconcile')
+            ->name('reconciliation.store');
+        Route::post('/reconciliation/{reconciliationId}/approve', [FinanceWorkflowController::class, 'approveReconciliation'])
+            ->middleware('permission:finance.payments.reconcile')
+            ->name('reconciliation.approve');
+    });
 });

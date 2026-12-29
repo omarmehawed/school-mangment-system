@@ -50,6 +50,9 @@ class SchoolExpense extends Model
         'created_by',
         'updated_by',
         'deleted_by',
+        'voided_at',
+        'voided_by',
+        'void_reason',
     ];
 
     /** @return array<string, string> */
@@ -60,6 +63,7 @@ class SchoolExpense extends Model
             'due_day_of_month' => 'integer',
             'due_month' => 'integer',
             'is_active' => 'boolean',
+            'voided_at' => 'datetime',
         ];
     }
 

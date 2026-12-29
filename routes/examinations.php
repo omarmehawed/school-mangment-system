@@ -17,6 +17,7 @@ use App\Modules\Examinations\Http\Controllers\InvigilatorExamDayController;
 use App\Modules\Examinations\Http\Controllers\OnlineExamController;
 use App\Modules\Examinations\Http\Controllers\OnlineExamMonitorController;
 use App\Modules\Examinations\Http\Controllers\QuestionBankController;
+use App\Modules\Portals\Http\Middleware\EnsureStudentPlatformNotSuspended;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->group(static function (): void {
@@ -72,7 +73,7 @@ Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->grou
         ->middleware('permission:examinations.manage')
         ->name('exams.transition');
     Route::post('/exams/{exam}/check-conflicts', [ExamController::class, 'checkConflicts'])
-        ->middleware('permission:examinations.view')
+        ->middleware('permission:examinations.manage')
         ->name('exams.check-conflicts');
     Route::post('/exams/{exam}/sync-participations', [ExamController::class, 'syncParticipations'])
         ->middleware('permission:examinations.manage')
@@ -236,7 +237,7 @@ Route::middleware(['auth'])->prefix('examinations')->name('examinations.')->grou
         ->name('print.seat-slips');
 
     // Stage 13B: Student Online Examination Engine
-    Route::middleware([\App\Modules\Portals\Http\Middleware\EnsureStudentPlatformNotSuspended::class])->group(static function (): void {
+    Route::middleware([EnsureStudentPlatformNotSuspended::class])->group(static function (): void {
         Route::get('/online', [OnlineExamController::class, 'index'])
             ->middleware('permission:examinations.online.take')
             ->name('online.index');

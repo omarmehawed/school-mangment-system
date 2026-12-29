@@ -6,6 +6,7 @@ namespace App\Modules\Examinations\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Academic\Services\TeachingScopeResolver;
 use App\Modules\Examinations\Enums\QuestionDifficulty;
 use App\Modules\Examinations\Models\QuestionTag;
 use App\Modules\Learning\Enums\QuestionType;
@@ -64,6 +65,10 @@ final class QuestionBankController extends Controller
             'tag_ids.*' => ['integer', 'exists:question_tags,id'],
         ]);
 
+        // LR-2: Enforce Teacher -> TeachingAssignment -> Subject chain before creating question.
+        app(TeachingScopeResolver::class)
+            ->assertCanManageSubject($user, (int) $validated['subject_id']);
+
         DB::transaction(static function () use ($validated, $user): void {
             $options = $validated['options'] ?? [];
             $tagIds = $validated['tag_ids'] ?? [];
@@ -93,6 +98,11 @@ final class QuestionBankController extends Controller
 
     public function update(Request $request, Question $question): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $scope = app(TeachingScopeResolver::class);
+        $scope->assertCanManageSubject($user, $question->subject_id);
+
         $validated = $request->validate([
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
             'learning_unit_id' => ['nullable', 'integer', 'exists:learning_units,id'],
@@ -110,6 +120,8 @@ final class QuestionBankController extends Controller
             'tag_ids' => ['sometimes', 'array'],
             'tag_ids.*' => ['integer', 'exists:question_tags,id'],
         ]);
+
+        $scope->assertCanManageSubject($user, (int) $validated['subject_id']);
 
         DB::transaction(static function () use ($question, $validated): void {
             $options = $validated['options'] ?? null;
@@ -138,16 +150,26 @@ final class QuestionBankController extends Controller
         return back()->with('success', 'Question updated.');
     }
 
-    public function archive(Question $question): RedirectResponse
+    public function archive(Request $request, Question $question): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        app(TeachingScopeResolver::class)
+            ->assertCanManageSubject($user, $question->subject_id);
+
         $nextStatus = $question->status === 'archived' ? 'active' : 'archived';
         $question->update(['status' => $nextStatus]);
 
         return back()->with('success', "Question status set to {$nextStatus}.");
     }
 
-    public function preview(Question $question): JsonResponse
+    public function preview(Request $request, Question $question): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        app(TeachingScopeResolver::class)
+            ->assertCanManageSubject($user, $question->subject_id);
+
         $question->load(['subject', 'learningUnit', 'lesson', 'options', 'tags']);
 
         return response()->json(['question' => $question]);

@@ -11,10 +11,10 @@ use App\Modules\Students\Http\Controllers\PublicAdmissionController;
 use App\Modules\Students\Http\Controllers\StudentClassCardController;
 use App\Modules\Students\Http\Controllers\StudentController;
 use App\Modules\Students\Http\Controllers\StudentDashboardController;
-use App\Modules\Students\Http\Controllers\StudentTrashController;
 use App\Modules\Students\Http\Controllers\StudentDocumentController;
 use App\Modules\Students\Http\Controllers\StudentEnrollmentController;
 use App\Modules\Students\Http\Controllers\StudentImportExportController;
+use App\Modules\Students\Http\Controllers\StudentTrashController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group(function (): void {
@@ -258,7 +258,7 @@ Route::middleware(['web', 'auth'])->prefix('students')->name('students.')->group
         ->middleware('permission:emergency_contacts.manage|students.guardians.create')
         ->name('emergency-contacts.store');
     Route::post('/{student}/previous-schools', [StudentController::class, 'storePreviousSchool'])
-        ->middleware('permission:previous_schools.manage|students.affairs.view')
+        ->middleware('permission:previous_schools.manage|students.update')
         ->name('previous-schools.store');
     Route::post('/{student}/documents', [StudentDocumentController::class, 'store'])
         ->middleware('permission:student_documents.upload|students.documents.create')

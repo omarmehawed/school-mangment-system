@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Academic\Models\SchoolClass;
 use App\Modules\Academic\Models\Subject;
+use App\Modules\Academic\Services\TeachingScopeResolver;
 use App\Modules\Learning\Enums\CompletionMarkState;
 use App\Modules\Learning\Enums\HomeworkStatus;
 use App\Modules\Learning\Enums\HomeworkSubmissionType;
@@ -353,6 +354,10 @@ final class LearningActionController extends Controller
             'file' => ['required_if:type,file', 'nullable', 'file', "max:{$maxKb}", 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,jpg,jpeg,png,webp,mp4,mp3,zip'],
         ]);
 
+        // LR-2: Enforce Teacher -> TeachingAssignment -> Subject -> AcademicYear -> Branch chain.
+        app(TeachingScopeResolver::class)
+            ->assertCanManageSubject($user, isset($validated['subject_id']) ? (int) $validated['subject_id'] : null);
+
         $diskPath = null;
         $originalName = null;
         $mimeType = null;
@@ -386,15 +391,31 @@ final class LearningActionController extends Controller
         return back()->with('success', 'Learning resource added.');
     }
 
-    public function archiveResource(LearningResource $resource): RedirectResponse
+    public function archiveResource(Request $request, LearningResource $resource): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        app(TeachingScopeResolver::class)
+            ->assertCanManageSubject($user, $resource->subject_id);
+
         $resource->update(['status' => 'archived']);
 
         return back()->with('success', 'Learning resource archived.');
     }
 
-    public function downloadResource(LearningResource $resource): StreamedResponse
+    public function downloadResource(Request $request, LearningResource $resource): StreamedResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $scope = app(TeachingScopeResolver::class);
+        if (
+            ! $scope->hasSchoolWideAuthoringScope($user)
+            && ! $user->hasAnyRole(['Student', 'Parent'])
+            && (int) $resource->owner_id !== (int) $user->id
+        ) {
+            $scope->assertCanManageSubject($user, $resource->subject_id);
+        }
+
         if ($resource->type !== 'file' || $resource->disk_path === null || ! Storage::disk($resource->disk)->exists($resource->disk_path)) {
             abort(404);
         }

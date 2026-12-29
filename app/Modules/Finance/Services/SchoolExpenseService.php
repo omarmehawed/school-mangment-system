@@ -145,6 +145,7 @@ final class SchoolExpenseService
             ->whereIn('school_expense_id', $monthlyExpenses)
             ->where('period_year', $year)
             ->where('period_month', $month)
+            ->whereNull('voided_at')
             ->pluck('school_expense_id')
             ->unique();
 

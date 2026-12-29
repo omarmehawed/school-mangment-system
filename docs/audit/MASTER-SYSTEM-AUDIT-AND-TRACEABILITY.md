@@ -1,3 +1,11 @@
+> [!WARNING]
+> **SUPERSEDED (2026-12-28)** — This historical audit from 2026-12-26 no longer reflects the current codebase (for example, `EnsureFinanceModuleEnabled`, default-deny `FinanceBranchScope`, `GuardianAccessPolicy`, unified `Finance/Core/`, and hardened Exams/Gate Movement are now implemented and verified).
+>
+> **See the authoritative, verified tracker instead:**
+> - [`docs/audit/REMEDIATION-TRACKER-2026-12.md`](./REMEDIATION-TRACKER-2026-12.md)
+> - [`docs/finance/POLICIES.md`](../finance/POLICIES.md)
+> - [`docs/security/authorization.md`](../security/authorization.md)
+
 # Master System Audit & Requirements Traceability Matrix
 
 **Repository:** School Management System (`/mnt/105/linix/projects/Web Projects/School Mangment System`)  

@@ -6,6 +6,7 @@ namespace App\Modules\Examinations\Models;
 
 use App\Concerns\TracksActorAttribution;
 use App\Models\User;
+use App\Modules\Academic\Models\Classroom;
 use App\Modules\Academic\Models\GradeLevel;
 use App\Modules\Academic\Models\Subject;
 use App\Modules\SchoolSetup\Models\AcademicTerm;
@@ -13,10 +14,14 @@ use App\Modules\SchoolSetup\Models\AcademicYear;
 use App\Modules\SchoolSetup\Models\Branch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $exam_id
  * @property int $academic_year_id
  * @property int|null $academic_term_id
  * @property int $branch_id
@@ -26,19 +31,32 @@ use Illuminate\Support\Carbon;
  * @property string $start_time
  * @property string $end_time
  * @property string|null $room_or_committee
+ * @property array<int, int>|null $room_ids
  * @property string|null $notes
  * @property string $status
  * @property int|null $created_by
+ * @property int|null $updated_by
+ * @property int|null $cancelled_by
+ * @property Carbon|null $cancelled_at
+ * @property string|null $cancel_reason
+ * @property Carbon|null $rescheduled_at
  */
 class ExamTimetableEntry extends Model
 {
+    use SoftDeletes;
     use TracksActorAttribution;
+
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_PUBLISHED = 'published';
 
+    public const STATUS_RESCHEDULED = 'rescheduled';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
     /** @var list<string> */
     protected $fillable = [
+        'exam_id',
         'academic_year_id',
         'academic_term_id',
         'branch_id',
@@ -52,6 +70,11 @@ class ExamTimetableEntry extends Model
         'notes',
         'status',
         'created_by',
+        'updated_by',
+        'cancelled_by',
+        'cancelled_at',
+        'cancel_reason',
+        'rescheduled_at',
     ];
 
     /** @return array<string, string> */
@@ -60,7 +83,28 @@ class ExamTimetableEntry extends Model
         return [
             'exam_date' => 'date',
             'room_ids' => 'array',
+            'cancelled_at' => 'datetime',
+            'rescheduled_at' => 'datetime',
         ];
+    }
+
+    /** @return BelongsTo<Exam, $this> */
+    public function exam(): BelongsTo
+    {
+        return $this->belongsTo(Exam::class);
+    }
+
+    /** @return BelongsToMany<Classroom, $this> */
+    public function rooms(): BelongsToMany
+    {
+        return $this->belongsToMany(Classroom::class, 'exam_timetable_entry_rooms', 'exam_timetable_entry_id', 'classroom_id')
+            ->withTimestamps();
+    }
+
+    /** @return HasMany<ExamTimetableRevision, $this> */
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(ExamTimetableRevision::class, 'exam_timetable_entry_id')->orderByDesc('id');
     }
 
     /** @return BelongsTo<AcademicYear, $this> */
@@ -102,13 +146,12 @@ class ExamTimetableEntry extends Model
     /**
      * Serialize with timezone-aware ISO-8601 start_at and end_at for accurate client countdowns.
      *
+     * @param  array<string, mixed>|null  $extra
      * @return array<string, mixed>
      */
     public function toTimelineItem(string $timezone, ?array $extra = null): array
     {
-        $dateStr = $this->exam_date instanceof Carbon
-            ? $this->exam_date->toDateString()
-            : substr((string) $this->exam_date, 0, 10);
+        $dateStr = $this->exam_date->toDateString();
 
         $startTime = substr((string) $this->start_time, 0, 5);
         $endTime = substr((string) $this->end_time, 0, 5);
@@ -116,13 +159,18 @@ class ExamTimetableEntry extends Model
         $startAt = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$startTime}", $timezone)->toIso8601String();
         $endAt = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$endTime}", $timezone)->toIso8601String();
 
+        $resolvedRoomIds = $this->relationLoaded('rooms')
+            ? $this->rooms->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all()
+            : (is_array($this->room_ids) ? array_values(array_map('intval', $this->room_ids)) : []);
+
         return array_merge([
             'id' => $this->id,
+            'exam_id' => $this->exam_id,
             'academic_year_id' => $this->academic_year_id,
             'academic_term_id' => $this->academic_term_id,
             'branch_id' => $this->branch_id,
             'grade_level_id' => $this->grade_level_id,
-            'room_ids' => is_array($this->room_ids) ? array_values(array_map('intval', $this->room_ids)) : [],
+            'room_ids' => $resolvedRoomIds,
             'subject_id' => $this->subject_id,
             'exam_date' => $dateStr,
             'start_time' => $startTime,
@@ -132,16 +180,18 @@ class ExamTimetableEntry extends Model
             'room_or_committee' => $this->room_or_committee,
             'notes' => $this->notes,
             'status' => $this->status,
-            'subject_name_en' => $this->subject?->name_en ?? '',
-            'subject_name_ar' => $this->subject?->name_ar ?? ($this->subject?->name_en ?? ''),
-            'grade_name_en' => $this->gradeLevel?->name_en ?? '',
-            'grade_name_ar' => $this->gradeLevel?->name_ar ?? ($this->gradeLevel?->name_en ?? ''),
-            'branch_name_en' => $this->branch?->name_en ?? '',
-            'branch_name_ar' => $this->branch?->name_ar ?? ($this->branch?->name_en ?? ''),
+            'is_cancelled' => $this->status === self::STATUS_CANCELLED,
+            'cancel_reason' => $this->cancel_reason,
+            'subject_name_en' => $this->subject->name_en ?? '',
+            'subject_name_ar' => $this->subject->name_ar ?? ($this->subject->name_en ?? ''),
+            'grade_name_en' => $this->gradeLevel->name_en ?? '',
+            'grade_name_ar' => $this->gradeLevel->name_ar ?? ($this->gradeLevel->name_en ?? ''),
+            'branch_name_en' => $this->branch->name_en ?? '',
+            'branch_name_ar' => $this->branch->name_ar ?? ($this->branch->name_en ?? ''),
             'term_name_en' => $this->academicTerm?->name_en,
             'term_name_ar' => $this->academicTerm?->name_ar,
-            'year_name_en' => $this->academicYear?->name_en ?? '',
-            'year_name_ar' => $this->academicYear?->name_ar ?? '',
+            'year_name_en' => $this->academicYear->name_en ?? '',
+            'year_name_ar' => $this->academicYear->name_ar ?? '',
         ], $extra ?? []);
     }
 }
